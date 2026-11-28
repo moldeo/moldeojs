@@ -84,48 +84,48 @@
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
-                <D type="TXT">pasto</D>
-                <D type="TXT">pasto</D>
+                <D type="TXT">jacaranda</D>
+                <D type="TXT">jacaranda</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">E</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
-                <D type="TXT">niebla</D>
-                <D type="TXT">niebla</D>
+                <D type="TXT">pasto</D>
+                <D type="TXT">pasto</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">G</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
-                <D type="TXT">suelo</D>
-                <D type="TXT">suelo</D>
+                <D type="TXT">niebla</D>
+                <D type="TXT">niebla</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">F</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
-                <D type="TXT">arbol_a</D>
-                <D type="TXT">arbol_a</D>
+                <D type="TXT">suelo</D>
+                <D type="TXT">suelo</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">V</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
-                <D type="TXT">arbol_b</D>
-                <D type="TXT">arbol_b</D>
+                <D type="TXT">arbol_a</D>
+                <D type="TXT">arbol_a</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">A</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
-                <D type="TXT">jacaranda</D>
-                <D type="TXT">jacaranda</D>
+                <D type="TXT">arbol_b</D>
+                <D type="TXT">arbol_b</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">B</D>
