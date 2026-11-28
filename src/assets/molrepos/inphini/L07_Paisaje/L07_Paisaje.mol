@@ -124,19 +124,27 @@
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
-                <D type="TXT">arbol_grande</D>
-                <D type="TXT">arbol_grande</D>
+                <D type="TXT">jacaranda</D>
+                <D type="TXT">jacaranda</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">B</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
+                <D type="TXT">arbol_grande</D>
+                <D type="TXT">arbol_grande</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">C</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">image</D>
                 <D type="TXT">micelio</D>
                 <D type="TXT">micelio</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
-                <D type="TXT">C</D>
+                <D type="TXT">D</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
@@ -144,7 +152,7 @@
                 <D type="TXT">semilla</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
-                <D type="TXT">D</D>
+                <D type="TXT">E</D>
             </VAL>
             <VAL>
                 <D type="TXT">particlesfractal</D>
@@ -160,31 +168,31 @@
                 <D type="TXT">hoja1</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
-                <D type="TXT">E</D>
-            </VAL>
-            <VAL>
-                <D type="TXT">image</D>
-                <D type="TXT">hoja2</D>
-                <D type="TXT">hoja2</D>
-                <D type="NUM">0</D>
-                <D type="NUM">1</D>
                 <D type="TXT">G</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
-                <D type="TXT">hoja3</D>
-                <D type="TXT">hoja3</D>
+                <D type="TXT">hoja2</D>
+                <D type="TXT">hoja2</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">F</D>
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
+                <D type="TXT">hoja3</D>
+                <D type="TXT">hoja3</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">V</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">image</D>
                 <D type="TXT">hoja4</D>
                 <D type="TXT">hoja4</D>
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
-                <D type="TXT">V</D>
+                <D type="TXT">A</D>
             </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
