@@ -3,48 +3,56 @@ import * as THREE from "three";
 
 /**
  * trazos — partículas que CAMINAN y dejan una línea de marcador (FCA 05-dic-2026, dibujo de Luciana Melina, LDP 9858).
- * Registrado como `trazos` (y alias `lineas`). Proyecto de prueba: molrepos/inphini/L09_Luciana.
+ * Registrado como `trazos` (y alias `lineas`). Proyecto: molrepos/inphini/L09_Luciana.
  *
  * CÓMO PIENSA
- *  · cada partícula es una MANO (centro) que camina con rumbo θ a `velocidad`, girando con curvatura·ruido₁ (serpenteo) y
- *    volviendo al campo si se sale del margen; la PUNTA del marcador = centro + un gesto:
+ *  · cada partícula es una MANO (centro) que camina con rumbo θ a `velocidad`, girando con curvatura·ruido (serpenteo + temblor),
+ *    tirada suave por un punto que recorre su ZONA (`zona` alrededor de donde nació; `recorrido` = cuánto tira) y doblando en el
+ *    borde; la PUNTA del marcador = centro + un gesto:
  *      rulo   : giro de radio `rulo_radio` alrededor del centro mientras avanza ⇒ cicloide con bucles (la «l» cursiva, llll)
  *      zigzag : vaivén perpendicular al rumbo, `zigzag_amp` de ancho a `zigzag_vel` Hz ⇒ el rayado/serrucho del marcador
- *    cada gesto entra y sale con una RÁFAGA suave (ruido 1D > umbral; `rulos` y `zigzag` = qué tan seguido, 0..1) ⇒ la punta
- *    nunca salta. Ruidos de valor 1D sembrados (`semilla`) ⇒ el mismo dibujo cada vez.
- *  · se integra con PASO FIJO (1/240 s) contra el reloj del efecto ⇒ el trazo es continuo y el mismo a 10 o a 60 FPS
- *    (con un `plane` animado por expresiones, a pocos FPS la línea sale punteada: por eso es un plugin).
- *  · la estela es una CINTA (dos vértices por punto, ±grosor/2 sobre la normal) con borde suave en el shader — las líneas de
- *    WebGL miden 1 px. `largo` = segundos de trazo que quedan dibujados (después la cola se borra; `desvanecer` la apaga antes).
- *  · COLOR: cada `cambio_color` segundos la partícula «cambia de marcador»: elige uno de los marcadores de la imagen `fuente`
- *    con la frecuencia con que aparece CERCA de donde está (ver leerTinta).
- *    Sin `fuente` (o sin cargar) ⇒ paleta por zona del dibujo de Luciana: arriba amarillos/naranjas, medio rojos/rosas,
- *    abajo azules/violetas, verdes y negros sueltos.
- *  · CAMPO: el rectángulo de la imagen `fuente` (aspecto de la imagen, o `aspecto`) CONTENIDO en el lienzo, menos `margen`.
+ *    cada gesto entra y sale con una RÁFAGA suave (`rulos` y `zigzag` = qué tan seguido, 0..1) ⇒ la punta nunca salta.
+ *    Ruidos sembrados (`semilla`) ⇒ el mismo dibujo cada vez.
+ *  · NACEN donde el original tiene más tinta (densidad por celda de la `fuente`).
+ *  · PASO FIJO 1/240 s contra el reloj del efecto ⇒ el trazo es el mismo a 10 o a 60 FPS.
+ *  · TRAZO = SEGMENTOS (cuatro vértices c/u) en UN anillo compartido por todas las partículas (`tope` segmentos; el más viejo se
+ *    pisa) ⇒ por cuadro se sube a la GPU sólo lo nuevo. `largo` = segundos que dura un segmento (`desvanecer` lo apaga antes).
+ *  · ANCHO MÍNIMO EN PÍXELES (`grosor_min_px`, del buffer): el lienzo de moldeojs NO usa el devicePixelRatio ⇒ en un celular el
+ *    buffer mide ~360 px de ancho y una cinta de 0.0024 del ancho queda en ~0.9 px: los triángulos sub-píxel dejan el trazo
+ *    PUNTEADO (medido 05-dic, captura de FCA). El borde suave se calcula en píxeles (cobertura), no en fracción de la cinta.
+ *  · CAMPO: `ajuste` 1 (default) = todo el lienzo menos `margen` (la imagen se estira sólo como MAPA de color/densidad);
+ *    0 = el rectángulo de la imagen contenido en el lienzo. Los tamaños (velocidad, rulos, grosor…) son fracción del ANCHO de
+ *    referencia = ancho del campo × √(cuánto más ancha sería la imagen cubriendo el lienzo) ⇒ parecidos en laptop y celular.
+ *  · COLOR: cada `cambio_color` s la partícula «cambia de marcador»: uno de los marcadores de la `fuente` con la frecuencia con que
+ *    aparece CERCA de donde está (ver leerTinta). Sin `fuente` ⇒ paleta por zona.
  *
- * PARÁMETROS (todos FUNCTION, se pueden animar con `seconds` — nunca `time`, que es un ángulo):
- *   cantidad (1) · velocidad (0.10 anchos/s) · curvatura (6 rad/s) · rulos (0.6) · rulo_radio (0.008 del ancho)
- *   zigzag (0.45) · zigzag_amp (0.012) · zigzag_vel (4.5 Hz) · grosor (0.0024 del ancho) · grosor_var (0.45: cada marcador
- *   ×(1±var)) · largo (60 s) · desvanecer (0..1) · cambio_color (1.4 s) · saturacion (1.35) · semilla (1)
- *   margen (0.03) · recorrido (0.5: cuánto la tira un punto que recorre lento todo el campo) · aspecto (0 = el de la imagen) · alpha (opacidad de la tinta) · fuente (TEXTURE)
+ * PARÁMETROS (FUNCTION, animables con `seconds` — nunca `time`, que es un ángulo):
+ *   cantidad (1) · velocidad (0.10) · curvatura (6 rad/s) · rulos (0.6) · rulo_radio (0.008) · zigzag (0.45) · zigzag_amp (0.012)
+ *   zigzag_vel (4.5 Hz) · grosor (0.0024) · grosor_var (0.45) · grosor_min_px (1.8) · largo (60 s) · desvanecer (0..1)
+ *   cambio_color (1.4 s) · saturacion (1.35) · semilla (1) · margen (0.03) · recorrido (0.5) · zona (0.3) · ajuste (1)
+ *   tope (150000 segmentos) · paso (0.003: largo de un segmento) · aspecto (0 = el de la imagen) · alpha · fuente (TEXTURE)
  */
 
 const VS = `
-attribute vec4 aCol; attribute float aSide; attribute float aT;
-uniform float uNow, uLargo, uFade;
-varying vec4 vCol; varying float vSide;
+attribute vec2 aP; attribute vec2 aN; attribute float aW; attribute float aSide; attribute float aT; attribute vec4 aCol;
+uniform vec2 uO; uniform float uS, uHW, uMinHW, uPx, uNow, uLargo, uFade;
+varying vec4 vCol; varying float vSide; varying float vHWpx;
 void main() {
+  float age = uNow - aT;
+  if (age < 0.0 || age > uLargo) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // vacío / vencido ⇒ fuera de pantalla
   vCol = aCol; vSide = aSide;
-  float age = (uNow - aT) / max(0.001, uLargo);                         // 0 recién dibujado · 1 a punto de borrarse
-  if (uFade > 0.0) vCol.a *= clamp((1.0 - age) / uFade, 0.0, 1.0);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  if (uFade > 0.0) vCol.a *= clamp((1.0 - age / uLargo) / uFade, 0.0, 1.0);
+  float hw = max(uHW * aW, uMinHW);
+  vHWpx = hw / uPx;
+  vec2 p = uO + vec2(aP.x, -aP.y) * uS + vec2(aN.x, -aN.y) * aSide * hw;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
 }`;
 const FS = `
 precision mediump float;
 uniform float uAlpha;
-varying vec4 vCol; varying float vSide;
+varying vec4 vCol; varying float vSide; varying float vHWpx;
 void main() {
-  float e = 1.0 - smoothstep(0.55, 1.0, abs(vSide));                    // borde suave (antialias de la cinta)
+  float e = clamp((1.0 - abs(vSide)) * vHWpx + 0.5, 0.0, 1.0);        // cobertura del borde EN PÍXELES (antialias real)
   gl_FragColor = vec4(vCol.rgb, vCol.a * uAlpha * e);
 }`;
 
@@ -71,13 +79,12 @@ const PALETA: { v: number, cols: number[][] }[] = [
 ];
 
 interface Caminante {
-  x: number; y: number; th: number; s: number;            // CENTRO (campo: x ∈ [0,1], y ∈ [0,1/A]), rumbo, arco de la PUNTA
-  qx: number; qy: number; fi: number; psi: number; fi0: number;        // PUNTA del marcador, fase del rulo, fase del zigzag
-  n1: Ruido1; n2: Ruido1; n3: Ruido1; n4: Ruido1; nv: Ruido1;   // serpenteo, ráfaga de rulo, sentido del rulo, ráfaga de zigzag, velocidad
+  x: number; y: number; th: number; s: number;            // CENTRO (campo: x ∈ [0,1], y ∈ [0,H]), rumbo, arco de la PUNTA
+  hx: number; hy: number;                                  // dónde nació (centro de su zona)
+  qx: number; qy: number; fi: number; psi: number; fi0: number;
+  n1: Ruido1; n2: Ruido1; n3: Ruido1; n4: Ruido1; nv: Ruido1;
   col: number[]; gw: number; tCol: number; r: () => number;
-  // cinta: puntos en orden (buffer lineal 2·MAX, se compacta al llenarse)
-  px: Float32Array; py: Float32Array; pt: Float32Array; pc: Float32Array; pw: Float32Array; n: number; start: number; lastS: number;
-  mesh: any; geo: any; dirty: boolean;
+  lx: number; ly: number; lnx: number; lny: number; lastS: number; tiene: boolean;   // último punto dibujado y su normal
 }
 
 export enum moTrazosParamIndex { TR_INLET = 0, TR_OUTLET, TR_SCRIPT, TR_ALPHA, TR_COLOR, TR_SYNC, TR_PHASE, TR_BLENDING, TR_FIRST_CUSTOM };
@@ -88,13 +95,16 @@ export class moEffectTrazos extends MO.moEffect {
   Camera: MO.moCamera3D;
   Scene: any;
 
-  /** puntos de cinta por partícula (2 vértices c/u). Paso de muestreo de la cinta = DS del ancho. */
-  static MAX = 30000; static DS = 0.0012; static DT = 1 / 240;
+  static DT = 1 / 240;
   public cam: Caminante[] = [];
-  private mat: any; private key = ""; private simT = 0; private lastDur = -1; private held = false;
-  private tinta: { gw: number, gh: number, cnt: Float32Array, marc: number[][] } = null; private tintaTx: any = null;
-  private A = 1920 / 1346;   // aspecto del campo (se corrige con la imagen)
-  private rect = { w: 1, h: 0.7, cx: 0, cy: 0 };
+  private mat: any; private mesh: any; private geo: any; private key = ""; private simT = 0; private lastDur = -1; private held = false;
+  private tinta: { gw: number, gh: number, cnt: Float32Array, marc: number[][], dens: Float32Array } = null; private tintaTx: any = null;
+  private A = 1920 / 1346;   // aspecto de la imagen
+  /** campo: alto H (ancho 1), escala de tamaños S, y en el mundo: origen (esquina sup-izq) y escala */
+  private H = 1346 / 1920; private S = 1; private wO = { x: -0.5, y: 0.35 }; private wS = 1;
+  // anillo de segmentos
+  private CAP = 0; private head = 0; private lleno = false; private dMin = -1; private dMax = -1; private wrap = false;
+  public medida = { segs: 0, ms: 0 };
 
   constructor() { super(); this.SetName("trazos"); }
 
@@ -166,7 +176,8 @@ export class moEffectTrazos extends MO.moEffect {
         for (let t = 0; t < m; t++) for (let k = 0; k < 3; k++) c[k] += P[idx[t] * 4 + k] / m;
         marc.push(c);
       }
-      this.tinta = { gw, gh, cnt, marc }; this.A = im.width / im.height;
+      const dens = new Float32Array(gw * gh); for (let i = 0; i < gw * gh; i++) for (let b = 0; b < NB; b++) dens[i] += cnt[i * NB + b];
+      this.tinta = { gw, gh, cnt, marc, dens }; this.A = im.width / im.height;
     } catch (e) { console.warn("trazos: no pude leer la fuente: " + e); this.tinta = null; }
   }
   /** color de marcador en (u, v) del campo (0..1, v hacia abajo) */
@@ -194,102 +205,110 @@ export class moEffectTrazos extends MO.moEffect {
     return col.map((x) => Math.max(0, Math.min(1, (g + (x - g) * sat) * lv)));
   }
 
-  // ------------------------------------------------------------------ caminantes
-  private nuevo(i: number, seed: number): Caminante {
-    const r = rng(seed * 1000003 + i * 7907 + 1);
-    const c: any = {
-      x: 0.15 + 0.7 * r(), y: (0.15 + 0.7 * r()) / this.A, th: r() * Math.PI * 2, s: 0, qx: 0, qy: 0, fi: r() * Math.PI * 2, psi: 0, fi0: r() * Math.PI * 2,
-      n1: new Ruido1(r), n2: new Ruido1(r), n3: new Ruido1(r), n4: new Ruido1(r), nv: new Ruido1(r), r,
-      col: [0, 0, 0], gw: 1, tCol: -1e9,
-      px: new Float32Array(moEffectTrazos.MAX * 2), py: new Float32Array(moEffectTrazos.MAX * 2), pt: new Float32Array(moEffectTrazos.MAX * 2),
-      pc: new Float32Array(moEffectTrazos.MAX * 2 * 4), pw: new Float32Array(moEffectTrazos.MAX * 2), n: 0, start: 0, lastS: -1e9, dirty: true,
-    };
-    // cinta: 2 vértices por punto (izq/der), índices fijos de quads entre puntos consecutivos
-    const M = moEffectTrazos.MAX * 2, geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(M * 2 * 3), 3));
-    geo.setAttribute("aCol", new THREE.BufferAttribute(new Float32Array(M * 2 * 4), 4));
-    geo.setAttribute("aT", new THREE.BufferAttribute(new Float32Array(M * 2), 1));
-    const side = new Float32Array(M * 2); for (let k = 0; k < M; k++) { side[k * 2] = -1; side[k * 2 + 1] = 1; }
-    geo.setAttribute("aSide", new THREE.BufferAttribute(side, 1));
-    const idx = new Uint32Array((M - 1) * 6);
-    for (let k = 0; k < M - 1; k++) { const a = k * 2; idx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], k * 6); }
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    geo.setDrawRange(0, 0);
-    c.geo = geo; c.mesh = new THREE.Mesh(geo, this.mat); c.mesh.frustumCulled = false;
-    c.qx = c.x; c.qy = c.y;
-    return c as Caminante;
+  // ------------------------------------------------------------------ anillo de segmentos
+  private armar(cap: number) {
+    if (this.mesh) { this.Scene.remove(this.mesh); this.geo.dispose(); }
+    const V = cap * 4, g = new THREE.BufferGeometry();
+    const mk = (n: string, k: number, arr?: any, norm = false) => { const a: any = new THREE.BufferAttribute(arr || new Float32Array(V * k), k, norm); if (a.setUsage) a.setUsage((THREE as any).DynamicDrawUsage); g.setAttribute(n, a); return a; };
+    mk("aP", 2); mk("aN", 2); mk("aW", 1);
+    const t = new Float32Array(V).fill(-1e9); mk("aT", 1, t);
+    mk("aCol", 4, new Uint8Array(V * 4), true);
+    const side = new Float32Array(V); for (let k = 0; k < V; k += 2) { side[k] = -1; side[k + 1] = 1; }
+    g.setAttribute("aSide", new THREE.BufferAttribute(side, 1));
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3), 3));   // three lo pide; el shader no lo usa
+    const idx = new Uint32Array(cap * 6);
+    for (let k = 0; k < cap; k++) { const a = k * 4; idx[k * 6] = a; idx[k * 6 + 1] = a + 1; idx[k * 6 + 2] = a + 2; idx[k * 6 + 3] = a + 1; idx[k * 6 + 4] = a + 3; idx[k * 6 + 5] = a + 2; }
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setDrawRange(0, 0);
+    this.geo = g; this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.Scene.add(this.mesh);
+    this.CAP = cap; this.head = 0; this.lleno = false; this.dMin = -1; this.dMax = -1; this.wrap = false;
+  }
+  /** escribe el segmento (a → b) de la partícula c en el anillo */
+  private segmento(c: Caminante, bx: number, by: number, t: number) {
+    let nx = -(by - c.ly), ny = bx - c.lx; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
+    let anx = nx, bny = ny;
+    if (c.tiene) { anx = nx + c.lnx; bny = ny + c.lny; const La = Math.hypot(anx, bny); if (La > 0.3) { anx /= La; bny /= La; } else { anx = nx; bny = ny; } }
+    const k = this.head, a = this.geo.attributes, P = a.aP.array, N = a.aN.array, W = a.aW.array, T = a.aT.array, C = a.aCol.array, v = k * 4;
+    const pts = [c.lx, c.ly, c.lx, c.ly, bx, by, bx, by], nrm = [anx, bny, anx, bny, nx, ny, nx, ny];
+    for (let q = 0; q < 8; q++) { P[v * 2 + q] = pts[q]; N[v * 2 + q] = nrm[q]; }
+    const r = Math.round(c.col[0] * 255), gg = Math.round(c.col[1] * 255), b = Math.round(c.col[2] * 255);
+    for (let q = 0; q < 4; q++) { W[v + q] = c.gw; T[v + q] = t; C[(v + q) * 4] = r; C[(v + q) * 4 + 1] = gg; C[(v + q) * 4 + 2] = b; C[(v + q) * 4 + 3] = 255; }
+    if (this.dMin < 0) { this.dMin = k; this.dMax = k; } else if (k < this.dMin) this.wrap = true; else this.dMax = k;
+    this.head = (k + 1) % this.CAP; if (this.head == 0) this.lleno = true;
+    c.lnx = nx; c.lny = ny; c.lx = bx; c.ly = by; c.tiene = true; this.medida.segs++;
+  }
+  /** sube a la GPU sólo los segmentos escritos en este cuadro */
+  private subir() {
+    if (this.dMin < 0) return;
+    const a = this.geo.attributes;
+    for (const n of ["aP", "aN", "aW", "aT", "aCol"]) {
+      const at = a[n], k = at.itemSize * 4;
+      if (this.wrap) { at.updateRange.offset = 0; at.updateRange.count = -1; }
+      else { at.updateRange.offset = this.dMin * k; at.updateRange.count = (this.dMax - this.dMin + 1) * k; }
+      at.needsUpdate = true;
+    }
+    this.geo.setDrawRange(0, (this.lleno ? this.CAP : this.head) * 6);
+    this.dMin = -1; this.dMax = -1; this.wrap = false;
   }
 
-  /** un paso fijo de la partícula c (dt s) en el tiempo t */
+  // ------------------------------------------------------------------ caminantes
+  /** lugar de nacimiento: celda elegida por densidad de tinta del original (o al azar sin fuente) */
+  private nacer(r: () => number, m: number): number[] {
+    const T = this.tinta;
+    let u = 0.15 + 0.7 * r(), v = 0.15 + 0.7 * r();
+    if (T) {
+      let tot = 0; for (let i = 0; i < T.dens.length; i++) tot += T.dens[i];
+      let x = r() * tot, i = 0; for (; i < T.dens.length - 1; i++) { x -= T.dens[i]; if (x <= 0) break; }
+      u = ((i % T.gw) + r()) / T.gw; v = (Math.floor(i / T.gw) + r()) / T.gh;
+    }
+    return [Math.max(m, Math.min(1 - m, u)), Math.max(m, Math.min(this.H - m, v * this.H))];
+  }
+  private nuevo(i: number, seed: number, P: any): Caminante {
+    const r = rng(seed * 1000003 + i * 7907 + 1);
+    const th = r() * Math.PI * 2, fi = r() * Math.PI * 2, fi0 = r() * Math.PI * 2;
+    const n1 = new Ruido1(r), n2 = new Ruido1(r), n3 = new Ruido1(r), n4 = new Ruido1(r), nv = new Ruido1(r);
+    const [x, y] = this.nacer(r, P.margen + 0.02);
+    return { x, y, th, s: 0, hx: x, hy: y, qx: x, qy: y, fi, psi: 0, fi0, n1, n2, n3, n4, nv, col: [0, 0, 0], gw: 1, tCol: -1e9, r,
+      lx: x, ly: y, lnx: 0, lny: 1, lastS: 0, tiene: false };
+  }
+
+  /** un paso fijo de la partícula c (dt s) en el tiempo t; tamaños × S */
   private paso(c: Caminante, t: number, dt: number, P: any) {
+    const S = this.S, H = this.H;
     const raf = (n: Ruido1, f: number, q: number) => { const thr = 1 - 1.6 * Math.max(0, Math.min(1, q)); return Math.max(0, Math.min(1, (n.at(t * f) - thr) / 0.2)); };
     const bR = raf(c.n2, 0.9, P.rulos), bZ = raf(c.n4, 0.7, P.zig) * (1 - bR);
-    // centro (la mano): serpentea, frena mientras hace un gesto, vuelve al campo si se sale
-    const vc = P.vel * (1 + 0.35 * c.nv.at(t * 0.8)) * (1 - 0.5 * bR - 0.7 * bZ);
-    let w = P.curv * (c.n1.at(t * 1.5) + 0.6 * c.n1.at(t * 6 + 211));        // serpenteo + temblor de la mano
-    const m = P.margen, H = 1 / this.A, giro = (tx: number, ty: number) => { const d = Math.atan2(ty - c.y, tx - c.x) - c.th; return Math.atan2(Math.sin(d), Math.cos(d)); };
-    // recorrido: un punto que da vueltas lentas por todo el campo (Lissajous, fase propia) tira suave de la mano ⇒ la línea
-    // pasa por todas las zonas (y por todos los colores del original) en vez de quedarse en un rincón
-    if (P.rec > 0) {
-      const ph = c.fi0, tx = 0.5 + 0.36 * Math.sin(t * 0.071 + ph), ty = H * (0.5 + 0.36 * Math.sin(t * 0.113 + 2.1 * ph));
+    const vel = P.vel * S, ruloR = P.ruloR * S;
+    const vc = vel * (1 + 0.35 * c.nv.at(t * 0.8)) * (1 - 0.5 * bR - 0.7 * bZ);
+    let w = P.curv * (c.n1.at(t * 1.5) + 0.6 * c.n1.at(t * 6 + 211));
+    const m = P.margen, giro = (tx: number, ty: number) => { const d = Math.atan2(ty - c.y, tx - c.x) - c.th; return Math.atan2(Math.sin(d), Math.cos(d)); };
+    if (P.rec > 0) {   // recorrido: un punto que da vueltas lentas por la ZONA de la mano (alrededor de donde nació)
+      const ph = c.fi0, z = P.zona;
+      const tx = Math.max(m, Math.min(1 - m, c.hx + z * Math.sin(t * 0.071 + ph)));
+      const ty = Math.max(m, Math.min(H - m, c.hy + z * Math.sin(t * 0.113 + 2.1 * ph)));
       w += giro(tx, ty) * 2.5 * P.rec;
     }
-    // borde: desde `margen` + 0.05 hacia adentro empieza a doblar hacia el centro, fuerte al llegar al margen
-    const fuera = Math.max(0, m + 0.05 - c.x, c.x - (1 - m - 0.05), m + 0.05 - c.y, c.y - (H - m - 0.05));
-    if (fuera > 0) w += giro(0.5, H / 2) * Math.min(1, fuera / 0.05) * 25;
+    const bd = 0.05 * S, fuera = Math.max(0, m + bd - c.x, c.x - (1 - m - bd), m + bd - c.y, c.y - (H - m - bd));
+    if (fuera > 0) w += giro(0.5, H / 2) * Math.min(1, fuera / bd) * 25;
     c.th += w * dt;
     c.x += Math.cos(c.th) * vc * dt; c.y += Math.sin(c.th) * vc * dt;
-    // punta = centro + rulo (giro alrededor del centro; ω·R > v ⇒ bucles) + zigzag (vaivén perpendicular al rumbo)
     c.fi += (c.n3.at(t * 0.25) >= 0 ? 1 : -1) * 1.8 * P.vel / P.ruloR * dt;
     c.psi += 2 * Math.PI * P.zigVel * dt;
-    const zr = bZ * P.zigAmp * 0.5 * Math.sin(c.psi);
-    const rr = bR * P.ruloR * (0.6 + 0.8 * Math.abs(c.n3.at(t * 0.6 + 97)));    // cada tanda de rulos con su tamaño
+    const zr = bZ * P.zigAmp * S * 0.5 * Math.sin(c.psi);
+    const rr = bR * ruloR * (0.6 + 0.8 * Math.abs(c.n3.at(t * 0.6 + 97)));
     const qx = c.x + rr * Math.cos(c.fi) - Math.sin(c.th) * zr;
     const qy = c.y + rr * Math.sin(c.fi) + Math.cos(c.th) * zr;
     c.s += Math.hypot(qx - c.qx, qy - c.qy); c.qx = qx; c.qy = qy;
-    if (t - c.tCol >= P.cambio) {                                       // cambio de marcador: color de la tinta de acá + grosor propio
-      c.col = this.colorEn(c, qx, qy * this.A); c.gw = Math.max(0.2, 1 + P.gvar * (2 * c.r() - 1)); c.tCol = t;
+    if (t - c.tCol >= P.cambio) {
+      c.col = this.colorEn(c, qx, qy / H); c.gw = Math.max(0.2, 1 + P.gvar * (2 * c.r() - 1)); c.tCol = t;
+      if (!c.tiene) { c.lx = qx; c.ly = qy; c.lastS = c.s; }
     }
-    if (c.s - c.lastS >= moEffectTrazos.DS) this.punto(c, t);
+    if (c.s - c.lastS >= P.ds * S) { this.segmento(c, qx, qy, t); c.lastS = c.s; }
   }
 
-  /** agrega un punto a la cinta (y compacta el buffer si se llenó) */
-  private punto(c: Caminante, t: number) {
-    const MAX = moEffectTrazos.MAX;
-    if (c.n >= MAX * 2) {                                 // lleno: los últimos MAX al principio
-      const keep = c.n - c.start, from = c.n - Math.min(keep, MAX);
-      c.px.copyWithin(0, from, c.n); c.py.copyWithin(0, from, c.n); c.pt.copyWithin(0, from, c.n); c.pw.copyWithin(0, from, c.n); c.pc.copyWithin(0, from * 4, c.n * 4);
-      c.start = Math.max(0, c.start - from); c.n -= from;
-    }
-    const i = c.n++;
-    c.px[i] = c.qx; c.py[i] = c.qy; c.pt[i] = t; c.pw[i] = c.gw; c.pc.set([c.col[0], c.col[1], c.col[2], 1], i * 4);
-    c.lastS = c.s; c.dirty = true;
-  }
-
-  /** cinta del caminante en coordenadas del mundo (sólo [start, n)) */
-  private cinta(c: Caminante, P: any, t: number) {
-    while (c.start < c.n && t - c.pt[c.start] > P.largo) c.start++;     // la cola más vieja que `largo` se borra
-    const n = c.n - c.start, g = c.geo;
-    if (n < 2) { g.setDrawRange(0, 0); return; }
-    const pos = g.attributes.position.array as Float32Array, col = g.attributes.aCol.array as Float32Array, at = g.attributes.aT.array as Float32Array;
-    const R = this.rect, sc = R.w, ox = R.cx - R.w / 2, oy = R.cy + R.h / 2, hw = P.grosor * sc / 2;
-    for (let j = 0; j < n; j++) {
-      const i = c.start + j, i0 = Math.max(c.start, i - 1), i1 = Math.min(c.n - 1, i + 1);
-      let tx = c.px[i1] - c.px[i0], ty = c.py[i1] - c.py[i0]; const L = Math.hypot(tx, ty) || 1; tx /= L; ty /= L;
-      const wx = ox + c.px[i] * sc, wy = oy - c.py[i] * sc;                // campo (y hacia abajo) ⇒ mundo (y hacia arriba)
-      const nx = ty * hw * c.pw[i], ny = tx * hw * c.pw[i];                                     // normal en el mundo (y invertida)
-      pos[j * 6] = wx - nx; pos[j * 6 + 1] = wy - ny; pos[j * 6 + 2] = 0;
-      pos[j * 6 + 3] = wx + nx; pos[j * 6 + 4] = wy + ny; pos[j * 6 + 5] = 0;
-      for (let q = 0; q < 2; q++) { col.set(c.pc.subarray(i * 4, i * 4 + 4), (j * 2 + q) * 4); at[j * 2 + q] = c.pt[i]; }
-    }
-    g.attributes.position.needsUpdate = true; g.attributes.aCol.needsUpdate = true; g.attributes.aT.needsUpdate = true;
-    g.setDrawRange(0, (n - 1) * 6);
-  }
-
-  /** para el test headless: estado de cada partícula */
+  /** para el test headless */
   public estado() {
-    return { simT: this.simT, A: this.A, tinta: !!this.tinta, rect: this.rect,
-      cam: this.cam.map((c) => ({ x: c.qx, y: c.qy, puntos: c.n - c.start, color: c.col })) };
+    return { simT: this.simT, A: this.A, H: this.H, S: this.S, tinta: !!this.tinta, cap: this.CAP, head: this.head, lleno: this.lleno,
+      cant: this.cam.length, medida: this.medida, cam: this.cam.slice(0, 5).map((c) => ({ x: c.qx, y: c.qy, color: c.col })) };
   }
 
   Draw(p_tempo: MO.moTempo, p_parentstate: MO.moEffectState = null): void {
@@ -298,48 +317,58 @@ export class moEffectTrazos extends MO.moEffect {
     const R: any = this.RM.m_Renderer;
     if (!this.mat) {
       this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: false, depthWrite: false,
-        side: THREE.DoubleSide, uniforms: { uAlpha: { value: 1 }, uNow: { value: 0 }, uLargo: { value: 60 }, uFade: { value: 0 } } });
+        side: THREE.DoubleSide, uniforms: { uAlpha: { value: 1 }, uNow: { value: 0 }, uLargo: { value: 60 }, uFade: { value: 0 },
+          uO: { value: new THREE.Vector2() }, uS: { value: 1 }, uHW: { value: 0.001 }, uMinHW: { value: 0.001 }, uPx: { value: 0.001 } } });
       this.Scene = new MO.moSceneNode();
+      (window as any).moTrazos = this;   // para medir desde el test headless
     }
     const P: any = {
-      cant: Math.max(1, Math.min(200, Math.round(this.num("cantidad", 1)))), vel: Math.max(0.001, this.num("velocidad", 0.10)),
+      cant: Math.max(1, Math.min(300, Math.round(this.num("cantidad", 1)))), vel: Math.max(0.001, this.num("velocidad", 0.10)),
       curv: this.num("curvatura", 6), rulos: this.num("rulos", 0.6), ruloR: Math.max(0.0005, this.num("rulo_radio", 0.008)),
       zig: this.num("zigzag", 0.45), zigAmp: Math.max(0, this.num("zigzag_amp", 0.012)), zigVel: Math.max(0, this.num("zigzag_vel", 4.5)),
       grosor: Math.max(0.0002, this.num("grosor", 0.0024)), gvar: Math.max(0, Math.min(0.9, this.num("grosor_var", 0.45))),
-      largo: Math.max(0.5, this.num("largo", 60)),
+      minpx: Math.max(0, this.num("grosor_min_px", 1.8)), largo: Math.max(0.5, this.num("largo", 60)),
       fade: Math.max(0, Math.min(1, this.num("desvanecer", 0))), cambio: Math.max(0.05, this.num("cambio_color", 1.4)),
-      margen: Math.max(0, Math.min(0.3, this.num("margen", 0.03))), rec: Math.max(0, this.num("recorrido", 0.5)), seed: Math.round(this.num("semilla", 1)),
+      margen: Math.max(0, Math.min(0.3, this.num("margen", 0.03))), rec: Math.max(0, this.num("recorrido", 0.5)),
+      zona: Math.max(0, this.num("zona", 0.3)), seed: Math.round(this.num("semilla", 1)), ajuste: this.num("ajuste", 1) > 0.5 ? 1 : 0,
+      tope: Math.max(1000, Math.min(1000000, Math.round(this.num("tope", 150000)))), ds: Math.max(0.0005, this.num("paso", 0.003)),
     };
-    // fuente ⇒ tinta + aspecto del campo
     const tx = this.texParam("fuente");
     if (tx && tx !== this.tintaTx) { this.tintaTx = tx; this.leerTinta(tx, P.seed); this.key = ""; }
     const asp = this.num("aspecto", 0); if (asp > 0) this.A = asp;
-    // campo CONTENIDO en el lienzo (mundo: x ∈ [−½, ½], y ∈ ±½·alto/ancho)
+    // campo y mundo (mundo: x ∈ [−½, ½], y ∈ ±½·alto/ancho del lienzo)
     const rs = new THREE.Vector2(); R.getSize(rs); const Pc = rs.y > 0 ? rs.x / rs.y : 1;
-    if (this.A >= Pc) this.rect = { w: 1, h: 1 / this.A, cx: 0, cy: 0 }; else this.rect = { w: this.A / Pc, h: 1 / Pc, cx: 0, cy: 0 };
+    let fw: number, fh: number;
+    if (P.ajuste) { fw = 1; fh = 1 / Pc; } else if (this.A >= Pc) { fw = 1; fh = 1 / this.A; } else { fw = this.A / Pc; fh = 1 / Pc; }
+    const H = fh / fw, S = Math.sqrt(Math.max(1, H * this.A));
+    this.wS = fw; this.wO = { x: -fw / 2, y: fh / 2 };
+    const bufW = (R.domElement && R.domElement.width) || rs.x || 1000;
 
-    // reloj: tiempo del efecto (ms) ⇒ s; vuelve atrás / stop / otra semilla o cantidad ⇒ de nuevo
     let dur = 0; try { dur = Number((this as any).m_EffectState.tempo.Duration()) / 1000; } catch (e) {}
     if (!isFinite(dur)) dur = 0;
     const tr = (window as any).moTransport || "play";
     if (tr == "stop" && !this.held) { this.key = ""; this.held = true; }
     if (tr != "stop") this.held = false;
-    const key = P.seed + "|" + P.cant + "|" + (this.tinta ? 1 : 0);
+    const key = [P.seed, P.cant, this.tinta ? 1 : 0, P.tope, P.ajuste, H.toFixed(3)].join("|");
     if (key != this.key || dur < this.lastDur - 0.2) {
-      this.key = key; this.simT = 0;
-      for (const c of this.cam) this.Scene.remove(c.mesh);
+      this.key = key; this.simT = 0; this.H = H; this.S = S;
+      if (this.CAP != P.tope || !this.mesh) this.armar(P.tope);
+      else { this.geo.attributes.aT.array.fill(-1e9); this.geo.attributes.aT.updateRange.count = -1; this.geo.attributes.aT.needsUpdate = true;
+        this.head = 0; this.lleno = false; this.geo.setDrawRange(0, 0); }
       this.cam = [];
-      for (let i = 0; i < P.cant; i++) { const c = this.nuevo(i, P.seed); this.cam.push(c); this.Scene.add(c.mesh); }
+      for (let i = 0; i < P.cant; i++) this.cam.push(this.nuevo(i, P.seed, P));
     }
     this.lastDur = dur;
-    // integrar con paso fijo hasta el tiempo del efecto (tope por cuadro: 2 s simulados)
-    const DT = moEffectTrazos.DT; let steps = 0;
+    const DT = moEffectTrazos.DT; let steps = 0; const t0 = performance.now();
     if (tr != "stop") while (this.simT + DT <= dur && steps < 480) { this.simT += DT; steps++; for (const c of this.cam) this.paso(c, this.simT, DT, P); }
-    if (dur - this.simT > 2) this.simT = dur - 2;                         // muy atrasado (pestaña oculta): no recuperar todo
+    if (dur - this.simT > 2) this.simT = dur - 2;
+    this.subir();
+    this.medida.ms = performance.now() - t0;
 
     const U = this.mat.uniforms;
     U.uAlpha.value = Math.max(0, Math.min(1, this.num("alpha", 1))); U.uNow.value = this.simT; U.uLargo.value = P.largo; U.uFade.value = P.fade;
-    for (const c of this.cam) this.cinta(c, P, this.simT);
+    U.uO.value.set(this.wO.x, this.wO.y); U.uS.value = this.wS;
+    U.uHW.value = P.grosor * this.S * this.wS / 2; U.uPx.value = 1 / bufW; U.uMinHW.value = P.minpx / 2 / bufW;
 
     if (this.Camera == undefined) this.Camera = new MO.moCamera3D();
     this.GL.SetDefaultOrthographicView(rs.width, rs.height);
@@ -357,8 +386,9 @@ export class moEffectTrazos extends MO.moEffect {
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moTrazosParamIndex.TR_BLENDING, new MO.moValue("0", "NUM"));
     const defs: [string, string][] = [
       ["cantidad", "1"], ["velocidad", "0.10"], ["curvatura", "6"], ["rulos", "0.6"], ["rulo_radio", "0.008"],
-      ["zigzag", "0.45"], ["zigzag_amp", "0.012"], ["zigzag_vel", "4.5"], ["grosor", "0.0024"], ["grosor_var", "0.45"],
-      ["largo", "60"], ["desvanecer", "0"], ["cambio_color", "1.4"], ["saturacion", "1.35"], ["semilla", "1"], ["margen", "0.03"], ["recorrido", "0.5"], ["aspecto", "0"]];
+      ["zigzag", "0.45"], ["zigzag_amp", "0.012"], ["zigzag_vel", "4.5"], ["grosor", "0.0024"], ["grosor_var", "0.45"], ["grosor_min_px", "1.8"],
+      ["largo", "60"], ["desvanecer", "0"], ["cambio_color", "1.4"], ["saturacion", "1.35"], ["semilla", "1"], ["margen", "0.03"],
+      ["recorrido", "0.5"], ["zona", "0.3"], ["ajuste", "1"], ["tope", "150000"], ["paso", "0.003"], ["aspecto", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("fuente", MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     return this.m_Config.GetConfigDefinition();
