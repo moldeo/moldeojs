@@ -16,7 +16,9 @@ import * as THREE from "three";
  *  · NACEN donde el original tiene más tinta (densidad por celda de la `fuente`).
  *  · PASO FIJO 1/240 s contra el reloj del efecto ⇒ el trazo es el mismo a 10 o a 60 FPS.
  *  · TRAZO = SEGMENTOS (cuatro vértices c/u) en UN anillo compartido por todas las partículas (`tope` segmentos; el más viejo se
- *    pisa) ⇒ por cuadro se sube a la GPU sólo lo nuevo. `largo` = segundos que dura un segmento (`desvanecer` lo apaga antes).
+ *    pisa) ⇒ por cuadro se sube a la GPU sólo lo nuevo. `persistencia` = segundos que dura un segmento (`desvanecer` lo apaga antes).
+ *  · EN VIVO: ancho, presión, afinado, saturación, opacidad y persistencia son uniforms (cambia TODO el dibujo al moverlos, también lo ya
+ *    dibujado); cada segmento guarda su presión cruda y su tiempo dentro del trazo. velocidad/rulo cambian lo que se dibuja desde ahí.
  *  · ANCHO MÍNIMO EN PÍXELES (`grosor_min_px`, del buffer): el lienzo de moldeojs NO usa el devicePixelRatio ⇒ en un celular el
  *    buffer mide ~360 px de ancho y una cinta de 0.0024 del ancho queda en ~0.9 px: los triángulos sub-píxel dejan el trazo
  *    PUNTEADO (medido 05-dic, captura de FCA). El borde suave se calcula en píxeles (cobertura), no en fracción de la cinta.
@@ -27,22 +29,31 @@ import * as THREE from "three";
  *    aparece CERCA de donde está (ver leerTinta). Sin `fuente` ⇒ paleta por zona.
  *
  * PARÁMETROS (FUNCTION, animables con `seconds` — nunca `time`, que es un ángulo):
- *   cantidad (1) · velocidad (0.10) · curvatura (6 rad/s) · rulos (0.6) · rulo_radio (0.008) · zigzag (0.45) · zigzag_amp (0.012)
- *   zigzag_vel (4.5 Hz) · grosor (0.0024) · grosor_var (0.45) · grosor_min_px (1.8) · largo (60 s) · desvanecer (0..1)
+ *   EN EDIT (primeros en la esfera, todos en vivo): ancho (1 = 0.0024 del ancho) · presion (0.45: variación del ancho a lo largo del
+ *   trazo, como apretar el marcador) · afinado (0..1: las puntas de cada trazo se afinan) · cantidad (manos; se suman/van sin borrar) ·
+ *   velocidad (×) · rulo (× tamaño) · opacidad · saturacion (1.35) · persistencia (35 s; tope: lo que entra en `tope`)
+ *   AVANZADOS: velocidad base 0.10 · curvatura (6 rad/s) · rulos (0.6) · rulo_radio (0.008) · zigzag (0.45) · zigzag_amp (0.012)
+ *   zigzag_vel (4.5 Hz) · grosor (0.0024, base de `ancho`) · grosor_min_px (1.8) · desvanecer (0..1)
  *   cambio_color (1.4 s) · saturacion (1.35) · semilla (1) · margen (0.03) · recorrido (0.5) · zona (0.3) · ajuste (1)
  *   tope (150000 segmentos) · paso (0.003: largo de un segmento) · aspecto (0 = el de la imagen) · alpha · fuente (TEXTURE)
  */
 
 const VS = `
-attribute vec2 aP; attribute vec2 aN; attribute float aW; attribute float aSide; attribute float aT; attribute vec4 aCol;
-uniform vec2 uO; uniform float uS, uHW, uMinHW, uPx, uNow, uLargo, uFade;
+attribute vec2 aP; attribute vec2 aN; attribute vec2 aW; attribute float aSide; attribute float aT; attribute vec4 aCol;
+uniform vec2 uO; uniform float uS, uHW, uMinHW, uPx, uNow, uLargo, uFade, uVar, uTaper, uCambio, uSat;
 varying vec4 vCol; varying float vSide; varying float vHWpx;
 void main() {
   float age = uNow - aT;
   if (age < 0.0 || age > uLargo) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // vacío / vencido ⇒ fuera de pantalla
   vCol = aCol; vSide = aSide;
+  float g = (aCol.r + aCol.g + aCol.b) / 3.0; vCol.rgb = clamp(vec3(g) + (aCol.rgb - vec3(g)) * uSat, 0.0, 1.0);   // saturación en vivo
   if (uFade > 0.0) vCol.a *= clamp((1.0 - age / uLargo) / uFade, 0.0, 1.0);
-  float hw = max(uHW * aW, uMinHW);
+  float hw = max(uHW * max(0.15, 1.0 + uVar * aW.x), uMinHW);                 // ancho × presión (aW.x ∈ [−1, 1]), con piso en píxeles
+  if (uTaper > 0.0) {                                                           // afinado en las puntas del trazo:
+    float L = uTaper * uCambio * 0.5, h = hw * smoothstep(0.0, L, aW.y) * smoothstep(0.0, L, uCambio - aW.y);
+    if (h < uMinHW) { vCol.a *= h / uMinHW; h = uMinHW; }                      // más fino que el piso ⇒ se ACLARA, no se corta (celular)
+    hw = h;
+  }
   vHWpx = hw / uPx;
   vec2 p = uO + vec2(aP.x, -aP.y) * uS + vec2(aN.x, -aN.y) * aSide * hw;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
@@ -83,7 +94,7 @@ interface Caminante {
   hx: number; hy: number;                                  // dónde nació (centro de su zona)
   qx: number; qy: number; fi: number; psi: number; fi0: number;
   n1: Ruido1; n2: Ruido1; n3: Ruido1; n4: Ruido1; nv: Ruido1;
-  col: number[]; gw: number; tCol: number; r: () => number;
+  col: number[]; gw: number; tCol: number; r: () => number;   // gw = presión propia del trazo (−1..1)
   lx: number; ly: number; lnx: number; lny: number; lastS: number; tiene: boolean;   // último punto dibujado y su normal
 }
 
@@ -104,7 +115,7 @@ export class moEffectTrazos extends MO.moEffect {
   private H = 1346 / 1920; private S = 1; private wO = { x: -0.5, y: 0.35 }; private wS = 1;
   // anillo de segmentos
   private CAP = 0; private head = 0; private lleno = false; private dMin = -1; private dMax = -1; private wrap = false;
-  public medida = { segs: 0, ms: 0 };
+  public medida: any = { segs: 0, ms: 0, dt: 0 }; private costo = 0.02;   // ms por paso (todas las manos)
 
   constructor() { super(); this.SetName("trazos"); }
 
@@ -182,7 +193,6 @@ export class moEffectTrazos extends MO.moEffect {
   }
   /** color de marcador en (u, v) del campo (0..1, v hacia abajo) */
   private colorEn(c: Caminante, u: number, v: number): number[] {
-    const sat = this.num("saturacion", 1.35);
     let col: number[] = null;
     const T = this.tinta, NB = moEffectTrazos.NB;
     if (T) {
@@ -202,7 +212,7 @@ export class moEffectTrazos extends MO.moEffect {
     }
     // saturación (la foto lava el marcador) + un poco de variación de tono de luz por trazo (no todos los amarillos iguales)
     const g = (col[0] + col[1] + col[2]) / 3, lv = 1 + 0.16 * (c.r() - 0.5);
-    return col.map((x) => Math.max(0, Math.min(1, (g + (x - g) * sat) * lv)));
+    return col.map((x) => Math.max(0, Math.min(1, x * lv)));   // la saturación la aplica el shader (en vivo)
   }
 
   // ------------------------------------------------------------------ anillo de segmentos
@@ -210,7 +220,7 @@ export class moEffectTrazos extends MO.moEffect {
     if (this.mesh) { this.Scene.remove(this.mesh); this.geo.dispose(); }
     const V = cap * 4, g = new THREE.BufferGeometry();
     const mk = (n: string, k: number, arr?: any, norm = false) => { const a: any = new THREE.BufferAttribute(arr || new Float32Array(V * k), k, norm); if (a.setUsage) a.setUsage((THREE as any).DynamicDrawUsage); g.setAttribute(n, a); return a; };
-    mk("aP", 2); mk("aN", 2); mk("aW", 1);
+    mk("aP", 2); mk("aN", 2); mk("aW", 2);
     const t = new Float32Array(V).fill(-1e9); mk("aT", 1, t);
     mk("aCol", 4, new Uint8Array(V * 4), true);
     const side = new Float32Array(V); for (let k = 0; k < V; k += 2) { side[k] = -1; side[k + 1] = 1; }
@@ -224,7 +234,7 @@ export class moEffectTrazos extends MO.moEffect {
     this.CAP = cap; this.head = 0; this.lleno = false; this.dMin = -1; this.dMax = -1; this.wrap = false;
   }
   /** escribe el segmento (a → b) de la partícula c en el anillo */
-  private segmento(c: Caminante, bx: number, by: number, t: number) {
+  private segmento(c: Caminante, bx: number, by: number, t: number, pr: number) {
     let nx = -(by - c.ly), ny = bx - c.lx; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
     let anx = nx, bny = ny;
     if (c.tiene) { anx = nx + c.lnx; bny = ny + c.lny; const La = Math.hypot(anx, bny); if (La > 0.3) { anx /= La; bny /= La; } else { anx = nx; bny = ny; } }
@@ -232,7 +242,7 @@ export class moEffectTrazos extends MO.moEffect {
     const pts = [c.lx, c.ly, c.lx, c.ly, bx, by, bx, by], nrm = [anx, bny, anx, bny, nx, ny, nx, ny];
     for (let q = 0; q < 8; q++) { P[v * 2 + q] = pts[q]; N[v * 2 + q] = nrm[q]; }
     const r = Math.round(c.col[0] * 255), gg = Math.round(c.col[1] * 255), b = Math.round(c.col[2] * 255);
-    for (let q = 0; q < 4; q++) { W[v + q] = c.gw; T[v + q] = t; C[(v + q) * 4] = r; C[(v + q) * 4 + 1] = gg; C[(v + q) * 4 + 2] = b; C[(v + q) * 4 + 3] = 255; }
+    for (let q = 0; q < 4; q++) { W[(v + q) * 2] = pr; W[(v + q) * 2 + 1] = t - c.tCol; T[v + q] = t; C[(v + q) * 4] = r; C[(v + q) * 4 + 1] = gg; C[(v + q) * 4 + 2] = b; C[(v + q) * 4 + 3] = 255; }
     if (this.dMin < 0) { this.dMin = k; this.dMax = k; } else if (k < this.dMin) this.wrap = true; else this.dMax = k;
     this.head = (k + 1) % this.CAP; if (this.head == 0) this.lleno = true;
     c.lnx = nx; c.lny = ny; c.lx = bx; c.ly = by; c.tiene = true; this.medida.segs++;
@@ -299,16 +309,16 @@ export class moEffectTrazos extends MO.moEffect {
     const qy = c.y + rr * Math.sin(c.fi) + Math.cos(c.th) * zr;
     c.s += Math.hypot(qx - c.qx, qy - c.qy); c.qx = qx; c.qy = qy;
     if (t - c.tCol >= P.cambio) {
-      c.col = this.colorEn(c, qx, qy / H); c.gw = Math.max(0.2, 1 + P.gvar * (2 * c.r() - 1)); c.tCol = t;
+      c.col = this.colorEn(c, qx, qy / H); c.gw = 2 * c.r() - 1; c.tCol = t;
       if (!c.tiene) { c.lx = qx; c.ly = qy; c.lastS = c.s; }
     }
-    if (c.s - c.lastS >= P.ds * S) { this.segmento(c, qx, qy, t); c.lastS = c.s; }
+    if (c.s - c.lastS >= P.ds * S) { this.segmento(c, qx, qy, t, Math.max(-1, Math.min(1, 0.8 * c.gw + 0.4 * c.nv.at(t * 1.7 + 53)))); c.lastS = c.s; }
   }
 
   /** para el test headless */
   public estado() {
     return { simT: this.simT, A: this.A, H: this.H, S: this.S, tinta: !!this.tinta, cap: this.CAP, head: this.head, lleno: this.lleno,
-      cant: this.cam.length, medida: this.medida, cam: this.cam.slice(0, 5).map((c) => ({ x: c.qx, y: c.qy, color: c.col })) };
+      cant: this.cam.length, medida: this.medida, arco: this.cam.reduce((a, c) => a + c.s, 0) / Math.max(1, this.cam.length) / this.S, cam: this.cam.slice(0, 5).map((c) => ({ x: c.qx, y: c.qy, color: c.col })) };
   }
 
   Draw(p_tempo: MO.moTempo, p_parentstate: MO.moEffectState = null): void {
@@ -317,17 +327,19 @@ export class moEffectTrazos extends MO.moEffect {
     const R: any = this.RM.m_Renderer;
     if (!this.mat) {
       this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: false, depthWrite: false,
-        side: THREE.DoubleSide, uniforms: { uAlpha: { value: 1 }, uNow: { value: 0 }, uLargo: { value: 60 }, uFade: { value: 0 },
+        side: THREE.DoubleSide, uniforms: { uAlpha: { value: 1 }, uNow: { value: 0 }, uLargo: { value: 60 }, uFade: { value: 0 }, uVar: { value: 0.45 }, uTaper: { value: 0 }, uCambio: { value: 1.4 }, uSat: { value: 1.35 },
           uO: { value: new THREE.Vector2() }, uS: { value: 1 }, uHW: { value: 0.001 }, uMinHW: { value: 0.001 }, uPx: { value: 0.001 } } });
       this.Scene = new MO.moSceneNode();
       (window as any).moTrazos = this;   // para medir desde el test headless
     }
     const P: any = {
-      cant: Math.max(1, Math.min(300, Math.round(this.num("cantidad", 1)))), vel: Math.max(0.001, this.num("velocidad", 0.10)),
-      curv: this.num("curvatura", 6), rulos: this.num("rulos", 0.6), ruloR: Math.max(0.0005, this.num("rulo_radio", 0.008)),
+      cant: Math.max(1, Math.min(300, Math.round(this.num("cantidad", 1)))), vel: 0.10 * Math.max(0.01, this.num("velocidad", 1)),
+      curv: this.num("curvatura", 6), rulos: this.num("rulos", 0.6), ruloR: Math.max(0.0002, this.num("rulo_radio", 0.008) * Math.max(0.02, this.num("rulo", 1))),
       zig: this.num("zigzag", 0.45), zigAmp: Math.max(0, this.num("zigzag_amp", 0.012)), zigVel: Math.max(0, this.num("zigzag_vel", 4.5)),
-      grosor: Math.max(0.0002, this.num("grosor", 0.0024)), gvar: Math.max(0, Math.min(0.9, this.num("grosor_var", 0.45))),
-      minpx: Math.max(0, this.num("grosor_min_px", 1.8)), largo: Math.max(0.5, this.num("largo", 60)),
+      ancho: Math.max(0.05, this.num("ancho", 1)), grosor: Math.max(0.0002, this.num("grosor", 0.0024)), presion: Math.max(0, Math.min(2, this.num("presion", 0.45))),
+      afinado: Math.max(0, Math.min(1, this.num("afinado", 0))), opacidad: Math.max(0, Math.min(1, this.num("opacidad", 1))),
+      sat: Math.max(0, this.num("saturacion", 1.35)),
+      minpx: Math.max(0, this.num("grosor_min_px", 1.8)), largo: Math.max(0.5, this.num("persistencia", 35)),
       fade: Math.max(0, Math.min(1, this.num("desvanecer", 0))), cambio: Math.max(0.05, this.num("cambio_color", 1.4)),
       margen: Math.max(0, Math.min(0.3, this.num("margen", 0.03))), rec: Math.max(0, this.num("recorrido", 0.5)),
       zona: Math.max(0, this.num("zona", 0.3)), seed: Math.round(this.num("semilla", 1)), ajuste: this.num("ajuste", 1) > 0.5 ? 1 : 0,
@@ -349,7 +361,7 @@ export class moEffectTrazos extends MO.moEffect {
     const tr = (window as any).moTransport || "play";
     if (tr == "stop" && !this.held) { this.key = ""; this.held = true; }
     if (tr != "stop") this.held = false;
-    const key = [P.seed, P.cant, this.tinta ? 1 : 0, P.tope, P.ajuste, H.toFixed(3)].join("|");
+    const key = [P.seed, this.tinta ? 1 : 0, P.tope, P.ajuste, H.toFixed(3)].join("|");
     if (key != this.key || dur < this.lastDur - 0.2) {
       this.key = key; this.simT = 0; this.H = H; this.S = S;
       if (this.CAP != P.tope || !this.mesh) this.armar(P.tope);
@@ -358,17 +370,31 @@ export class moEffectTrazos extends MO.moEffect {
       this.cam = [];
       for (let i = 0; i < P.cant; i++) this.cam.push(this.nuevo(i, P.seed, P));
     }
+    // cantidad EN VIVO: se suman o se van manos sin borrar lo dibujado (cada mano i es siempre la misma)
+    while (this.cam.length < P.cant) this.cam.push(this.nuevo(this.cam.length, P.seed, P));
+    if (this.cam.length > P.cant) this.cam.length = P.cant;
     this.lastDur = dur;
+    // VELOCIDAD POR TIEMPO REAL: paso fijo 1/240 s contra el reloj del efecto. Si el aparato no llega a hacer todos los pasos en
+    // ~8 ms (celular lento, 100 manos), los pasos se AGRANDAN (hasta 1/30 s) en vez de quedarse atrás ⇒ la línea avanza lo mismo
+    // por segundo en cualquier aparato (medido con CPU ×6: mismo avance/s que en la laptop).
     const DT = moEffectTrazos.DT; let steps = 0; const t0 = performance.now();
-    if (tr != "stop") while (this.simT + DT <= dur && steps < 480) { this.simT += DT; steps++; for (const c of this.cam) this.paso(c, this.simT, DT, P); }
-    if (dur - this.simT > 2) this.simT = dur - 2;
+    if (dur - this.simT > 2) this.simT = dur - 2;                                       // pestaña oculta: no recuperar todo
+    if (tr != "stop") {
+      const need = Math.floor((dur - this.simT) / DT), nmax = Math.max(4, Math.floor(8 / Math.max(0.002, this.costo)));
+      const dt = need > nmax ? Math.min(1 / 30, (dur - this.simT) / nmax) : DT;
+      while (this.simT + dt <= dur + 1e-9 && steps < 480) { this.simT += dt; steps++; for (const c of this.cam) this.paso(c, this.simT, dt, P); }
+      if (steps) this.costo = 0.8 * this.costo + 0.2 * (performance.now() - t0) / steps;
+      this.medida.dt = dt;
+    }
     this.subir();
     this.medida.ms = performance.now() - t0;
 
     const U = this.mat.uniforms;
-    U.uAlpha.value = Math.max(0, Math.min(1, this.num("alpha", 1))); U.uNow.value = this.simT; U.uLargo.value = P.largo; U.uFade.value = P.fade;
+    U.uAlpha.value = Math.max(0, Math.min(1, this.num("alpha", 1))) * P.opacidad; U.uNow.value = this.simT; U.uLargo.value = P.largo; U.uFade.value = P.fade;
     U.uO.value.set(this.wO.x, this.wO.y); U.uS.value = this.wS;
-    U.uHW.value = P.grosor * this.S * this.wS / 2; U.uPx.value = 1 / bufW; U.uMinHW.value = P.minpx / 2 / bufW;
+    U.uHW.value = P.grosor * P.ancho * this.S * this.wS / 2; U.uPx.value = 1 / bufW;
+    U.uMinHW.value = Math.max(1, P.minpx * Math.min(1, P.ancho)) / 2 / bufW;      // el piso también afina si se baja el ancho (nunca < 1 px)
+    U.uVar.value = P.presion; U.uTaper.value = P.afinado; U.uCambio.value = P.cambio; U.uSat.value = P.sat;
 
     if (this.Camera == undefined) this.Camera = new MO.moCamera3D();
     this.GL.SetDefaultOrthographicView(rs.width, rs.height);
@@ -385,9 +411,11 @@ export class moEffectTrazos extends MO.moEffect {
     let idx = moTrazosParamIndex.TR_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moTrazosParamIndex.TR_BLENDING, new MO.moValue("0", "NUM"));
     const defs: [string, string][] = [
-      ["cantidad", "1"], ["velocidad", "0.10"], ["curvatura", "6"], ["rulos", "0.6"], ["rulo_radio", "0.008"],
-      ["zigzag", "0.45"], ["zigzag_amp", "0.012"], ["zigzag_vel", "4.5"], ["grosor", "0.0024"], ["grosor_var", "0.45"], ["grosor_min_px", "1.8"],
-      ["largo", "60"], ["desvanecer", "0"], ["cambio_color", "1.4"], ["saturacion", "1.35"], ["semilla", "1"], ["margen", "0.03"],
+      ["ancho", "1"], ["presion", "0.45"], ["afinado", "0"], ["cantidad", "1"], ["velocidad", "1"], ["rulo", "1"], ["opacidad", "1"],
+      ["saturacion", "1.35"], ["persistencia", "35"],
+      ["curvatura", "6"], ["rulos", "0.6"], ["rulo_radio", "0.008"],
+      ["zigzag", "0.45"], ["zigzag_amp", "0.012"], ["zigzag_vel", "4.5"], ["grosor", "0.0024"], ["grosor_min_px", "1.8"],
+      ["desvanecer", "0"], ["cambio_color", "1.4"], ["semilla", "1"], ["margen", "0.03"],
       ["recorrido", "0.5"], ["zona", "0.3"], ["ajuste", "1"], ["tope", "150000"], ["paso", "0.003"], ["aspecto", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("fuente", MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));

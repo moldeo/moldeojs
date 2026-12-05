@@ -24,7 +24,8 @@ function subNum(vb: any): number {
 }
 function fmt(v: number): string {
   const a = Math.abs(v);
-  return (a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, "") || "0";
+  const t = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
+  return (t.indexOf(".") >= 0 ? t.replace(/\.?0+$/, "") : t) || "0";        /* 05-dic: sin esto «100» se mostraba «1» (le sacaba los ceros enteros) */
 }
 
 /** todas las capas de la consola, con su lista */
