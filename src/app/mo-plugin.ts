@@ -127,6 +127,11 @@ PluginsDefinitions.push( new moPluginDefinition( "semi", "/plugins/effects/parti
 import { moEffectParticleFractal } from "../plugins/effects/particlefractal";
 PluginsDefinitions.push( new moPluginDefinition( "semilla_cpu", "/plugins/effects/particlefractal.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectParticleFractal ) );
 
+/// Effect Trazos: partículas que caminan y dejan una línea de marcador (FCA 05-dic-2026, dibujo de Luciana Melina) ==========
+import { moEffectTrazos, moEffectLineas } from "../plugins/effects/trazos";
+PluginsDefinitions.push( new moPluginDefinition( "trazos", "/plugins/effects/trazos.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectTrazos ) );
+PluginsDefinitions.push( new moPluginDefinition( "lineas", "/plugins/effects/trazos.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectLineas ) );
+
 /// Effect Sound ====================================================================
 import { moEffectSound } from "../plugins/effects/sound";
 PluginsDefinitions.push( new moPluginDefinition(
