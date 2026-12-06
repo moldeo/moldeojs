@@ -27,11 +27,24 @@ import * as THREE from "three";
  *    referencia = ancho del campo × √(cuánto más ancha sería la imagen cubriendo el lienzo) ⇒ parecidos en laptop y celular.
  *  · COLOR: cada `cambio_color` s la partícula «cambia de marcador»: uno de los marcadores de la `fuente` con la frecuencia con que
  *    aparece CERCA de donde está (ver leerTinta). Sin `fuente` ⇒ paleta por zona.
+ *  · COLOR ANCLADO (FCA 06-dic: «que se termine promediando en un 70 % al menos con el color en esa posición del original»): cada
+ *    segmento guarda además el color del ORIGINAL en la punta (mapa `ori`: celdas de ~4 px de la fuente a 960, promedio SÓLO de los
+ *    píxeles de tinta, balanceados contra el papel) y el shader mezcla: color = mix(propio, original, `anclaje_color`) — en vivo.
+ *    PAPEL: donde el original no tiene tinta no hay color que anclar ⇒ `papel` 1 (default) = se usa la ÚLTIMA TINTA que vio esa mano
+ *    (memoria, suavizada: el trazo no parpadea al cruzar blancos); `papel` 0 = sobre papel queda el color propio. Una mano que todavía
+ *    no pisó tinta usa el propio.
+ *  · LARGO MÁXIMO (`largo_max`, en anchos de referencia = la unidad de velocidad/rulo_radio, medido sobre el recorrido de la PUNTA):
+ *    cada trazo mide entre 50 % y 100 % del máximo (sorteado por trazo ⇒ las manos no renacen todas a la vez); al alcanzarlo la
+ *    mano levanta el marcador y RENACE donde el original tiene tinta (otra zona, otro color). 0 = sin límite (como 26.600).
+ *    Medido (100 manos, velocidad 1, 30 s): la PUNTA recorre ≈ 0.2 anchos/s ⇒ largo_max 6 ≈ trazos de 15–30 s (36 renacen en 30 s:
+ *    el aspecto de 26.600) · 1 ≈ 3–5 s (479) · 0.3 ≈ garabatos de 1–2 s (1716). Rango del parámetro: 0 (sin límite) o 0.05..20.
  *
  * PARÁMETROS (FUNCTION, animables con `seconds` — nunca `time`, que es un ángulo):
  *   EN EDIT (primeros en la esfera, todos en vivo): ancho (1 = 0.0024 del ancho) · presion (0.45: variación del ancho a lo largo del
  *   trazo, como apretar el marcador) · afinado (0..1: las puntas de cada trazo se afinan) · cantidad (manos; se suman/van sin borrar) ·
- *   velocidad (×) · rulo (× tamaño) · opacidad · saturacion (1.35) · persistencia (35 s; tope: lo que entra en `tope`)
+ *   velocidad (×) · rulo (× tamaño) · opacidad · saturacion (1.35) · persistencia (35 s; tope: lo que entra en `tope`) ·
+ *   anclaje_color (0.7; 0..1, en vivo) · largo_max (6 anchos; 0 = sin límite, rango útil 0.1..20; vale desde el próximo trazo)
+ *   AVANZADOS (2c): papel (1 = última tinta vista sobre el blanco; 0 = color propio)
  *   AVANZADOS: velocidad base 0.10 · curvatura (6 rad/s) · rulos (0.6) · rulo_radio (0.008) · zigzag (0.45) · zigzag_amp (0.012)
  *   zigzag_vel (4.5 Hz) · grosor (0.0024, base de `ancho`) · grosor_min_px (1.8) · desvanecer (0..1)
  *   cambio_color (1.4 s) · saturacion (1.35) · semilla (1) · margen (0.03) · recorrido (0.5) · zona (0.3) · ajuste (1)
@@ -39,14 +52,16 @@ import * as THREE from "three";
  */
 
 const VS = `
-attribute vec2 aP; attribute vec2 aN; attribute vec2 aW; attribute float aSide; attribute float aT; attribute vec4 aCol;
-uniform vec2 uO; uniform float uS, uHW, uMinHW, uPx, uNow, uLargo, uFade, uVar, uTaper, uCambio, uSat;
+attribute vec2 aP; attribute vec2 aN; attribute vec2 aW; attribute float aSide; attribute float aT; attribute vec4 aCol; attribute vec4 aOri;
+uniform vec2 uO; uniform float uS, uHW, uMinHW, uPx, uNow, uLargo, uFade, uVar, uTaper, uCambio, uSat, uAncla, uPapel;
 varying vec4 vCol; varying float vSide; varying float vHWpx;
 void main() {
   float age = uNow - aT;
   if (age < 0.0 || age > uLargo) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // vacío / vencido ⇒ fuera de pantalla
   vCol = aCol; vSide = aSide;
-  float g = (aCol.r + aCol.g + aCol.b) / 3.0; vCol.rgb = clamp(vec3(g) + (aCol.rgb - vec3(g)) * uSat, 0.0, 1.0);   // saturación en vivo
+  // color ANCLADO al original (en vivo): aOri.rgb = tinta del original en la punta (o la última vista), aOri.a = 1 si había tinta ahí
+  vec3 c = mix(aCol.rgb, aOri.rgb, uAncla * mix(uPapel, 1.0, aOri.a));
+  float g = (c.r + c.g + c.b) / 3.0; vCol.rgb = clamp(vec3(g) + (c - vec3(g)) * uSat, 0.0, 1.0);   // saturación en vivo
   if (uFade > 0.0) vCol.a *= clamp((1.0 - age / uLargo) / uFade, 0.0, 1.0);
   float hw = max(uHW * max(0.15, 1.0 + uVar * aW.x), uMinHW);                 // ancho × presión (aW.x ∈ [−1, 1]), con piso en píxeles
   if (uTaper > 0.0) {                                                           // afinado en las puntas del trazo:
@@ -96,6 +111,8 @@ interface Caminante {
   n1: Ruido1; n2: Ruido1; n3: Ruido1; n4: Ruido1; nv: Ruido1;
   col: number[]; gw: number; tCol: number; r: () => number;   // gw = presión propia del trazo (−1..1)
   lx: number; ly: number; lnx: number; lny: number; lastS: number; tiene: boolean;   // último punto dibujado y su normal
+  ink: number[]; enTinta: boolean;                           // última tinta del original vista por la punta (null = ninguna) y si la pisa ahora
+  s0: number; lim: number; rl: () => number;                 // arco al empezar el trazo, largo sorteado de este trazo (fracción del máx), RNG del largo
 }
 
 export enum moTrazosParamIndex { TR_INLET = 0, TR_OUTLET, TR_SCRIPT, TR_ALPHA, TR_COLOR, TR_SYNC, TR_PHASE, TR_BLENDING, TR_FIRST_CUSTOM };
@@ -109,7 +126,7 @@ export class moEffectTrazos extends MO.moEffect {
   static DT = 1 / 240;
   public cam: Caminante[] = [];
   private mat: any; private mesh: any; private geo: any; private key = ""; private simT = 0; private lastDur = -1; private held = false;
-  private tinta: { gw: number, gh: number, cnt: Float32Array, marc: number[][], dens: Float32Array } = null; private tintaTx: any = null;
+  private tinta: { gw: number, gh: number, cnt: Float32Array, marc: number[][], dens: Float32Array, ow: number, oh: number, ori: Float32Array } = null; private tintaTx: any = null;
   private A = 1920 / 1346;   // aspecto de la imagen
   /** campo: alto H (ancho 1), escala de tamaños S, y en el mundo: origen (esquina sup-izq) y escala */
   private H = 1346 / 1920; private S = 1; private wO = { x: -0.5, y: 0.35 }; private wS = 1;
@@ -165,10 +182,15 @@ export class moEffectTrazos extends MO.moEffect {
       for (let k = 0; k < 3; k++) pap[k] = np ? pap[k] / np / 255 : 1;
       const NB = moEffectTrazos.NB, gw = 40, gh = Math.max(1, Math.round(40 * H / W));
       const cnt = new Float32Array(gw * gh * NB), por: number[][] = []; for (let b = 0; b < NB; b++) por.push([]);
+      // mapa del ORIGINAL para el color anclado: celdas de ~4 px (240 de ancho), promedio de la tinta pesado por cuán lejos está del papel
+      const ow = Math.max(1, Math.round(W / 4)), oh = Math.max(1, Math.round(H / 4)), ori = new Float32Array(ow * oh * 4);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const k = (y * W + x) * 4;
         const R = Math.min(1, d[k] / 255 / pap[0]), G = Math.min(1, d[k + 1] / 255 / pap[1]), B = Math.min(1, d[k + 2] / 255 / pap[2]);
-        if (Math.hypot(1 - R, 1 - G, 1 - B) <= 0.45) continue;                     // papel
+        const dist = Math.hypot(1 - R, 1 - G, 1 - B);
+        if (dist <= 0.45) continue;                                                // papel
+        const oi = (Math.min(oh - 1, Math.floor(y / H * oh)) * ow + Math.min(ow - 1, Math.floor(x / W * ow))) * 4, wq = dist - 0.4;
+        ori[oi] += R * wq; ori[oi + 1] += G * wq; ori[oi + 2] += B * wq; ori[oi + 3] += wq;
         const mx = Math.max(R, G, B), mn = Math.min(R, G, B), sat = mx > 0 ? (mx - mn) / mx : 0;
         let b = NB - 1;                                                              // gris / negro
         if (sat >= 0.18) {
@@ -188,7 +210,11 @@ export class moEffectTrazos extends MO.moEffect {
         marc.push(c);
       }
       const dens = new Float32Array(gw * gh); for (let i = 0; i < gw * gh; i++) for (let b = 0; b < NB; b++) dens[i] += cnt[i * NB + b];
-      this.tinta = { gw, gh, cnt, marc, dens }; this.A = im.width / im.height;
+      const pxc = (W / ow) * (H / oh);
+      for (let i = 0; i < ow * oh; i++) { const q = ori[i * 4 + 3];
+        if (q > 0) { ori[i * 4] /= q; ori[i * 4 + 1] /= q; ori[i * 4 + 2] /= q; }
+        ori[i * 4 + 3] = q >= 0.12 * pxc * 0.25 ? 1 : 0; }                               // tinta si ≳ 1/8 de la celda es trazo; si no, papel
+      this.tinta = { gw, gh, cnt, marc, dens, ow, oh, ori }; this.A = im.width / im.height;
     } catch (e) { console.warn("trazos: no pude leer la fuente: " + e); this.tinta = null; }
   }
   /** color de marcador en (u, v) del campo (0..1, v hacia abajo) */
@@ -215,6 +241,13 @@ export class moEffectTrazos extends MO.moEffect {
     return col.map((x) => Math.max(0, Math.min(1, x * lv)));   // la saturación la aplica el shader (en vivo)
   }
 
+  /** color del ORIGINAL en (u, v) del campo, o null si ahí hay papel */
+  private original(u: number, v: number): number[] {
+    const T = this.tinta; if (!T) return null;
+    const i = Math.max(0, Math.min(T.ow - 1, Math.floor(u * T.ow))), j = Math.max(0, Math.min(T.oh - 1, Math.floor(v * T.oh))), k = (j * T.ow + i) * 4;
+    return T.ori[k + 3] > 0 ? [T.ori[k], T.ori[k + 1], T.ori[k + 2]] : null;
+  }
+
   // ------------------------------------------------------------------ anillo de segmentos
   private armar(cap: number) {
     if (this.mesh) { this.Scene.remove(this.mesh); this.geo.dispose(); }
@@ -222,7 +255,7 @@ export class moEffectTrazos extends MO.moEffect {
     const mk = (n: string, k: number, arr?: any, norm = false) => { const a: any = new THREE.BufferAttribute(arr || new Float32Array(V * k), k, norm); if (a.setUsage) a.setUsage((THREE as any).DynamicDrawUsage); g.setAttribute(n, a); return a; };
     mk("aP", 2); mk("aN", 2); mk("aW", 2);
     const t = new Float32Array(V).fill(-1e9); mk("aT", 1, t);
-    mk("aCol", 4, new Uint8Array(V * 4), true);
+    mk("aCol", 4, new Uint8Array(V * 4), true); mk("aOri", 4, new Uint8Array(V * 4), true);
     const side = new Float32Array(V); for (let k = 0; k < V; k += 2) { side[k] = -1; side[k + 1] = 1; }
     g.setAttribute("aSide", new THREE.BufferAttribute(side, 1));
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3), 3));   // three lo pide; el shader no lo usa
@@ -238,11 +271,13 @@ export class moEffectTrazos extends MO.moEffect {
     let nx = -(by - c.ly), ny = bx - c.lx; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
     let anx = nx, bny = ny;
     if (c.tiene) { anx = nx + c.lnx; bny = ny + c.lny; const La = Math.hypot(anx, bny); if (La > 0.3) { anx /= La; bny /= La; } else { anx = nx; bny = ny; } }
-    const k = this.head, a = this.geo.attributes, P = a.aP.array, N = a.aN.array, W = a.aW.array, T = a.aT.array, C = a.aCol.array, v = k * 4;
+    const k = this.head, a = this.geo.attributes, P = a.aP.array, N = a.aN.array, W = a.aW.array, T = a.aT.array, C = a.aCol.array, O = a.aOri.array, v = k * 4;
     const pts = [c.lx, c.ly, c.lx, c.ly, bx, by, bx, by], nrm = [anx, bny, anx, bny, nx, ny, nx, ny];
     for (let q = 0; q < 8; q++) { P[v * 2 + q] = pts[q]; N[v * 2 + q] = nrm[q]; }
     const r = Math.round(c.col[0] * 255), gg = Math.round(c.col[1] * 255), b = Math.round(c.col[2] * 255);
-    for (let q = 0; q < 4; q++) { W[(v + q) * 2] = pr; W[(v + q) * 2 + 1] = t - c.tCol; T[v + q] = t; C[(v + q) * 4] = r; C[(v + q) * 4 + 1] = gg; C[(v + q) * 4 + 2] = b; C[(v + q) * 4 + 3] = 255; }
+    const oc = c.ink || c.col, or = Math.round(oc[0] * 255), og = Math.round(oc[1] * 255), ob = Math.round(oc[2] * 255), oa = c.enTinta ? 255 : 0;
+    for (let q = 0; q < 4; q++) { W[(v + q) * 2] = pr; W[(v + q) * 2 + 1] = t - c.tCol; T[v + q] = t; C[(v + q) * 4] = r; C[(v + q) * 4 + 1] = gg; C[(v + q) * 4 + 2] = b; C[(v + q) * 4 + 3] = 255;
+      O[(v + q) * 4] = or; O[(v + q) * 4 + 1] = og; O[(v + q) * 4 + 2] = ob; O[(v + q) * 4 + 3] = oa; }
     if (this.dMin < 0) { this.dMin = k; this.dMax = k; } else if (k < this.dMin) this.wrap = true; else this.dMax = k;
     this.head = (k + 1) % this.CAP; if (this.head == 0) this.lleno = true;
     c.lnx = nx; c.lny = ny; c.lx = bx; c.ly = by; c.tiene = true; this.medida.segs++;
@@ -251,7 +286,7 @@ export class moEffectTrazos extends MO.moEffect {
   private subir() {
     if (this.dMin < 0) return;
     const a = this.geo.attributes;
-    for (const n of ["aP", "aN", "aW", "aT", "aCol"]) {
+    for (const n of ["aP", "aN", "aW", "aT", "aCol", "aOri"]) {
       const at = a[n], k = at.itemSize * 4;
       if (this.wrap) { at.updateRange.offset = 0; at.updateRange.count = -1; }
       else { at.updateRange.offset = this.dMin * k; at.updateRange.count = (this.dMax - this.dMin + 1) * k; }
@@ -278,8 +313,16 @@ export class moEffectTrazos extends MO.moEffect {
     const th = r() * Math.PI * 2, fi = r() * Math.PI * 2, fi0 = r() * Math.PI * 2;
     const n1 = new Ruido1(r), n2 = new Ruido1(r), n3 = new Ruido1(r), n4 = new Ruido1(r), nv = new Ruido1(r);
     const [x, y] = this.nacer(r, P.margen + 0.02);
+    const rl = rng(seed * 7919 + i * 104729 + 17);              // RNG aparte para el largo ⇒ no cambia el resto del dibujo
     return { x, y, th, s: 0, hx: x, hy: y, qx: x, qy: y, fi, psi: 0, fi0, n1, n2, n3, n4, nv, col: [0, 0, 0], gw: 1, tCol: -1e9, r,
-      lx: x, ly: y, lnx: 0, lny: 1, lastS: 0, tiene: false };
+      lx: x, ly: y, lnx: 0, lny: 1, lastS: 0, tiene: false, ink: null, enTinta: false, s0: 0, lim: 0.5 + 0.5 * rl(), rl };
+  }
+  /** fin del trazo: la mano levanta el marcador y renace donde el original tiene tinta */
+  private renacer(c: Caminante, P: any) {
+    const [x, y] = this.nacer(c.rl, P.margen + 0.02);
+    c.x = x; c.y = y; c.hx = x; c.hy = y; c.qx = x; c.qy = y; c.th = c.rl() * Math.PI * 2;
+    c.tiene = false; c.tCol = -1e9; c.ink = null; c.enTinta = false; c.s0 = c.s; c.lastS = c.s; c.lim = 0.5 + 0.5 * c.rl();
+    this.medida.renac = (this.medida.renac || 0) + 1;
   }
 
   /** un paso fijo de la partícula c (dt s) en el tiempo t; tamaños × S */
@@ -312,7 +355,13 @@ export class moEffectTrazos extends MO.moEffect {
       c.col = this.colorEn(c, qx, qy / H); c.gw = 2 * c.r() - 1; c.tCol = t;
       if (!c.tiene) { c.lx = qx; c.ly = qy; c.lastS = c.s; }
     }
-    if (c.s - c.lastS >= P.ds * S) { this.segmento(c, qx, qy, t, Math.max(-1, Math.min(1, 0.8 * c.gw + 0.4 * c.nv.at(t * 1.7 + 53)))); c.lastS = c.s; }
+    if (c.s - c.lastS >= P.ds * S) {
+      const o = this.original(qx, qy / H);                         // color del original en la PUNTA (no donde nació)
+      c.enTinta = !!o;
+      if (o) c.ink = c.ink ? c.ink.map((x, k) => x + (o[k] - x) * 0.6) : o;   // suavizado: no parpadea entre celdas
+      this.segmento(c, qx, qy, t, Math.max(-1, Math.min(1, 0.8 * c.gw + 0.4 * c.nv.at(t * 1.7 + 53)))); c.lastS = c.s;
+      if (P.largoMax > 0 && c.s - c.s0 >= P.largoMax * c.lim * S) this.renacer(c, P);
+    }
   }
 
   /** para el test headless */
@@ -327,7 +376,7 @@ export class moEffectTrazos extends MO.moEffect {
     const R: any = this.RM.m_Renderer;
     if (!this.mat) {
       this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: false, depthWrite: false,
-        side: THREE.DoubleSide, uniforms: { uAlpha: { value: 1 }, uNow: { value: 0 }, uLargo: { value: 60 }, uFade: { value: 0 }, uVar: { value: 0.45 }, uTaper: { value: 0 }, uCambio: { value: 1.4 }, uSat: { value: 1.35 },
+        side: THREE.DoubleSide, uniforms: { uAlpha: { value: 1 }, uNow: { value: 0 }, uLargo: { value: 60 }, uFade: { value: 0 }, uVar: { value: 0.45 }, uTaper: { value: 0 }, uCambio: { value: 1.4 }, uSat: { value: 1.35 }, uAncla: { value: 0.7 }, uPapel: { value: 1 },
           uO: { value: new THREE.Vector2() }, uS: { value: 1 }, uHW: { value: 0.001 }, uMinHW: { value: 0.001 }, uPx: { value: 0.001 } } });
       this.Scene = new MO.moSceneNode();
       (window as any).moTrazos = this;   // para medir desde el test headless
@@ -344,6 +393,8 @@ export class moEffectTrazos extends MO.moEffect {
       margen: Math.max(0, Math.min(0.3, this.num("margen", 0.03))), rec: Math.max(0, this.num("recorrido", 0.5)),
       zona: Math.max(0, this.num("zona", 0.3)), seed: Math.round(this.num("semilla", 1)), ajuste: this.num("ajuste", 1) > 0.5 ? 1 : 0,
       tope: Math.max(1000, Math.min(1000000, Math.round(this.num("tope", 150000)))), ds: Math.max(0.0005, this.num("paso", 0.003)),
+      ancla: Math.max(0, Math.min(1, this.num("anclaje_color", 0.7))), papel: Math.max(0, Math.min(1, this.num("papel", 1))),
+      largoMax: Math.max(0, this.num("largo_max", 6)),
     };
     const tx = this.texParam("fuente");
     if (tx && tx !== this.tintaTx) { this.tintaTx = tx; this.leerTinta(tx, P.seed); this.key = ""; }
@@ -395,6 +446,7 @@ export class moEffectTrazos extends MO.moEffect {
     U.uHW.value = P.grosor * P.ancho * this.S * this.wS / 2; U.uPx.value = 1 / bufW;
     U.uMinHW.value = Math.max(1, P.minpx * Math.min(1, P.ancho)) / 2 / bufW;      // el piso también afina si se baja el ancho (nunca < 1 px)
     U.uVar.value = P.presion; U.uTaper.value = P.afinado; U.uCambio.value = P.cambio; U.uSat.value = P.sat;
+    U.uAncla.value = P.ancla; U.uPapel.value = P.papel;
 
     if (this.Camera == undefined) this.Camera = new MO.moCamera3D();
     this.GL.SetDefaultOrthographicView(rs.width, rs.height);
@@ -412,7 +464,7 @@ export class moEffectTrazos extends MO.moEffect {
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moTrazosParamIndex.TR_BLENDING, new MO.moValue("0", "NUM"));
     const defs: [string, string][] = [
       ["ancho", "1"], ["presion", "0.45"], ["afinado", "0"], ["cantidad", "1"], ["velocidad", "1"], ["rulo", "1"], ["opacidad", "1"],
-      ["saturacion", "1.35"], ["persistencia", "35"],
+      ["saturacion", "1.35"], ["persistencia", "35"], ["anclaje_color", "0.7"], ["largo_max", "6"], ["papel", "1"],
       ["curvatura", "6"], ["rulos", "0.6"], ["rulo_radio", "0.008"],
       ["zigzag", "0.45"], ["zigzag_amp", "0.012"], ["zigzag_vel", "4.5"], ["grosor", "0.0024"], ["grosor_min_px", "1.8"],
       ["desvanecer", "0"], ["cambio_color", "1.4"], ["semilla", "1"], ["margen", "0.03"],
