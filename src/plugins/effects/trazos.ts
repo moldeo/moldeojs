@@ -156,6 +156,26 @@ export class moEffectTrazos extends MO.moEffect {
     paso: { min: 0.001, max: 0.02, log: true }, papel: { min: 0, max: 1 }, aspecto: { min: 0, max: 3 },
   };
   rangoParam(n: string) { return moEffectTrazos.RANGOS[n] || null; }
+  /** AYUDA (i) de la esfera ∿ (FCA 07-dic, textos aprobados tal cual): cómo afecta cada parámetro al dibujo; sin texto ⇒ sin (i) */
+  static AYUDAS: { [n: string]: string } = {
+    ancho: "Grosor de todas las líneas a la vez, también lo ya dibujado. 1 es el trazo de marcador del original; más alto empasta, más bajo deja hilos finos.",
+    presion: "Cuánto varía el grosor a lo largo de cada trazo, como apretar y aflojar el marcador. En 0 las líneas son parejas; arriba de 1 se vuelven nerviosas.",
+    afinado: "Afina las puntas de cada trazo, el inicio y el final. En 0 los trazos terminan cortados; en 1 entran y salen en punta, como un pincel.",
+    cantidad: "Cuántas manos dibujan a la vez. Las nuevas se suman sin borrar lo dibujado; con muchas el papel se llena rápido y la textura se densifica.",
+    velocidad: "Qué tan rápido avanza cada mano. Cambia lo que se dibuja desde ahora: rápido da trazos largos y abiertos; lento, rulos apretados.",
+    rulo: "Tamaño de los bucles que hace cada mano al avanzar. Chico da garabatos cerrados; grande, curvas amplias que cruzan zonas de color.",
+    opacidad: "Transparencia de todas las líneas. Baja deja ver los cruces y las capas; en 1 cada trazo tapa al de abajo.",
+    saturacion: "Intensidad de los colores. En 0 el dibujo queda en grises; 1,35 es el del original; más alto, colores de fibra fluo.",
+    persistencia: "Cuántos segundos dura un trazo antes de desvanecerse. Corta deja sólo el gesto reciente; larga acumula hasta llenar el papel.",
+    anclaje_color: "Cuánto se parece el color de cada trazo al del dibujo de Luciana en ese lugar. En 1 reproduce sus zonas de color; en 0 cada mano usa su propio marcador.",
+    largo_max: "Largo máximo de cada trazo: al llegar, la mano levanta el marcador y vuelve a empezar en otro lugar con tinta. Bajo da garabatos cortos; 0 = sin límite.",
+    papel: "Qué color usa una mano cuando pasa por el blanco del original. En 1 sigue con la última tinta que vio; en 0 vuelve a su propio color.",
+    color: "Tiñe todo el dibujo con el color elegido. Blanco no cambia nada.",
+    syncro: "Tempo de todo el dibujo: avance, rulos, cambios de color y persistencia. 0 lo pausa; 2 lo hace todo el doble de rápido.",
+    ajuste: "«Llenar» usa toda la pantalla y estira el dibujo sólo como mapa de color; «contener» respeta la proporción de la imagen.",
+    tope: "Cuántos segmentos se guardan como máximo. Más alto deja ver más historia pero pide más a la máquina; se aplica al soltar el valor.",
+  };
+  ayudaParam(n: string): string { return moEffectTrazos.AYUDAS[n] || null; }
   opcionesParam(n: string): string[] { return n == "ajuste" ? ["contener", "llenar"] : null; }
   paramsOcultos(): string[] { return ["phase"]; }
 

@@ -8,6 +8,8 @@
  *      param DISCRETO (PARAM con options="a,b,c" en el .cfg ⇒ valor entero 0..K−1): tocarlo abre el SELECTOR en anillo
  *      (K opciones alrededor, «×» al centro = cerrar sin cambiar) · clic = elegir y cerrar · rueda = mover el resaltado,
  *      Enter = elegir el resaltado · ESC = cerrar sin cambiar. El centro de la esfera muestra la etiqueta, no el número.
+ *      (i) (FCA 07-dic): con un param elegido que tenga ayuda (`ayuda="…"` en el .cfg o `ayudaParam` del efecto), la esquina inf.-der.
+ *      muestra (i): tocar = abrir/cerrar un párrafo de cómo afecta al dibujo (no mueve el valor ni el arrastre); tocar el párrafo = cerrar.
  *  - moTimeSphere    (abajo-izq): ▶ línea de tiempo del proyecto + ⇄ grupo · ● REC / ■ · ▷ reproducir la toma
  */
 import { moSphere } from "./mo-sphere";
@@ -251,6 +253,57 @@ export class moParamsSphere extends moSphere {
       return { min: +xa["min"], max: +xa["max"], log: xa["escala"] == "log", entero: xa["entero"] == "1", cero: xa["cero"] == "1" };
     const r = this.focus.rangoParam ? this.focus.rangoParam(name) : null;
     return r && isFinite(r.min) && isFinite(r.max) && r.max > r.min ? r : null;
+  }
+  /**
+   * AYUDA (i) (FCA 07-dic): párrafo corto de CÓMO afecta el param al dibujo. Fuentes, en orden: atributo `ayuda="…"` del PARAM en el .cfg ·
+   * el efecto (`ayudaParam(nombre)`) · sin texto = sin (i). El `title` corto del círculo queda como estaba.
+   */
+  ayuda(name: string): string {
+    if (!name || !this.focus) return null;
+    const P = this.focus.GetConfig().m_ParamsByName[name];
+    const xa: any = (P && (P as any).m_XmlAttributes) || {};
+    const t = xa["ayuda"] ? "" + xa["ayuda"] : (this.focus.ayudaParam ? this.focus.ayudaParam(name) : null);
+    return t && ("" + t).trim() ? ("" + t).trim() : null;
+  }
+  /** abierto/cerrado del párrafo; abierto, sigue al param elegido (tocar otro círculo = su ayuda) */
+  ayudaOpen: boolean = false;
+  /**
+   * UN (i) para el param ELEGIDO, en la esquina inf.-der. de la esfera (simétrico al «»»), no uno por círculo: 8 círculos de 36 px en R=58
+   * dejan ~9 px entre sí y un (i) pegado a cada uno caería en el «touch adjustment» del dedo y robaría el arrastre (el bug de la tablet).
+   * Tocar (i) = abrir/cerrar (no cambia el valor: el botón corta el pointerdown antes del arrastre) · tocar el párrafo = cerrarlo.
+   */
+  private renderAyuda(name: string) {
+    const txt = this.ayuda(name); if (!txt) return;
+    moParamsSphere.ensureAyudaStyle();
+    const S = moSphere.SIZE;
+    const i = this.btn("i", "ayuda: " + name, "mw-mini mw-info" + (this.ayudaOpen ? " on" : ""), S - 14, S - 14,
+      () => { this.ayudaOpen = !this.ayudaOpen; this.render(); });
+    i.title = "¿Qué hace «" + name + "»? — tocar: " + (this.ayudaOpen ? "cerrar" : "abrir") + " la ayuda";
+    i.setAttribute("aria-expanded", this.ayudaOpen ? "true" : "false");
+    i.setAttribute("aria-controls", "moParamsAyuda");
+    if (!this.ayudaOpen) return;
+    const p = document.createElement("div");
+    p.id = "moParamsAyuda"; p.className = "mw-ayuda"; p.setAttribute("role", "note"); p.setAttribute("data-html2canvas-ignore", "");
+    const b = document.createElement("b"); b.textContent = name.replace(/_/g, " "); p.appendChild(b);
+    p.appendChild(document.createTextNode(" — " + txt));
+    p.title = "tocar: cerrar la ayuda";
+    p.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); this.ayudaOpen = false; this.render(); });
+    p.addEventListener("wheel", (e) => e.stopPropagation());     /* la rueda sobre el texto no mueve el valor */
+    this.ring.appendChild(p);
+  }
+  private static ensureAyudaStyle() {
+    if (document.getElementById("moParamsAyudaStyle")) return;
+    const st = document.createElement("style"); st.id = "moParamsAyudaStyle";
+    st.textContent = `
+.mo-sphere .mw-b.mw-info{font:italic 700 14px/1 Georgia,"Times New Roman",serif;border-color:rgba(233,251,255,.75)}
+.mo-sphere .mw-b.mw-info.on{background:#e9fbff;color:var(--mw-ink)}
+.mo-sphere .mw-ayuda{position:absolute;top:calc(100% + 42px);width:min(260px,calc(100vw - 28px));box-sizing:border-box;
+ padding:9px 12px;border-radius:12px;background:rgba(6,7,15,.88);color:#e9fbff;box-shadow:0 0 0 1px rgba(94,242,255,.5),0 0 14px rgba(94,242,255,.25);
+ font:400 13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left;cursor:pointer;z-index:3}
+.mo-sphere .mw-ayuda b{color:#5ef2ff;font-weight:700}
+.mo-sphere-tr .mw-ayuda,.mo-sphere-br .mw-ayuda{right:0}.mo-sphere-tl .mw-ayuda,.mo-sphere-bl .mw-ayuda{left:0}
+.mo-sphere.mo-sphere-closed .mw-ayuda{display:none}`;
+    document.head.appendChild(st);
   }
   /** valor → posición 0..1 en el rango */
   private aU(v: number, r: any): number {
@@ -509,6 +562,7 @@ export class moParamsSphere extends moSphere {
       b.title = ch.w + " = " + fmt(this.value(nm, k)) + " — tocar: elegir · tocar y arrastrar arriba/abajo: cambiar (0 a 1)";
     });
     this.gauge();
+    this.renderAyuda(nm);
   }
 
   protected renderOpen() {
@@ -551,6 +605,7 @@ export class moParamsSphere extends moSphere {
     });
     this.gauge();
     moParamsSphere.ensureGaugeStyle();
+    this.renderAyuda(this.param);
   }
 
   private static ensureGaugeStyle() {
