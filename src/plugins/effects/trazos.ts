@@ -49,6 +49,12 @@ import * as THREE from "three";
  *   zigzag_vel (4.5 Hz) · grosor (0.0024, base de `ancho`) · grosor_min_px (1.8) · desvanecer (0..1)
  *   cambio_color (1.4 s) · saturacion (1.35) · semilla (1) · margen (0.03) · recorrido (0.5) · zona (0.3) · ajuste (1)
  *   tope (150000 segmentos) · paso (0.003: largo de un segmento) · aspecto (0 = el de la imagen) · alpha · fuente (TEXTURE)
+ *
+ * TODOS EN LA ESFERA ∿ (FCA 07-dic, tablet): cada param numérico declara su RANGO (`rangoParam`) ⇒ un pase del dedo recorre el
+ * rango útil entero; además: `color` = TINTE del dibujo (multiplica; blanco = sin cambio) · `syncro` (⏱) = TEMPO del dibujo (todo
+ * más rápido/lento: avance, rulos, zigzag, cambios de color y persistencia; 0 = pausa) · `ajuste` = selector contener/llenar ·
+ * `tope` se aplica cuando el valor queda quieto 0.6 s (reconstruir el anillo en cada píxel del arrastre traba el dibujo) ·
+ * `phase` (φ) NO se muestra: desplaza el reloj ANGULAR de las expresiones y trazos dibuja con su propio reloj de tiempo real.
  */
 
 const VS = `
@@ -75,11 +81,11 @@ void main() {
 }`;
 const FS = `
 precision mediump float;
-uniform float uAlpha;
+uniform float uAlpha; uniform vec4 uTint;
 varying vec4 vCol; varying float vSide; varying float vHWpx;
 void main() {
   float e = clamp((1.0 - abs(vSide)) * vHWpx + 0.5, 0.0, 1.0);        // cobertura del borde EN PÍXELES (antialias real)
-  gl_FragColor = vec4(vCol.rgb, vCol.a * uAlpha * e);
+  gl_FragColor = vec4(vCol.rgb * uTint.rgb, vCol.a * uAlpha * uTint.a * e);
 }`;
 
 /** PRNG sembrado (mulberry32) */
@@ -133,6 +139,25 @@ export class moEffectTrazos extends MO.moEffect {
   // anillo de segmentos
   private CAP = 0; private head = 0; private lleno = false; private dMin = -1; private dMax = -1; private wrap = false;
   public medida: any = { segs: 0, ms: 0, dt: 0 }; private costo = 0.02;   // ms por paso (todas las manos)
+  private clk = 0;                                                          // reloj del dibujo (s) = tiempo real × syncro
+  private topeOk = -1; private topePend = -1; private topeT = 0;            // tope aplicado / pedido y desde cuándo
+
+  /** rango útil de cada parámetro para la esfera ∿ (un pase del dedo = de min a max; log = multiplicadores; cero = existe el 0) */
+  static RANGOS: { [n: string]: { min: number, max: number, log?: boolean, entero?: boolean, cero?: boolean } } = {
+    ancho: { min: 0.1, max: 6, log: true }, presion: { min: 0, max: 2 }, afinado: { min: 0, max: 1 },
+    cantidad: { min: 1, max: 300, log: true, entero: true }, velocidad: { min: 0.05, max: 8, log: true }, rulo: { min: 0.1, max: 6, log: true },
+    opacidad: { min: 0, max: 1 }, saturacion: { min: 0, max: 3 }, persistencia: { min: 1, max: 180, log: true },
+    anclaje_color: { min: 0, max: 1 }, largo_max: { min: 0.1, max: 20, log: true, cero: true }, alpha: { min: 0, max: 1 },
+    syncro: { min: 0, max: 4 }, curvatura: { min: 0, max: 30 }, rulos: { min: 0, max: 1 }, rulo_radio: { min: 0.001, max: 0.05, log: true },
+    zigzag: { min: 0, max: 1 }, zigzag_amp: { min: 0, max: 0.06 }, zigzag_vel: { min: 0, max: 15 },
+    grosor: { min: 0.0005, max: 0.02, log: true }, grosor_min_px: { min: 0, max: 6 }, desvanecer: { min: 0, max: 1 },
+    cambio_color: { min: 0.1, max: 10, log: true }, semilla: { min: 1, max: 99, entero: true }, margen: { min: 0, max: 0.3 },
+    recorrido: { min: 0, max: 3 }, zona: { min: 0, max: 1 }, tope: { min: 10000, max: 600000, log: true, entero: true },
+    paso: { min: 0.001, max: 0.02, log: true }, papel: { min: 0, max: 1 }, aspecto: { min: 0, max: 3 },
+  };
+  rangoParam(n: string) { return moEffectTrazos.RANGOS[n] || null; }
+  opcionesParam(n: string): string[] { return n == "ajuste" ? ["contener", "llenar"] : null; }
+  paramsOcultos(): string[] { return ["phase"]; }
 
   constructor() { super(); this.SetName("trazos"); }
 
@@ -377,7 +402,7 @@ export class moEffectTrazos extends MO.moEffect {
     if (!this.mat) {
       this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: false, depthWrite: false,
         side: THREE.DoubleSide, uniforms: { uAlpha: { value: 1 }, uNow: { value: 0 }, uLargo: { value: 60 }, uFade: { value: 0 }, uVar: { value: 0.45 }, uTaper: { value: 0 }, uCambio: { value: 1.4 }, uSat: { value: 1.35 }, uAncla: { value: 0.7 }, uPapel: { value: 1 },
-          uO: { value: new THREE.Vector2() }, uS: { value: 1 }, uHW: { value: 0.001 }, uMinHW: { value: 0.001 }, uPx: { value: 0.001 } } });
+          uO: { value: new THREE.Vector2() }, uS: { value: 1 }, uHW: { value: 0.001 }, uMinHW: { value: 0.001 }, uPx: { value: 0.001 }, uTint: { value: new THREE.Vector4(1, 1, 1, 1) } } });
       this.Scene = new MO.moSceneNode();
       (window as any).moTrazos = this;   // para medir desde el test headless
     }
@@ -396,6 +421,12 @@ export class moEffectTrazos extends MO.moEffect {
       ancla: Math.max(0, Math.min(1, this.num("anclaje_color", 0.7))), papel: Math.max(0, Math.min(1, this.num("papel", 1))),
       largoMax: Math.max(0, this.num("largo_max", 6)),
     };
+    // tope: se aplica cuando el valor queda quieto 0.6 s (cada cambio reconstruye el anillo y reinicia el dibujo)
+    { const now = performance.now();
+      if (this.topeOk < 0) this.topeOk = P.tope;
+      if (P.tope != this.topePend) { this.topePend = P.tope; this.topeT = now; }
+      if (P.tope != this.topeOk && now - this.topeT > 600) this.topeOk = P.tope;
+      P.tope = this.topeOk; }
     const tx = this.texParam("fuente");
     if (tx && tx !== this.tintaTx) { this.tintaTx = tx; this.leerTinta(tx, P.seed); this.key = ""; }
     const asp = this.num("aspecto", 0); if (asp > 0) this.A = asp;
@@ -413,8 +444,14 @@ export class moEffectTrazos extends MO.moEffect {
     if (tr == "stop" && !this.held) { this.key = ""; this.held = true; }
     if (tr != "stop") this.held = false;
     const key = [P.seed, this.tinta ? 1 : 0, P.tope, P.ajuste, H.toFixed(3)].join("|");
-    if (key != this.key || dur < this.lastDur - 0.2) {
-      this.key = key; this.simT = 0; this.H = H; this.S = S;
+    // RELOJ DEL DIBUJO = tiempo real × syncro (⏱ en la esfera; 1 = como siempre). Un salto atrás del reloj del efecto = reinicio.
+    let sy = 1; try { sy = Number((this as any).m_EffectState.tempo.syncro); } catch (e) {}
+    if (!isFinite(sy)) sy = 1; sy = Math.max(0, sy);
+    const reinicio = key != this.key || dur < this.lastDur - 0.2;
+    if (reinicio || this.lastDur < 0) this.clk = dur * sy;
+    else this.clk += Math.max(0, Math.min(2.5, dur - this.lastDur)) * sy;
+    if (reinicio) {
+      this.key = key; this.simT = 0; this.clk = dur * sy; this.H = H; this.S = S;
       if (this.CAP != P.tope || !this.mesh) this.armar(P.tope);
       else { this.geo.attributes.aT.array.fill(-1e9); this.geo.attributes.aT.updateRange.count = -1; this.geo.attributes.aT.needsUpdate = true;
         this.head = 0; this.lleno = false; this.geo.setDrawRange(0, 0); }
@@ -429,11 +466,12 @@ export class moEffectTrazos extends MO.moEffect {
     // ~8 ms (celular lento, 100 manos), los pasos se AGRANDAN (hasta 1/30 s) en vez de quedarse atrás ⇒ la línea avanza lo mismo
     // por segundo en cualquier aparato (medido con CPU ×6: mismo avance/s que en la laptop).
     const DT = moEffectTrazos.DT; let steps = 0; const t0 = performance.now();
-    if (dur - this.simT > 2) this.simT = dur - 2;                                       // pestaña oculta: no recuperar todo
+    const ck = this.clk;
+    if (ck - this.simT > 2) this.simT = ck - 2;                                         // pestaña oculta: no recuperar todo
     if (tr != "stop") {
-      const need = Math.floor((dur - this.simT) / DT), nmax = Math.max(4, Math.floor(8 / Math.max(0.002, this.costo)));
-      const dt = need > nmax ? Math.min(1 / 30, (dur - this.simT) / nmax) : DT;
-      while (this.simT + dt <= dur + 1e-9 && steps < 480) { this.simT += dt; steps++; for (const c of this.cam) this.paso(c, this.simT, dt, P); }
+      const need = Math.floor((ck - this.simT) / DT), nmax = Math.max(4, Math.floor(8 / Math.max(0.002, this.costo)));
+      const dt = need > nmax ? Math.min(1 / 30, (ck - this.simT) / nmax) : DT;
+      while (this.simT + dt <= ck + 1e-9 && steps < 480) { this.simT += dt; steps++; for (const c of this.cam) this.paso(c, this.simT, dt, P); }
       if (steps) this.costo = 0.8 * this.costo + 0.2 * (performance.now() - t0) / steps;
       this.medida.dt = dt;
     }
@@ -447,6 +485,10 @@ export class moEffectTrazos extends MO.moEffect {
     U.uMinHW.value = Math.max(1, P.minpx * Math.min(1, P.ancho)) / 2 / bufW;      // el piso también afina si se baja el ancho (nunca < 1 px)
     U.uVar.value = P.presion; U.uTaper.value = P.afinado; U.uCambio.value = P.cambio; U.uSat.value = P.sat;
     U.uAncla.value = P.ancla; U.uPapel.value = P.papel;
+    { const T = U.uTint.value; let c = [1, 1, 1, 1];                                     // color = TINTE (blanco = sin cambio)
+      try { const C: any = this.m_Config.m_ParamsByName["color"]; if (C) { const v = C.m_Values[Math.max(0, C.GetIndexValue())];
+        c = [0, 1, 2, 3].map((k) => { const d = v.m_List[k]; const x = d ? Number(d.m_Text !== undefined && ("" + d.m_Text).trim() !== "" ? d.m_Text : d.m_Number) : 1; return isFinite(x) ? Math.max(0, Math.min(1, x)) : 1; }); } } catch (e) {}
+      T.set(c[0], c[1], c[2], c[3]); }
 
     if (this.Camera == undefined) this.Camera = new MO.moCamera3D();
     this.GL.SetDefaultOrthographicView(rs.width, rs.height);

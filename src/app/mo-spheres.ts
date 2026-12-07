@@ -209,6 +209,7 @@ export class moParamsSphere extends moSphere {
     for (const P of cfg.m_Params) {
       const nm = "" + P.m_ParamDefinition.m_Name;
       if (moParamsSphere.SKIP.indexOf(nm.toLowerCase()) >= 0) continue;
+      if (fx.paramsOcultos && fx.paramsOcultos().indexOf(nm) >= 0) continue;   /* el efecto dice que no lo usa (p. ej. trazos: phase) */
       const v = P.m_Values[Math.max(0, P.GetIndexValue())];
       if (!v) continue;
       if (v.m_List.length == 1 && subNum(v.m_List[0]) !== null) { out.push(nm); continue; }
@@ -231,8 +232,51 @@ export class moParamsSphere extends moSphere {
     const P = this.focus && this.focus.GetConfig().m_ParamsByName[name]; if (!P) return null;
     const pd: any = P.m_ParamDefinition, xa: any = (P as any).m_XmlAttributes || {};
     const raw = "" + ((pd && pd.m_OptionsStr) || xa["options"] || "");
-    const o = raw.split(",").map((x) => x.trim()).filter((x) => x);
+    let o = raw.split(",").map((x) => x.trim()).filter((x) => x);
+    if (o.length < 2 && this.focus.opcionesParam) o = this.focus.opcionesParam(name) || [];
     return o.length >= 2 ? o : null;
+  }
+
+  /**
+   * RANGO de un param (FCA 07-dic, tablet): con rango, UN pase del dedo de punta a punta de la esfera recorre todo el rango útil
+   * (antes: paso 0.005×|v| por px ⇒ velocidad 1→3 pedía ~400 px = varias pasadas). Fuentes, en orden: atributos del PARAM en el
+   * .cfg (min="…" max="…" escala="log" entero="1") · el efecto (`rangoParam(nombre)`) · sin rango = el paso relativo de antes.
+   *   log  : escala logarítmica (para multiplicadores: 0.05 … 8) · cero : además existe el 0 (abajo de todo; p. ej. largo_max 0 = sin límite)
+   */
+  rango(name: string): { min: number, max: number, log?: boolean, entero?: boolean, cero?: boolean } {
+    if (this.color) return { min: 0, max: 1 };
+    const P = this.focus && this.focus.GetConfig().m_ParamsByName[name]; if (!P) return null;
+    const xa: any = (P as any).m_XmlAttributes || {};
+    if (xa["min"] !== undefined && xa["max"] !== undefined && !isNaN(+xa["min"]) && !isNaN(+xa["max"]))
+      return { min: +xa["min"], max: +xa["max"], log: xa["escala"] == "log", entero: xa["entero"] == "1", cero: xa["cero"] == "1" };
+    const r = this.focus.rangoParam ? this.focus.rangoParam(name) : null;
+    return r && isFinite(r.min) && isFinite(r.max) && r.max > r.min ? r : null;
+  }
+  /** valor → posición 0..1 en el rango */
+  private aU(v: number, r: any): number {
+    if (r.cero && v <= 0) return 0;
+    const a = r.cero ? 0.06 : 0, lo = r.log ? Math.log(Math.max(1e-9, r.min)) : r.min, hi = r.log ? Math.log(r.max) : r.max;
+    const x = r.log ? Math.log(Math.max(r.min, v)) : v;
+    return Math.max(0, Math.min(1, a + (1 - a) * (x - lo) / (hi - lo)));
+  }
+  /** posición 0..1 → valor */
+  private deU(u: number, r: any): number {
+    u = Math.max(0, Math.min(1, u));
+    const a = r.cero ? 0.06 : 0;
+    if (r.cero && u < a * 0.5) return 0;
+    const f = Math.max(0, (u - a) / (1 - a));
+    let v = r.log ? Math.exp(Math.log(r.min) + f * (Math.log(r.max) - Math.log(r.min))) : r.min + f * (r.max - r.min);
+    if (r.entero) v = Math.round(v);
+    else { const m = Math.pow(10, Math.floor(Math.log10(Math.max(1e-9, Math.abs(v)))) - 2); v = Math.round(v / m) * m; }   /* 3 cifras */
+    return v;
+  }
+  /** largo del pase que recorre el rango entero: 90 % del alto de la esfera EN PANTALLA (la escala de tablet lo agranda) */
+  private recorrido(): number { const h = this.root.getBoundingClientRect().height || moSphere.SIZE; return Math.max(120, 0.9 * h); }
+  /** nuevo valor tras arrastrar dy px hacia arriba desde v0 */
+  private mover(v0: number, dy: number): number {
+    const r = this.rango(this.param);
+    if (!r) return v0 + dy * this.step(v0);
+    return this.deU(this.aU(v0, r) + dy / this.recorrido(), r);
   }
   /** índice actual de un param discreto (redondeado y acotado a 0..K−1) */
   private optIndex(name: string): number {
@@ -331,6 +375,7 @@ export class moParamsSphere extends moSphere {
 .mo-sphere.mw-picker{left:50%;top:50%;width:300px;height:300px;transform:translate(-50%,-50%);z-index:2147483001;
  animation:mwPickIn .18s ease-out}
 @keyframes mwPickIn{from{transform:translate(-50%,-50%) scale(.6);opacity:.2}to{transform:translate(-50%,-50%);opacity:1}}
+@media (pointer:coarse) and (min-width:700px) and (min-height:560px){.mo-sphere.mw-picker{transform:translate(-50%,-50%) scale(1.3);animation:none}}
 .mo-sphere.mw-picker .mw-opt{width:auto;min-width:64px;height:34px;padding:0 12px;border-radius:999px;
  font:600 13px/1 system-ui,sans-serif;white-space:nowrap}
 .mo-sphere.mw-picker .mw-opt.cur{border-color:#ff5ed8;box-shadow:0 0 10px rgba(255,94,216,.6)}
@@ -368,6 +413,7 @@ export class moParamsSphere extends moSphere {
     if (!this.focus || !this.param || !this.touchEdit) return;
     if (this.color) v = Math.max(0, Math.min(1, v));                 /* canales de color: 0..1 */
     this.touchEdit.setNumber(this.focus, this.param, v, this.sub);
+    this.gauge();
     if (this.centerEl) {
       if (this.color) this.centerEl.style.background = this.css(this.param);
       else this.centerEl.firstChild.textContent = fmt(v);
@@ -378,21 +424,59 @@ export class moParamsSphere extends moSphere {
     if (!this.open || !this.param || (e.target as HTMLElement).closest(".mw-b")) return;
     e.preventDefault(); e.stopPropagation();
     if (!this.color && this.options(this.param)) { this.openPicker(this.param); return; }   /* discreto: no hay valor continuo */
-    if (this.history) this.history.record(this.focus, "mover " + this.label());
-    if (this.touchEdit) this.touchEdit.recNext = true;
-    this.drag = { id: e.pointerId, y: e.clientY, v: this.value(this.param, this.sub) };
-    try { this.root.setPointerCapture(e.pointerId); } catch (x) { }
+    this.beginDrag(e, null, 0);
+  }
+
+  /**
+   * TOUCH (FCA 07-dic, tablet): el dedo tiene área y Chrome/Safari llevan el toque al BOTÓN más cercano («touch adjustment») ⇒ en una
+   * esfera de 176 px con 8 círculos + centro casi no queda lugar «vacío» donde empezar a arrastrar (medido: el gesto caía en el círculo
+   * «ve» y velocidad quedaba en 1). Ahora el arrastre puede empezar EN el círculo del parámetro o EN el centro:
+   *   tocar = lo de siempre (elegir / plegar) · tocar y arrastrar ≥ `umbral` px en vertical = mover el valor (arriba = más).
+   * El puntero se captura en la esfera (el círculo se re-dibuja y el gesto sigue aunque el dedo salga de la esfera).
+   */
+  private beginDrag(e: PointerEvent, onTap: () => void, umbral: number = 8) {
+    if (!e || !this.param || (!this.color && this.options(this.param))) { if (onTap) onTap(); return; }
+    const id = e.pointerId, y0 = e.clientY; let moving = false, v0 = 0;
+    try { this.root.setPointerCapture(id); } catch (x) { }
+    const empezar = () => {
+      moving = true;
+      if (this.history) this.history.record(this.focus, "mover " + this.label());
+      if (this.touchEdit) this.touchEdit.recNext = true;
+      v0 = this.value(this.param, this.sub); this.drag = { id, y: y0, v: v0 };
+      this.root.classList.add("mw-dragging");
+    };
+    if (umbral <= 0) empezar();
     const move = (ev: PointerEvent) => {
-      if (!this.drag || ev.pointerId != this.drag.id) return;
-      this.set(this.drag.v + (this.drag.y - ev.clientY) * this.step(this.drag.v));
+      if (ev.pointerId != id) return;
+      if (!moving) { if (Math.abs(ev.clientY - y0) < umbral) return; empezar(); }
+      ev.preventDefault();
+      this.set(this.mover(v0, y0 - ev.clientY));
     };
     const up = (ev: PointerEvent) => {
-      if (!this.drag || ev.pointerId != this.drag.id) return;
-      this.drag = null;
+      if (ev.pointerId != id) return;
       this.root.removeEventListener("pointermove", move); this.root.removeEventListener("pointerup", up); this.root.removeEventListener("pointercancel", up);
-      this.flash(this.label() + " " + fmt(this.value(this.param, this.sub)));
+      this.root.classList.remove("mw-dragging"); this.drag = null;
+      if (moving) this.flash(this.label() + " " + fmt(this.value(this.param, this.sub)));
+      else if (onTap) onTap();
     };
     this.root.addEventListener("pointermove", move); this.root.addEventListener("pointerup", up); this.root.addEventListener("pointercancel", up);
+  }
+
+  /** arco alrededor de la esfera: dónde está el valor dentro de su rango (de abajo-izq., en sentido horario) */
+  private gaugeEl: SVGSVGElement = null;
+  private gauge() {
+    const r = this.param && this.focus ? this.rango(this.param) : null;
+    if (!r || (!this.color && this.options(this.param))) { if (this.gaugeEl) this.gaugeEl.style.display = "none"; return; }
+    if (!this.gaugeEl || !this.gaugeEl.isConnected) {
+      const NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg") as SVGSVGElement, S = moSphere.SIZE;
+      g.setAttribute("class", "mw-gauge"); g.setAttribute("viewBox", "0 0 " + S + " " + S);
+      g.innerHTML = '<circle cx="' + S / 2 + '" cy="' + S / 2 + '" r="' + (S / 2 - 4) + '" class="bg"/><circle cx="' + S / 2 + '" cy="' + S / 2 + '" r="' + (S / 2 - 4) + '" class="fg"/>';
+      this.root.insertBefore(g, this.root.firstChild); this.gaugeEl = g;
+    }
+    const S = moSphere.SIZE, L = 2 * Math.PI * (S / 2 - 4), A = 0.75 * L;                 /* 270°, abierto abajo */
+    const u = this.aU(this.value(this.param, this.sub), r), fg = this.gaugeEl.querySelector(".fg") as any, bg = this.gaugeEl.querySelector(".bg") as any;
+    bg.setAttribute("stroke-dasharray", A + " " + L); fg.setAttribute("stroke-dasharray", (A * u) + " " + L);
+    this.gaugeEl.style.display = "";
   }
 
   private wheelTimer: any = null;
@@ -402,7 +486,7 @@ export class moParamsSphere extends moSphere {
     if (!this.color && this.options(this.param)) { if (!this.picker) this.openPicker(this.param); return; }
     if (!this.wheelTimer) { if (this.history) this.history.record(this.focus, "mover " + this.label()); if (this.touchEdit) this.touchEdit.recNext = true; }
     const v = this.value(this.param, this.sub);
-    this.set(v - Math.sign(e.deltaY) * this.step(v) * 10);
+    this.set(this.rango(this.param) ? this.mover(v, -Math.sign(e.deltaY) * this.recorrido() / 40) : v - Math.sign(e.deltaY) * this.step(v) * 10);
     clearTimeout(this.wheelTimer);
     this.wheelTimer = setTimeout(() => { this.wheelTimer = null; this.flash(this.label() + " " + fmt(this.value(this.param, this.sub))); }, 400);
   }
@@ -419,11 +503,12 @@ export class moParamsSphere extends moSphere {
     const pos = this.ringPos(4, 60);
     moParamsSphere.CH.forEach((ch, k) => {
       const b = this.btn(ch.g, ch.w, (this.param == nm && this.sub == k) ? "on" : "", pos[k].x, pos[k].y,
-        () => { this.param = nm; this.sub = k; this.render(); this.flash(nm + "." + ch.w + " " + fmt(this.value(nm, k))); });
+        () => { const e = this.lastDown; this.param = nm; this.sub = k; this.render(); this.flash(nm + "." + ch.w + " " + fmt(this.value(nm, k))); this.beginDrag(e, null); });
       b.style.borderColor = ch.c;
       if (!(this.param == nm && this.sub == k)) b.style.color = ch.c;
-      b.title = ch.w + " = " + fmt(this.value(nm, k)) + " — tocar: elegir · después arrastrá en la esfera (0 a 1)";
+      b.title = ch.w + " = " + fmt(this.value(nm, k)) + " — tocar: elegir · tocar y arrastrar arriba/abajo: cambiar (0 a 1)";
     });
+    this.gauge();
   }
 
   protected renderOpen() {
@@ -434,7 +519,8 @@ export class moParamsSphere extends moSphere {
     if (this.param && !this.options(this.param)) this.closePicker();
     const v = this.param ? this.shown(this.param) : (this.focus ? moSphere.glyphOf("" + this.focus.GetLabelName()) : "∿");
     const disc = this.param ? this.options(this.param) : null;
-    this.centerEl = this.foldCenter(v, this.param ? this.param + (disc ? " (tocá la esfera o girá la rueda: opciones)" : " (arrastrá arriba/abajo)") : (this.focus ? "" + this.focus.GetLabelName() : "parámetros"));
+    this.centerEl = this.foldCenter(v, this.param ? this.param + (disc ? " (tocá la esfera o girá la rueda: opciones)" : " (arrastrá arriba/abajo)") : (this.focus ? "" + this.focus.GetLabelName() : "parámetros"),
+      () => { if (this.param && !disc) this.beginDrag(this.lastDown, () => this.toggleOpen()); else this.toggleOpen(); });
     if (disc && this.centerEl) { this.centerEl.classList.add("mw-disc"); this.centerEl.style.fontSize = v.length > 8 ? "9px" : v.length > 5 ? "11px" : ""; }
     if (!this.focus) return;
     const per = moParamsSphere.PER_PAGE, pages = Math.max(1, Math.ceil(names.length / per));
@@ -459,10 +545,25 @@ export class moParamsSphere extends moSphere {
       }
       const opts = this.options(nm);
       const b = this.btn(g, nm, nm == this.param ? "on" : "", pos[k].x, pos[k].y,
-        () => { this.param = nm; this.sub = 0; this.render(); if (opts) this.openPicker(nm); else this.flash(nm + " " + fmt(this.value(nm))); });
-      b.title = nm + " = " + this.shown(nm) + (opts ? " — tocar: abrir las " + opts.length + " opciones" : " — tocar: elegir · después arrastrá en la esfera (o rueda del mouse)");
+        () => { const e = this.lastDown; this.param = nm; this.sub = 0; this.render(); if (opts) this.openPicker(nm); else { this.flash(nm + " " + fmt(this.value(nm))); this.beginDrag(e, null); } });
+      b.title = nm + " = " + this.shown(nm) + (opts ? " — tocar: abrir las " + opts.length + " opciones" : " — tocar: elegir · tocar y arrastrar arriba/abajo (o rueda): cambiar");
       if (opts) b.setAttribute("data-discrete", "" + opts.length);
     });
+    this.gauge();
+    moParamsSphere.ensureGaugeStyle();
+  }
+
+  private static ensureGaugeStyle() {
+    if (document.getElementById("moParamsGaugeStyle")) return;
+    const st = document.createElement("style"); st.id = "moParamsGaugeStyle";
+    st.textContent = `
+.mo-sphere .mw-gauge{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform:rotate(135deg)}
+.mo-sphere .mw-gauge circle{fill:none;stroke-width:4;stroke-linecap:round}
+.mo-sphere .mw-gauge .bg{stroke:rgba(233,251,255,.16)}
+.mo-sphere .mw-gauge .fg{stroke:#ff5ed8;filter:drop-shadow(0 0 3px #ff5ed8)}
+.mo-sphere.mw-dragging .mw-gauge .fg{stroke:#fff}
+.mo-sphere.mo-sphere-closed .mw-gauge{display:none}`;
+    document.head.appendChild(st);
   }
 }
 

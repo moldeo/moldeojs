@@ -23,6 +23,8 @@ export class moSphere {
   private flashTimer: any = null;
   open: boolean = true;
   protected shiftDown: boolean = false;
+  /** el pointerdown que disparó el último botón (para que un botón pueda seguir el gesto como ARRASTRE: tablet/touch) */
+  protected lastDown: PointerEvent = null;
 
   constructor(public id: string, public corner: moSphereCorner, public glyph: string, public word: string,
               public collapsible: boolean = false) {
@@ -96,7 +98,7 @@ export class moSphere {
     const t = document.createElement("span"); t.className = "mw-t"; t.textContent = word; b.appendChild(t);
     b.addEventListener("pointerdown", (e) => {
       e.preventDefault(); e.stopPropagation();
-      this.shiftDown = e.shiftKey;
+      this.shiftDown = e.shiftKey; this.lastDown = e;
       if (!hold) { fn(); return; }
       let held = false;
       const timer = setTimeout(() => { held = true; b.classList.add("hot"); hold(); }, 700);
@@ -135,9 +137,9 @@ export class moSphere {
   protected renderOpen() { }
 
   /** el centro de una esfera plegable la pliega */
-  protected foldCenter(glyph: string, word: string) {
+  protected foldCenter(glyph: string, word: string, fn: () => void = null) {
     const C = moSphere.SIZE / 2;
-    const c = this.btn(glyph, word, "mw-center", C, C, () => this.toggleOpen());
+    const c = this.btn(glyph, word, "mw-center", C, C, fn || (() => this.toggleOpen()));
     c.title = word + " — tocar: plegar";
     return c;
   }
@@ -214,7 +216,13 @@ export class moSphere {
 @media (prefers-reduced-motion:reduce){.mo-sphere::before{animation:none}.mo-sphere .mw-b.rec{animation:none}
  .mo-sphere .mw-flash.show{animation:mwFade 1.4s linear forwards}}
 @keyframes mwFade{0%,100%{opacity:0}15%,75%{opacity:1}}
-body.mo-player .mo-sphere{display:none!important}`;
+body.mo-player .mo-sphere{display:none!important}
+/* TABLET (FCA 07-dic, «con mi tablet y touch events»): con dedo y pantalla ≥ 700×560 las esferas van ×1.3 — círculos de 47 px
+   (≥ 44 pt), » de 34 px, recorrido del arrastre 229 px. Escala desde la esquina: el resto de la geometría no cambia. */
+@media (pointer:coarse) and (min-width:700px) and (min-height:560px){
+ .mo-sphere:not(.mw-picker){transform:scale(1.3)}
+ .mo-sphere-tl{transform-origin:0 0}.mo-sphere-tr{transform-origin:100% 0}
+ .mo-sphere-bl{transform-origin:0 100%}.mo-sphere-br{transform-origin:100% 100%}}`;
     document.head.appendChild(st);
   }
 }
