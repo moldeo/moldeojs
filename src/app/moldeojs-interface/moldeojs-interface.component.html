@@ -37,6 +37,8 @@
   <button class="moBarB" type="button" name="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" [disabled]="!history.canUndo()" (click)="doUndo()">↶</button>
   <button class="moBarB" type="button" name="redo" title="Rehacer (Ctrl+Shift+Z)" aria-label="Rehacer" [disabled]="!history.canRedo()" (click)="doRedo()">↷</button>
   <button class="moBarEdit" [class.moEditing]="moEditDisplay" type="button" name="moButton" (click)="showmoEditView();" [title]="moEditDisplay ? 'Editando: tocá y mové los objetos (clic para salir)' : 'Entrar en modo edición'">{{ moEditDisplay ? 'Editando' : 'EDIT' }}</button>
+  <button *ngIf="notes && notes.visible()" class="moBarEdit moBarNotes" [class.moEditing]="notes.open" type="button" name="anotar" (click)="notes.toggle()"
+    title="Anotar: marcá un área del lienzo y dejale una nota (la ve el equipo del proyecto)">✎ Anotar<sup *ngIf="notes.openCount()" class="moBarNotesN">{{ notes.openCount() }}</sup></button>
 </div>
 
 <div *ngIf="proyectoView" class="moProyecto" data-html2canvas-ignore>

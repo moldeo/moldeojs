@@ -469,7 +469,7 @@ export class moEffectTrazos extends MO.moEffect {
     if (!isFinite(sy)) sy = 1; sy = Math.max(0, sy);
     const reinicio = key != this.key || dur < this.lastDur - 0.2;
     if (reinicio || this.lastDur < 0) this.clk = dur * sy;
-    else this.clk += Math.max(0, Math.min(2.5, dur - this.lastDur)) * sy;
+    else if (tr != "pause") this.clk += Math.max(0, Math.min(2.5, dur - this.lastDur)) * sy;   // ⏸ (círculo de tiempo o «✎ Anotar») congela el dibujo
     if (reinicio) {
       this.key = key; this.simT = 0; this.clk = dur * sy; this.H = H; this.S = S;
       if (this.CAP != P.tope || !this.mesh) this.armar(P.tope);

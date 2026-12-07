@@ -26,6 +26,8 @@ import { moTouchEdit } from '../mo-touch-edit';
 import { moPresetWheel } from '../mo-preset-wheel';
 import { moObjectsSphere, moParamsSphere, moTimeSphere } from '../mo-spheres';
 import { moHistory } from '../mo-history';
+import { moNotes } from '../mo-notes';
+import { moGetTicks } from '../mo-timer';
 import { moProjectStates } from '../mo-project-states';
 import { moSetObjectScope } from '../mo-math-manager';
 import { moChannel } from '../mo-channel';
@@ -189,6 +191,84 @@ export class MoldeojsInterfaceComponent implements OnInit {
   public saveUrl: string = (() => { try { const v = new URLSearchParams(window.location.search).get("save");
     return (v && v.charAt(0) == "/" && v.indexOf("//") < 0) ? v : ""; } catch (e) { return ""; } })();
   public saveState: string = "";
+  /** L09 PASO 5 (FCA 8-dic) — ?notas=<ruta del Lab> ⇒ «✎ Anotar» (sólo llega al equipo del proyecto) */
+  public notasUrl: string = (() => { try { const v = new URLSearchParams(window.location.search).get("notas");
+    return (v && v.charAt(0) == "/" && v.indexOf("//") < 0) ? v : ""; } catch (e) { return ""; } })();
+  public notes: moNotes = null;
+  private initNotes(): void {
+    const N = new moNotes(this.notasUrl);
+    this.notes = N; (window as any).moNotes = N;
+    N.canvas = () => { try { return this.m_Console.GetResourceManager().GetRenderMan().m_Renderer.domElement; } catch (e) { return document.querySelector("canvas"); } };
+    N.snapshot = () => this.notesSnapshot();
+    N.restore = (s: any) => this.notesRestore(s);
+    /* pausa_al_anotar: mismo transporte que ⏸ del círculo de tiempo; sólo se reanuda si lo pausó la nota */
+    N.pause = () => {
+      const T: any = window; if ((T.moTransport || "play") != "play") return false;
+      try { this.m_Console.ConsolePause(); } catch (e) { return false; }
+      T.moTransport = "pause"; if (this.timeSphere) this.timeSphere.render(); return true;
+    };
+    N.resume = () => {
+      const T: any = window; if (T.moTransport != "pause") return;
+      try { this.m_Console.ConsolePlay(); } catch (e) {}
+      T.moTransport = "play"; if (this.timeSphere) this.timeSphere.render();
+    };
+    N.onChange = () => this.tickSoon();
+    N.setEdit(this.moEditDisplay);
+    N.load();
+  }
+  /** la foto del momento: preset activo y valores NUMÉRICOS del VAL activo de cada capa (las expresiones no), seed y tiempo */
+  private notesSnapshot(): any {
+    const q = new URLSearchParams(window.location.search);
+    const NUM = /^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+    const capas: any[] = [];
+    for (const fx of this.m_Console.m_EffectManager.m_AllEffects) {
+      let cfg: any = null; try { cfg = fx.GetConfig(); } catch (e) {}
+      if (!cfg || !cfg.m_Params) continue;
+      const vals: any = {};
+      for (const P of cfg.m_Params) {
+        const v = P.m_Values && P.m_Values[Math.max(0, P.GetIndexValue())];
+        if (!v || !v.m_List || !v.m_List.length) continue;
+        const subs = v.m_List.map((vb: any) => { const t = ("" + vb.ToText()).trim(); return NUM.test(t) ? Number(t) : null; });
+        if (subs.every((x: any) => x !== null && isFinite(x))) vals["" + P.GetName()] = subs;
+      }
+      const pre = cfg.m_PreConfigs && cfg.m_PreConfigs[cfg.m_PreconfActual];
+      capas.push({ label: "" + fx.GetLabelName(), pre: cfg.m_PreconfActual, pre_name: pre ? "" + (pre.m_Name || "") : "", vals });
+    }
+    let seconds = 0; try { seconds = +(moGetTicks() / 1000).toFixed(2); } catch (e) {}
+    return { seed: q.get("seed") || "", v: q.get("v") || "", seconds, capas };
+  }
+  /** «↺ ver como estaba»: preset y valores por el mismo camino que la esfera (va al Player, se deshace con ↶); no guarda */
+  private notesRestore(s: any): string {
+    if (!s || !Array.isArray(s.capas) || !this.touchEdit) return "esta nota no tiene foto del estado";
+    const all = this.m_Console.m_EffectManager.m_AllEffects;
+    const byLabel = (l: string) => all.find((e: any) => ("" + e.GetLabelName()) == l);
+    const fxs = s.capas.map((c: any) => byLabel(c.label)).filter((f: any) => !!f);
+    if (!fxs.length) return "las capas de esa nota ya no están en el proyecto";
+    if (this.history) this.history.record(fxs, "↺ como estaba");
+    let n = 0;
+    for (const c of s.capas) {
+      const fx = byLabel(c.label); if (!fx) continue;
+      const cfg = fx.GetConfig();
+      if (typeof c.pre == "number" && c.pre >= 0 && c.pre < cfg.GetPreConfCount() && c.pre != cfg.m_PreconfActual) {
+        cfg.SetCurrentPreConf(c.pre, 0); n++;
+        if (this.channel) this.channel.send({ verb: "preconfigset", label: "" + fx.GetLabelName(), i: c.pre, hard: true, mode: this.presetWheel ? this.presetWheel.mode : undefined });
+      }
+      for (const name of Object.keys(c.vals || {})) {
+        const ix = cfg.GetParamIndex(name); if (ix < 0) continue;
+        const P = cfg.GetParam(ix); if (!P) continue;
+        const v = P.m_Values[Math.max(0, P.GetIndexValue())]; if (!v) continue;
+        (c.vals[name] || []).forEach((x: number, si: number) => {
+          const vb = v.m_List[si]; if (!vb || typeof x != "number") return;
+          if (Number(("" + vb.ToText()).trim()) === x) return;
+          this.touchEdit.setNumber(fx, name, x, si); n++;
+        });
+      }
+    }
+    if (this.presetWheel) this.presetWheel.render();
+    if (this.paramsSphere) this.paramsSphere.render();
+    this.readEscena();
+    return n ? "listo: " + n + (n == 1 ? " cambio" : " cambios") + " para volver a como estaba (↶ deshace)" : "ya estaba así";
+  }
 
   public saveProject(): void {
     if (!this.saveUrl || !this.m_Console) return;
@@ -421,6 +501,7 @@ export class MoldeojsInterfaceComponent implements OnInit {
     console.log("showmoEditView");
     this.moEditDisplay = !this.moEditDisplay;
     if (this.touchEdit) this.touchEdit.enabled = this.moEditDisplay;
+    if (this.notes) this.notes.setEdit(this.moEditDisplay);
     this.tickSoon();
     /*if (this.moCanvas && this.moCanvas.nativeElement.getAttribute("class")=="hideme" ) {
       this.moCanvas.nativeElement.setAttribute("class","showme");
@@ -756,6 +837,8 @@ export class MoldeojsInterfaceComponent implements OnInit {
       if (ch.isPlayer()) {
         document.body.classList.add("mo-player");
         ch.onMessage = (m: any) => this.applyRemote(m);
+      } else if (this.notasUrl) {
+        this.initNotes();   /* L09 PASO 5: nunca en la pestaña Player */
       }
       this.presetWheel.onMode = (m) => this.touchEdit && this.touchEdit.log("mode", { mode: m });
       this.loadPersonas();

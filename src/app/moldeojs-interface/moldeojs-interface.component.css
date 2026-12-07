@@ -522,3 +522,8 @@ h3{
 .moProyecto .moldeobutton{ float:none; position:static; margin:0; height:28px; padding:0 10px; border-radius:999px; opacity:1;
   background:rgba(6,7,15,.82); color:#e9fbff; border:1.5px solid rgba(94,242,255,.7); cursor:pointer; }
 .moProyecto .moldeobutton:hover{ box-shadow:0 0 10px #5ef2ff; }
+
+/* L09 PASO 5 — «✎ Anotar» en la barra (sólo el equipo; ver mo-notes.ts) */
+.moBarNotes{ position:relative; white-space:nowrap; }
+.moBarNotesN{ position:absolute; top:-6px; right:-4px; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:#ff5ed8; color:#06070f;
+  font:700 11px/18px system-ui,sans-serif; text-align:center; }
