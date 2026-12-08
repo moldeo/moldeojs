@@ -1,5 +1,8 @@
 import * as MO from "moldeojs";
 import * as THREE from "three";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter";
+import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter";
+import { STLExporter } from "three/examples/jsm/exporters/STLExporter";
 import { moCubrir } from "../../app/mo-cover";
 import { moCacheBust } from "../../app/mo-cache-bust";
 
@@ -182,6 +185,7 @@ void main() {
 
 const DRAW_VS = `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt; uniform sampler2D tTgt;
+uniform float uAltR, uAltG; float ALT(vec2 uv) { vec4 a = texture2D(tAlt, uv); return a.r * uAltR + a.g * uAltG; }
 uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uSize, uAltAmp, uList, uTit, uTPh;
 attribute vec2 aRef; attribute vec2 aCell; attribute vec2 aCloud; attribute float aPhase;
 #ifdef PF_CPU
@@ -195,7 +199,7 @@ void main() {
 #ifdef PF_CPU
   vec3 tree = aMot.xyz; float alive = aMot.w;                        // (la altitud ya viene sumada desde JS)
 #else
-  vec3 tree = texture2D(tMotion, aRef).xyz + vec3(0.0, 0.0, uAltAmp * texture2D(tAlt, aRef).r);
+  vec3 tree = texture2D(tMotion, aRef).xyz + vec3(0.0, 0.0, uAltAmp * ALT(aRef));
   float alive = step(0.5, texture2D(tState, aCell).b);
   if (uList > 0.5) alive *= step(0.75, texture2D(tTgt, aCell).a);   // lista: sólo las células con punto visible
 #endif
@@ -228,13 +232,14 @@ void main() {
  *  retícula (i±sx, j±sy) leídas de la MISMA textura de posición. Un vértice no vivo ⇒ vAlive < 1 en el triángulo ⇒ discard. */
 const TELA_VS = `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt;
+uniform float uAltR, uAltG; float ALT(vec2 uv) { vec4 a = texture2D(tAlt, uv); return a.r * uAltR + a.g * uAltG; }
 uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uGen, uK, uN, uAltAmp, uHideK;
 attribute vec2 aCell; attribute vec2 aCloud; attribute vec3 aLvl;
 #ifdef PF_CPU
 attribute vec4 aMot; attribute vec3 aNrm;
 #endif
-varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv;
-vec3 P(vec2 uv) { return texture2D(tMotion, uv).xyz + vec3(0.0, 0.0, uAltAmp * texture2D(tAlt, uv).r); }  // + relieve
+varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv; varying vec3 vNw;
+vec3 P(vec2 uv) { return texture2D(tMotion, uv).xyz + vec3(0.0, 0.0, uAltAmp * ALT(uv)); }  // + relieve
 void main() {
   vMuv = aCell;
 #ifdef PF_CPU
@@ -251,23 +256,33 @@ void main() {
   if (abs(aLvl.z - min(gen, uK)) > 0.5 || (uHideK > 0.5 && gen >= uK - 0.5)) { vAlive = 0.0; vN = vec3(0.0, 0.0, 1.0); vV = vN; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 p = vec3(uPos, 0.0) + mix(vec3(aCloud * uDisp, 0.0), tree, uForma) * uEsc;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  vN = normalMatrix * (dot(n, n) > 1e-14 ? normalize(n) : vec3(0.0, 0.0, 1.0));
+  vec3 nn0 = dot(n, n) > 1e-14 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+  vN = normalMatrix * nn0; vNw = nn0;   // vNw = normal del OBJETO (la órbita gira el grupo: luz_mundo 1 queda pegada al relieve)
   vV = projectionMatrix[3][3] > 0.5 ? vec3(0.0, 0.0, 1.0) : -mv.xyz;  // ortográfica: mira por −z
   vAlive = alive;
   gl_Position = projectionMatrix * mv;
 }`;
 
+/** luz de la tela (8-dic, «para leer la forma»): dirección por luz_azimut/luz_altura; luz_mundo 0 = sigue a la cámara (lo de
+ *  siempre), 1 = fija al objeto (rasante: al girar con la órbita la sombra se mueve sobre el relieve); luz_ambiente,
+ *  luz_especular + luz_brillo (Blinn-Phong), luz_borde (rim). Defaults = la luz anterior exacta (57.5°, 49°, 0.3, 0, 0.35). */
 const TELA_FS = `
 uniform vec3 uColor; uniform float uAlpha, uMedAmt; uniform sampler2D tMed;
-varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv;
+uniform vec3 uLuz; uniform float uLuzMundo, uAmb, uSpec, uShin, uRim;
+varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv; varying vec3 vNw;
 void main() {
   if (vAlive < 0.999) discard;
   vec3 base = uColor * mix(vec3(1.0), texture2D(tMed, vMuv).rgb, uMedAmt);   // texture_medium tiñe
   vec3 n = normalize(vN), v = normalize(vV);
-  if (dot(n, v) < 0.0) n = -n;                                       // doble cara: la cara que mira a la cámara
-  float dif = max(dot(n, normalize(vec3(0.35, 0.55, 0.75))), 0.0);   // lambert, luz fija (espacio de vista)
+  float sgn = dot(n, v) < 0.0 ? -1.0 : 1.0;                          // doble cara: la cara que mira a la cámara
+  n *= sgn;
+  vec3 nl = uLuzMundo > 0.5 ? normalize(vNw) * sgn : n;              // normal en el espacio de la luz
+  vec3 L = normalize(uLuz);
+  float dif = max(dot(nl, L), 0.0);
+  vec3 h = normalize(L + (uLuzMundo > 0.5 ? L : v));
+  float spe = uSpec > 0.0 ? uSpec * pow(max(dot(nl, uLuzMundo > 0.5 ? normalize(L + vec3(0.0, 0.0, 1.0)) : h), 0.0), uShin) : 0.0;
   float rim = pow(1.0 - max(dot(n, v), 0.0), 2.0);
-  vec3 col = base * (0.3 + 0.7 * dif) + rim * 0.35 * (0.5 * base + 0.5);
+  vec3 col = base * (uAmb + (1.0 - uAmb) * dif) + spe + rim * uRim * (0.5 * base + 0.5);
   gl_FragColor = vec4(col, uAlpha * (0.7 + 0.3 * rim));
 }`;
 
@@ -278,11 +293,12 @@ void main() {
  *  tiles_gap (unidades de la tela, antes de `escala`) — el mismo corte que exporta tiles_stl.py a STL. Sólo motor GPU. */
 const TESE_VS = `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt;
-uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uN, uK, uAltAmp, uT, uTx, uTy, uGap; uniform vec4 uBox;
+uniform float uAltR, uAltG; float ALT(vec2 uv) { vec4 a = texture2D(tAlt, uv); return a.r * uAltR + a.g * uAltG; }
+uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uN, uK, uAltAmp, uT, uTx, uTy, uGap; uniform vec4 uBox; uniform vec4 uRec;
 attribute vec2 aCell; attribute vec2 aStep; attribute vec2 aSub; attribute vec2 aQc; attribute vec2 aCloud;
-varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv;
+varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv; varying vec3 vNw;
 vec3 m00; vec3 m10; vec3 m01; vec3 m11;
-vec3 Q(vec2 st) { return mix(mix(m00, m10, st.x), mix(m01, m11, st.x), st.y) + vec3(0.0, 0.0, uAltAmp * texture2D(tAlt, aCell + st * aStep).r); }
+vec3 Q(vec2 st) { return mix(mix(m00, m10, st.x), mix(m01, m11, st.x), st.y) + vec3(0.0, 0.0, uAltAmp * ALT(aCell + st * aStep)); }
 void main() {
   vec2 du = vec2(aStep.x, 0.0), dv = vec2(0.0, aStep.y);
   m00 = texture2D(tMotion, aCell).xyz; m10 = texture2D(tMotion, aCell + du).xyz;
@@ -292,6 +308,8 @@ void main() {
               * step(0.5, texture2D(tState, aCell + dv).b) * step(0.5, texture2D(tState, aCell + du + dv).b);
   if (gen < uK - 0.5) { vAlive = 0.0; vN = vec3(0.0, 0.0, 1.0); vV = vN; vMuv = aCell; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 uv = aCell + aSub * aStep; vMuv = uv;
+  vec2 qc = aCell + aQc * aStep;
+  if (qc.x < uRec.x || qc.x > uRec.z || qc.y < uRec.y || qc.y > uRec.w) alive = 0.0;   // recorte (uv)
   vec3 tree = Q(aSub);
   float e = 0.5 / uT;
   vec3 n = cross(Q(aSub + vec2(e, 0.0)) - Q(aSub - vec2(e, 0.0)), Q(aSub + vec2(0.0, e)) - Q(aSub - vec2(0.0, e)));
@@ -300,7 +318,8 @@ void main() {
   tree.xy += (tile - 0.5 * vec2(uTx - 1.0, uTy - 1.0)) * uGap;
   vec3 p = vec3(uPos, 0.0) + mix(vec3(aCloud * uDisp, 0.0), tree, uForma) * uEsc;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  vN = normalMatrix * (dot(n, n) > 1e-14 ? normalize(n) : vec3(0.0, 0.0, 1.0));
+  vec3 nn0 = dot(n, n) > 1e-14 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+  vN = normalMatrix * nn0; vNw = nn0;   // vNw = normal del OBJETO (la órbita gira el grupo: luz_mundo 1 queda pegada al relieve)
   vV = projectionMatrix[3][3] > 0.5 ? vec3(0.0, 0.0, 1.0) : -mv.xyz;
   vAlive = alive;
   gl_Position = projectionMatrix * mv;
@@ -471,7 +490,9 @@ export class moEffectParticlesFractal extends MO.moEffect {
       tMotion: { value: null }, tState: { value: null }, uPos: { value: new THREE.Vector2() }, uEsc: { value: 1 }, uForma: { value: 1 },
       uDisp: { value: 0.25 }, uSize: { value: 4 }, uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 1 },
       tAlt: { value: null }, uAltAmp: { value: 0 }, tMed: { value: null }, uMedAmt: { value: 0 },
-      tTgt: { value: gpu ? this.tgtTex : null }, uList: { value: 0 }, uTit: { value: 0 }, uTPh: { value: 0 }, uGlow: { value: 0 },
+      tTgt: { value: gpu ? this.tgtTex : null }, uList: { value: 0 },
+      uAltR: { value: 1 }, uAltG: { value: 0 },
+      uLuz: { value: new THREE.Vector3(0.35, 0.55, 0.75) }, uLuzMundo: { value: 0 }, uAmb: { value: 0.3 }, uSpec: { value: 0 }, uShin: { value: 32 }, uRim: { value: 0.35 }, uTit: { value: 0 }, uTPh: { value: 0 }, uGlow: { value: 0 },
     };
     const lU = Object.assign({}, this.U, { uAlpha: { value: 1 } });
     const defs: any = gpu ? {} : { PF_CPU: 1 };
@@ -546,6 +567,142 @@ export class moEffectParticlesFractal extends MO.moEffect {
     this.Scene = new MO.moSceneNode(); this.Scene.add(this.orbG);
     this.pivOk = false;
     this.needReset = true;
+    (window as any).moFractal = this;   // exportar desde la consola / el test: moFractal.exportar("glb"|"obj"|"stl")
+  }
+
+  // ---------------------------------------------------------------- EXPORTAR 3D (8-dic, FCA: .glb · .obj · .stl)
+  /** recorte en uv de la grilla [x0, y0, x1, y1] (0..1; v = 0 abajo): la tela teselada, las baldosas y la exportación sólo
+   *  usan lo de adentro (p. ej. la foto centrada en una textura cuadrada: sin los márgenes de relleno) */
+  private recorte(): number[] {
+    const c = (n: string, d: number) => Math.max(0, Math.min(1, this.num(n, d)));
+    const x0 = c("recorte_x0", 0), y0 = c("recorte_y0", 0), x1 = c("recorte_x1", 1), y1 = c("recorte_y1", 1);
+    return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : [0, 0, 1, 1];
+  }
+  /** relieve 0..1 en (u, v), bilineal, con la codificación del mapa: rojo (8 bits) o rojo·256 + verde (16 bits, altitude_rg) */
+  private texAltLin(tx: any, u: number, v: number): number {
+    if (!tx) return 0;
+    this.texRed(tx, 0, 0); const c = this.pix.get(tx), rg = this.num("altitude_rg", 0) > 0.5;
+    const vv = tx.flipY === false ? v : 1 - v, x = u * c.w - 0.5, y = vv * c.h - 0.5;
+    const x0 = Math.max(0, Math.min(c.w - 1, Math.floor(x))), y0 = Math.max(0, Math.min(c.h - 1, Math.floor(y)));
+    const x1 = Math.min(c.w - 1, x0 + 1), y1 = Math.min(c.h - 1, y0 + 1), fx = Math.max(0, Math.min(1, x - x0)), fy = Math.max(0, Math.min(1, y - y0));
+    const R = (xx: number, yy: number) => { const o = (yy * c.w + xx) * 4; return rg ? (c.d[o] * 256 + c.d[o + 1]) / 65535 : c.d[o] / 255; };
+    return (R(x0, y0) * (1 - fx) + R(x1, y0) * fx) * (1 - fy) + (R(x0, y1) * (1 - fx) + R(x1, y1) * fx) * fy;
+  }
+  /** canal rojo con interpolación bilineal (como el muestreo LINEAR del shader) */
+  private texRedLin(tx: any, u: number, v: number): number {
+    if (!tx) return 0;
+    this.texRed(tx, 0, 0); const c = this.pix.get(tx);
+    const vv = tx.flipY === false ? v : 1 - v, x = u * c.w - 0.5, y = vv * c.h - 0.5;
+    const x0 = Math.max(0, Math.min(c.w - 1, Math.floor(x))), y0 = Math.max(0, Math.min(c.h - 1, Math.floor(y)));
+    const x1 = Math.min(c.w - 1, x0 + 1), y1 = Math.min(c.h - 1, y0 + 1), fx = Math.max(0, Math.min(1, x - x0)), fy = Math.max(0, Math.min(1, y - y0));
+    const R = (xx: number, yy: number) => c.d[(yy * c.w + xx) * 4] / 255;
+    return (R(x0, y0) * (1 - fx) + R(x1, y0) * fx) * (1 - fy) + (R(x0, y1) * (1 - fx) + R(x1, y1) * fx) * fy;
+  }
+
+  /** la malla que se VE, reconstruida en CPU (mismas cuentas que TESE_VS: bilineal de las 4 células + relieve en la uv de la
+   *  sub-celda, baldosas por centro de sub-celda), en MILÍMETROS y SÓLIDA por baldosa (superficie + fondo + paredes en el
+   *  contorno) ⇒ estanca para imprimir. Una THREE.Mesh por baldosa (nombre «baldosa_f<fila>_c<col>», fila 1 = arriba). */
+  public mallaExport(): any[] {
+    const R = this.R, N = this.N, L = this.telaLv[this.K - 1];
+    if (!R || !L || this.modo != "gpu") return [];
+    const mot = new Float32Array(N * N * 4), st = new Float32Array(N * N * 4);
+    R.readRenderTargetPixels(this.motionRT[this.ic], 0, 0, N, N, mot);
+    R.readRenderTargetPixels(this.stateRT[this.ic], 0, 0, N, N, st);
+    const T = Math.max(1, this.teseT || Math.round(this.num("teselacion", 1)));
+    const tlx = Math.max(1, Math.round(this.num("tiles_x", 1))), tly = Math.max(1, Math.round(this.num("tiles_y", 1)));
+    const amp = this.altTx ? this.P.altAmp : 0, cols = L.cols, rows = L.rows, GI = (cols - 1) * T + 1, GJ = (rows - 1) * T + 1;
+    const cellK = (c: number, r: number) => this.telaCell[L.base + r * cols + c];
+    // posición (unidades de la tela) del sub-vértice global (gi, gj)
+    const pos = new Float32Array(GI * GJ * 3);
+    for (let gj = 0; gj < GJ; gj++) for (let gi = 0; gi < GI; gi++) {
+      const c = Math.min(cols - 2, Math.floor(gi / T)), r = Math.min(rows - 2, Math.floor(gj / T)), s = (gi - c * T) / T, q = (gj - r * T) / T;
+      const k00 = cellK(c, r), k10 = cellK(c + 1, r), k01 = cellK(c, r + 1), k11 = cellK(c + 1, r + 1), o = (gj * GI + gi) * 3;
+      for (let a = 0; a < 3; a++) pos[o + a] = (mot[k00 * 4 + a] * (1 - s) + mot[k10 * 4 + a] * s) * (1 - q) + (mot[k01 * 4 + a] * (1 - s) + mot[k11 * 4 + a] * s) * q;
+      const u = ((k00 % N) + 0.5 + s * L.sx) / N, v = (Math.floor(k00 / N) + 0.5 + q * L.sy) / N;
+      pos[o + 2] += amp * this.texAltLin(this.altTx, u, v);
+    }
+    const vivo = (k: number) => st[k * 4 + 2] > 0.5;
+    const rec = this.recorte(), uvQ = (qi: number, qj: number) => {
+      const c = Math.min(cols - 2, Math.floor(qi / T)), r = Math.min(rows - 2, Math.floor(qj / T)), k = cellK(c, r);
+      return [((k % N) + 0.5 + ((qi - c * T + 0.5) / T) * L.sx) / N, (Math.floor(k / N) + 0.5 + ((qj - r * T + 0.5) / T) * L.sy) / N];
+    };
+    const kA = cellK(0, 0), kB = cellK(cols - 1, rows - 1);
+    const bx0 = Math.max(rec[0], ((kA % N) + 0.5) / N), by0 = Math.max(rec[1], (Math.floor(kA / N) + 0.5) / N);
+    const bx1 = Math.min(rec[2], ((kB % N) + 0.5) / N), by1 = Math.min(rec[3], (Math.floor(kB / N) + 0.5) / N);
+    // escala a mm: ancho del conjunto (sin gap) = export_ancho_mm; z: proporcional o export_relieve_mm
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let gj = 0; gj < GJ; gj++) for (let gi = 0; gi < GI; gi++) {
+      const qi = Math.min(gi, GI - 2), qj = Math.min(gj, GJ - 2), uq = uvQ(qi, qj);
+      if (uq[0] < rec[0] || uq[0] > rec[2] || uq[1] < rec[1] || uq[1] > rec[3]) continue;
+      const i = gj * GI + gi; x0 = Math.min(x0, pos[i * 3]); x1 = Math.max(x1, pos[i * 3]); z0 = Math.min(z0, pos[i * 3 + 2]); z1 = Math.max(z1, pos[i * 3 + 2]);
+    }
+    const sXY = this.num("export_ancho_mm", 300) / Math.max(1e-9, x1 - x0), relMM = this.num("export_relieve_mm", 0);
+    const sZ = relMM > 0 && z1 > z0 ? relMM / (z1 - z0) : sXY, base = Math.max(0.2, this.num("export_base_mm", 2));
+    const gapMM = Math.max(0, this.num("tiles_gap", 0)) * sXY;
+    const out: any[] = [];
+    for (let ty = 0; ty < tly; ty++) for (let tx = 0; tx < tlx; tx++) {
+      const vid = new Map<number, number>(), V: number[] = [], top: number[] = [];
+      const ofx = (tx - 0.5 * (tlx - 1)) * gapMM, ofy = (ty - 0.5 * (tly - 1)) * gapMM;
+      const vert = (gi: number, gj: number) => {
+        const key = gj * GI + gi; let id = vid.get(key);
+        if (id === undefined) { id = V.length / 3; vid.set(key, id); const o = key * 3; V.push((pos[o] - x0) * sXY + ofx, pos[o + 1] * sXY + ofy, base + (pos[o + 2] - z0) * sZ); }
+        return id;
+      };
+      for (let qj = 0; qj < GJ - 1; qj++) for (let qi = 0; qi < GI - 1; qi++) {
+        const uq = uvQ(qi, qj); if (uq[0] < rec[0] || uq[0] > rec[2] || uq[1] < rec[1] || uq[1] > rec[3]) continue;
+        const fx = (uq[0] - bx0) / Math.max(1e-9, bx1 - bx0), fy = (uq[1] - by0) / Math.max(1e-9, by1 - by0);
+        if (Math.min(tlx - 1, Math.floor(fx * tlx)) != tx || Math.min(tly - 1, Math.floor(fy * tly)) != ty) continue;
+        const c = Math.min(cols - 2, Math.floor(qi / T)), r = Math.min(rows - 2, Math.floor(qj / T));
+        if (!(vivo(cellK(c, r)) && vivo(cellK(c + 1, r)) && vivo(cellK(c, r + 1)) && vivo(cellK(c + 1, r + 1)))) continue;
+        const a = vert(qi, qj), b = vert(qi + 1, qj), e = vert(qi + 1, qj + 1), d = vert(qi, qj + 1);
+        top.push(a, b, e, a, e, d);
+      }
+      if (!top.length) continue;
+      const nT = V.length / 3, F = top.slice();
+      for (let i = 0; i < nT; i++) V.push(V[i * 3], V[i * 3 + 1], 0);                     // fondo plano en z = 0
+      for (let i = 0; i < top.length; i += 3) F.push(top[i] + nT, top[i + 2] + nT, top[i + 1] + nT);
+      // paredes: aristas del contorno (dirigidas, sin su opuesta en la superficie)
+      const dir = new Set<string>();
+      for (let i = 0; i < top.length; i += 3) for (let j = 0; j < 3; j++) dir.add(top[i + j] + "," + top[i + (j + 1) % 3]);
+      for (let i = 0; i < top.length; i += 3) for (let j = 0; j < 3; j++) {
+        const u = top[i + j], w = top[i + (j + 1) % 3];
+        if (dir.has(w + "," + u)) continue;
+        F.push(w, u, u + nT, w, u + nT, w + nT);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(V), 3));
+      g.setIndex(new THREE.BufferAttribute(Uint32Array.from(F), 1));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
+      m.name = `baldosa_f${tly - ty}_c${tx + 1}`;
+      out.push(m);
+    }
+    return out;
+  }
+
+  /** exporta la malla visible: "glb" (un archivo, todas las baldosas) · "obj" (uno) · "stl" (UNO POR BALDOSA, binario).
+   *  Devuelve [{ nombre, blob }] y, con descargar = true, los baja desde el navegador. Desde la consola: moFractal.exportar("glb") */
+  public async exportar(fmt: string, descargar = true): Promise<{ nombre: string, blob: Blob }[]> {
+    const ms = this.mallaExport(), pref = String((this.GetLabelName && this.GetLabelName()) || "malla");
+    if (!ms.length) return [];
+    let res: { nombre: string, blob: Blob }[] = [];
+    if (fmt == "stl") {
+      const ex = new STLExporter();
+      res = ms.map((m: any) => ({ nombre: `${pref}_${m.name}.stl`, blob: new Blob([ex.parse(m, { binary: true }) as any], { type: "model/stl" }) }));
+    } else {
+      const grp = new THREE.Group(); grp.name = pref; for (const m of ms) grp.add(m);
+      if (fmt == "obj") res = [{ nombre: `${pref}.obj`, blob: new Blob([new OBJExporter().parse(grp)], { type: "text/plain" }) }];
+      else {
+        const ab: any = await new Promise((ok) => new GLTFExporter().parse(grp, (r: any) => ok(r), { binary: true }));
+        res = [{ nombre: `${pref}.glb`, blob: new Blob([ab], { type: "model/gltf-binary" }) }];
+      }
+    }
+    if (descargar) for (const r of res) {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(r.blob); a.download = r.nombre;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }
+    for (const m of ms) { m.geometry.dispose(); m.material.dispose(); }
+    return res;
   }
 
   /** arma la tela TESELADA sobre la retícula completa (G = K): T×T sub-celdas por celda, 4 vértices propios por sub-celda */
@@ -578,7 +735,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const k0 = this.telaCell[L.base], k1 = this.telaCell[L.base + L.rows * L.cols - 1];
     const box = new THREE.Vector4(((k0 % N) + 0.5) / N, (Math.floor(k0 / N) + 0.5) / N, ((k1 % N) + 0.5) / N, (Math.floor(k1 / N) + 0.5) / N);
     const U = Object.assign({}, this.U, { uAlpha: this.tMat.uniforms.uAlpha, uK: { value: this.K }, uN: { value: N }, uT: { value: T },
-      uTx: { value: 1 }, uTy: { value: 1 }, uGap: { value: 0 }, uBox: { value: box } });
+      uTx: { value: 1 }, uTy: { value: 1 }, uGap: { value: 0 }, uBox: { value: box.clone() }, uRec: { value: new THREE.Vector4(0, 0, 1, 1) }, uBox0: { value: box } });
     const m = new THREE.ShaderMaterial({ vertexShader: TESE_VS, fragmentShader: TELA_FS, uniforms: U,
       transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide });
     this.tese = new THREE.Mesh(g, m); this.tese.frustumCulled = false;
@@ -798,7 +955,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** relieve (z) de la célula k: altitude_amp · rojo(texture_altitude en su uv de grilla) — lo mismo que suma el shader */
   private altZ(k: number): number {
     if (!this.altTx || !this.P.altAmp) return 0;
-    const N = this.N; return this.P.altAmp * this.texRed(this.altTx, ((k % N) + 0.5) / N, (Math.floor(k / N) + 0.5) / N);
+    const N = this.N; return this.P.altAmp * this.texAltLin(this.altTx, ((k % N) + 0.5) / N, (Math.floor(k / N) + 0.5) / N);
   }
 
   /** tela: generación de la retícula visible y cuántas de sus celdas tienen los 4 vértices vivos (lo que se dibuja) */
@@ -909,6 +1066,11 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const altTx = this.texParam("texture_altitude"), medTx = this.texParam("texture_medium");
     this.altTx = altTx; U.tAlt.value = altTx; U.uAltAmp.value = altTx ? this.P.altAmp : 0;
     U.tMed.value = medTx; U.uMedAmt.value = medTx ? 1 : 0;
+    if (this.num("altitude_rg", 0) > 0.5) { U.uAltR.value = 65280 / 65535; U.uAltG.value = 255 / 65535; } else { U.uAltR.value = 1; U.uAltG.value = 0; }
+    { const az = this.num("luz_azimut", 57.5) * Math.PI / 180, al = this.num("luz_altura", 49) * Math.PI / 180;
+      U.uLuz.value.set(Math.cos(al) * Math.cos(az), Math.cos(al) * Math.sin(az), Math.sin(al));
+      U.uLuzMundo.value = this.num("luz_mundo", 0) > 0.5 ? 1 : 0; U.uAmb.value = Math.max(0, Math.min(1, this.num("luz_ambiente", 0.3)));
+      U.uSpec.value = Math.max(0, this.num("luz_especular", 0)); U.uShin.value = Math.max(1, this.num("luz_brillo", 32)); U.uRim.value = Math.max(0, this.num("luz_borde", 0.35)); }
     lU.uAlpha.value = alpha * Math.max(0, Math.min(1, this.num("lineas", 1))) * forma;
     const gm = this.geomMode(), esTela = gm == "tela" || gm == "tela_arbol", tU = this.tMat.uniforms;
     tU.uAlpha.value = alpha * Math.max(0, Math.min(1, this.num("tela", 0.55)));
@@ -916,7 +1078,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
     // teselacion / baldosas (8-dic): con teselacion 1 y tiles 1×1 la tela es la de siempre (L08/L09 no cambian)
     const teT = Math.max(1, Math.min(16, Math.round(this.num("teselacion", 1))));
     const tlx = Math.max(1, Math.round(this.num("tiles_x", 1))), tly = Math.max(1, Math.round(this.num("tiles_y", 1)));
-    const usaTese = this.modo == "gpu" && this.tela.visible && (teT > 1 || tlx * tly > 1);
+    const rec = this.recorte(), recorta = rec[0] > 0 || rec[1] > 0 || rec[2] < 1 || rec[3] < 1;
+    const usaTese = this.modo == "gpu" && this.tela.visible && (teT > 1 || tlx * tly > 1 || recorta);
     if (usaTese) {
       const Lk = this.telaLv[this.K - 1], cap = Lk ? Math.floor(Math.sqrt(2.5e6 / (4 * Math.max(1, (Lk.cols - 1) * (Lk.rows - 1))))) : 1;
       const T = Math.max(1, Math.min(teT, cap));
@@ -925,6 +1088,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (this.tese) {
       this.tese.visible = usaTese;
       const eu = this.tese.material.uniforms; eu.uTx.value = tlx; eu.uTy.value = tly; eu.uGap.value = Math.max(0, this.num("tiles_gap", 0));
+      eu.uRec.value.set(rec[0], rec[1], rec[2], rec[3]); const b0 = eu.uBox0.value;
+      eu.uBox.value.set(Math.max(b0.x, rec[0]), Math.max(b0.y, rec[1]), Math.min(b0.z, rec[2]), Math.min(b0.w, rec[3]));
     }
     tU.uHideK.value = usaTese && this.tese ? 1 : 0;
     this.lines.visible = gm != "puntos" && gm != "tela" && lU.uAlpha.value > 0.001;
@@ -1098,6 +1263,11 @@ export class moEffectParticlesFractal extends MO.moEffect {
       // malla para impresión / baldosas (8-dic): teselacion = sub-celdas por lado (interpola vértices y muestrea el relieve),
       // tiles_x × tiles_y = baldosas, tiles_gap = separación para VER el corte (altitude_amp = escala del relieve en z)
       ["teselacion", "1"], ["tiles_x", "1"], ["tiles_y", "1"], ["tiles_gap", "0"],
+      // luz de la tela (8-dic) y exportación 3D (glb/obj/stl): ancho total en mm, relieve en mm (0 = proporcional), base en mm
+      ["luz_azimut", "57.5"], ["luz_altura", "49"], ["luz_mundo", "0"], ["luz_ambiente", "0.3"], ["luz_especular", "0"], ["luz_brillo", "32"], ["luz_borde", "0.35"],
+      ["export_ancho_mm", "300"], ["export_relieve_mm", "0"], ["export_base_mm", "2"],
+      // altitude_rg 1 = mapa en 16 bits (rojo·256 + verde: sin escalones con luz rasante) · recorte en uv de la grilla
+      ["altitude_rg", "0"], ["recorte_x0", "0"], ["recorte_y0", "0"], ["recorte_x1", "1"], ["recorte_y1", "1"],
       // luces (18-nov): titila 0..1 (amplitud del prende/apaga por célula), titila_vel (rad/s), glow 0 disco · 1 sprite de luz
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
