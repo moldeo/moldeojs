@@ -53,6 +53,8 @@ import { moCacheBust } from "../../app/mo-cache-bust";
  *   3D: angulo_z (grados que gira el PLANO de división en cada generación; default 90 si `orbita` está activa, si no 0 =
  *   árbol plano de Fase 1), orbita (1 = cámara orbital propia: arrastrar con el botón izquierdo rota yaw/pitch con inercia,
  *   rueda = zoom 0.25..8, doble clic = vista inicial; no actúa en modo Edit del touchEdit ni sobre la interfaz).
+ *   TÁCTIL (FCA 08-dic, tablet): 1 dedo = rotar · 2 dedos = PELLIZCAR (zoom) + arrastrar los dos (desplazar) · doble toque = vista
+ *   inicial. El lienzo lleva touch-action:none mientras la órbita está activa (si no, el navegador se queda con el pellizco).
  *   tela (18-nov): opacidad de la malla (× alpha, default 0.55 = semitransparente).
  *   MEDIO (18-nov, texturas del original §2 del doc — «datos» que deforman/tiñen; acá van al RENDER, no a la simulación):
  *   texture_altitude (TEXTURE; «más claro = más importante») ⇒ cada célula se dibuja desplazada en z
@@ -1041,7 +1043,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       tela: Object.assign({ visible: !!(this.tela && this.tela.visible) }, this.telaStats(st)),
       reposo: { valor: r(this.P.repo || 0), dMedio: vivas ? r(dS / vivas) : 0, dMax: r(dM), celda: r(1 / this.N) },
       medio: { altitud: !!this.altTx, altitude_amp: r(this.P.altAmp || 0), medium: !!(this.U.tMed && this.U.tMed.value) },
-      orbita: { activa: !!this.P.orbita, yaw: r(this.yaw), pitch: r(this.pitch), zoom: r(this.zoom), angulo_z: r((this.P.angZ || 0) * 180 / Math.PI) } };
+      orbita: { activa: !!this.P.orbita, yaw: r(this.yaw), pitch: r(this.pitch), zoom: r(this.zoom), pan: [r(this.panX), r(this.panY)], angulo_z: r((this.P.angZ || 0) * 180 / Math.PI) } };
   }
 
   /** para el test headless (lista `puntos` + titila): cada partícula DIBUJADA con su posición en el lienzo (px CSS, origen
@@ -1202,7 +1204,10 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
 
   // ---------------------------------------------------------------- órbita (param `orbita` = 1)
-  public yaw = 0; public pitch = 0; public zoom = 1;
+  public yaw = 0; public pitch = 0; public zoom = 1; public panX = 0; public panY = 0;
+  private ptrs: { [id: number]: { x: number, y: number, x0: number, y0: number, t0: number } } = {};
+  private pinch: { d0: number, z0: number, mx: number, my: number, px: number, py: number } = null;
+  private lastTap = 0;
   private vYaw = 0; private vPitch = 0; private drag: { id: number, x: number, y: number, t: number } = null;
   private orbG: any; private pivG: any; private pCam: any; private orbBound = false; private drawT = 0;
   private piv = new THREE.Vector3(); private pivTgt = new THREE.Vector3(); private pivOk = false; private pivT = 0;
@@ -1218,11 +1223,34 @@ export class moEffectParticlesFractal extends MO.moEffect {
   private bindOrbit(R: any) {
     if (this.orbBound) return;
     this.orbBound = true;
+    try { (R.domElement as HTMLElement).style.touchAction = "none"; } catch (x) { }
+    const ids = () => Object.keys(this.ptrs).map(Number);
+    const pinchStart = () => {
+      const [a, b] = ids().map((i) => this.ptrs[i]);
+      this.pinch = { d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), z0: this.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, px: this.panX, py: this.panY };
+      this.drag = null; this.vYaw = this.vPitch = 0;                    // el pellizco corta la rotación de 1 dedo
+    };
     window.addEventListener("pointerdown", (e: PointerEvent) => {
+      if (e.pointerType != "mouse" && (this.P.orbita && performance.now() - this.drawT <= 500) && this.orbitWantsTouch(e)) {
+        this.ptrs[e.pointerId] = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() };
+        if (ids().length == 2) { pinchStart(); if (e.cancelable) e.preventDefault(); return; }
+        if (ids().length > 2) return;
+      }
+      if (this.pinch) return;
       if (e.button !== 0 || !this.orbitWants(e)) return;
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }; this.vYaw = this.vPitch = 0;
     });
     window.addEventListener("pointermove", (e: PointerEvent) => {
+      const q = this.ptrs[e.pointerId]; if (q) { q.x = e.clientX; q.y = e.clientY; }
+      if (this.pinch && q && ids().length == 2) {
+        const [a, b] = ids().map((i) => this.ptrs[i]), P = this.pinch;
+        this.zoom = Math.max(0.25, Math.min(8, P.z0 * Math.hypot(a.x - b.x, a.y - b.y) / P.d0));
+        const W = Math.max(1, (R.domElement as HTMLElement).clientWidth || window.innerWidth);   // 1 unidad de mundo = el ancho a zoom 1
+        this.panX = P.px - ((a.x + b.x) / 2 - P.mx) / (W * this.zoom);
+        this.panY = P.py + ((a.y + b.y) / 2 - P.my) / (W * this.zoom);
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
       const d = this.drag; if (!d || e.pointerId !== d.id) return;
       const now = performance.now(), dx = e.clientX - d.x, dy = e.clientY - d.y, k = 0.008;
       this.yaw += dx * k; this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + dy * k));
@@ -1231,6 +1259,16 @@ export class moEffectParticlesFractal extends MO.moEffect {
       d.x = e.clientX; d.y = e.clientY; d.t = now;
     });
     const up = (e: PointerEvent) => {
+      const q = this.ptrs[e.pointerId];
+      if (q) {
+        delete this.ptrs[e.pointerId];
+        if (this.pinch) { if (ids().length < 2) this.pinch = null; this.drag = null; return; }   // sin rotación al levantar un dedo
+        const now = performance.now();
+        if (e.type == "pointerup" && now - q.t0 < 250 && Math.hypot(q.x - q.x0, q.y - q.y0) < 12) {   // toque corto y quieto
+          if (now - this.lastTap < 350) { this.yaw = this.pitch = 0; this.zoom = 1; this.panX = this.panY = 0; this.vYaw = this.vPitch = 0; this.lastTap = 0; }
+          else this.lastTap = now;
+        }
+      }
       const d = this.drag; if (!d || e.pointerId !== d.id) return;
       if (performance.now() - d.t > 80) this.vYaw = this.vPitch = 0;   // soltó quieto ⇒ sin inercia
       this.drag = null;
@@ -1246,8 +1284,13 @@ export class moEffectParticlesFractal extends MO.moEffect {
     }, { passive: false });
     window.addEventListener("dblclick", (e: MouseEvent) => {
       if (!this.orbitWants(e)) return;
-      this.yaw = this.pitch = 0; this.zoom = 1; this.vYaw = this.vPitch = 0;
+      this.yaw = this.pitch = 0; this.zoom = 1; this.panX = this.panY = 0; this.vYaw = this.vPitch = 0;
     });
+  }
+  /** dedos para pellizcar: sobre el lienzo (no la interfaz); a diferencia de rotar, vale también en modo Edit (touchEdit no pellizca) */
+  private orbitWantsTouch(e: any): boolean {
+    const t = e.target as HTMLElement;
+    return !!t && (t === (this.R && this.R.domElement) || t.tagName == "CANVAS" || t.id == "moCanvas" || t.id == "moConnect");
   }
 
   /** inercia + pivote (centro del árbol, suavizado) + cámara en perspectiva que a zoom 1 encuadra igual que la ortográfica */
@@ -1280,7 +1323,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     this.pCam.aspect = aspect; this.pCam.updateProjectionMatrix();
     const D = (0.5 / aspect) / Math.tan(fov / 2 * Math.PI / 180);       // altura visible = la de la vista ortográfica
     const k = this.zoom > 1 ? 1 - 1 / this.zoom : 0;                     // al acercar, el centro va hacia el pivote
-    const tx = this.piv.x * k, ty = this.piv.y * k;
+    const tx = this.piv.x * k + this.panX, ty = this.piv.y * k + this.panY;
     this.pCam.position.set(tx, ty, D / this.zoom); this.pCam.lookAt(tx, ty, 0); this.pCam.updateMatrixWorld();
   }
 
