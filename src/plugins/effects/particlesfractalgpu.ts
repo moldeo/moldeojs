@@ -228,7 +228,7 @@ void main() {
  *  retícula (i±sx, j±sy) leídas de la MISMA textura de posición. Un vértice no vivo ⇒ vAlive < 1 en el triángulo ⇒ discard. */
 const TELA_VS = `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt;
-uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uGen, uK, uN, uAltAmp;
+uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uGen, uK, uN, uAltAmp, uHideK;
 attribute vec2 aCell; attribute vec2 aCloud; attribute vec3 aLvl;
 #ifdef PF_CPU
 attribute vec4 aMot; attribute vec3 aNrm;
@@ -248,7 +248,7 @@ void main() {
   vec3 py = (c.y < 1.0 ? P(c) : tree) - (d.y > 0.0 ? P(d) : tree);
   vec3 n = cross(px, py);
 #endif
-  if (abs(aLvl.z - min(gen, uK)) > 0.5) { vAlive = 0.0; vN = vec3(0.0, 0.0, 1.0); vV = vN; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (abs(aLvl.z - min(gen, uK)) > 0.5 || (uHideK > 0.5 && gen >= uK - 0.5)) { vAlive = 0.0; vN = vec3(0.0, 0.0, 1.0); vV = vN; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 p = vec3(uPos, 0.0) + mix(vec3(aCloud * uDisp, 0.0), tree, uForma) * uEsc;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vN = normalMatrix * (dot(n, n) > 1e-14 ? normalize(n) : vec3(0.0, 0.0, 1.0));
@@ -269,6 +269,41 @@ void main() {
   float rim = pow(1.0 - max(dot(n, v), 0.0), 2.0);
   vec3 col = base * (0.3 + 0.7 * dif) + rim * 0.35 * (0.5 * base + 0.5);
   gl_FragColor = vec4(col, uAlpha * (0.7 + 0.3 * rim));
+}`;
+
+/** TELA TESELADA (8-dic, FCA, proyecto bajorrelieve de Manu): sólo la retícula completa (G = K), cada celda partida en T×T
+ *  sub-celdas. Posición = interpolación bilineal de las 4 células de la esquina (la dinámica de la tela) + relieve muestreado
+ *  del mapa EN la uv de la sub-celda ⇒ el detalle del mapa entre partículas aparece (teselacion). Cada sub-celda tiene sus 4
+ *  vértices propios (aQc = su centro) ⇒ puede irse a su BALDOSA: tiles_x × tiles_y sobre la caja de la retícula, separadas
+ *  tiles_gap (unidades de la tela, antes de `escala`) — el mismo corte que exporta tiles_stl.py a STL. Sólo motor GPU. */
+const TESE_VS = `
+uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt;
+uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uN, uK, uAltAmp, uT, uTx, uTy, uGap; uniform vec4 uBox;
+attribute vec2 aCell; attribute vec2 aStep; attribute vec2 aSub; attribute vec2 aQc; attribute vec2 aCloud;
+varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv;
+vec3 m00; vec3 m10; vec3 m01; vec3 m11;
+vec3 Q(vec2 st) { return mix(mix(m00, m10, st.x), mix(m01, m11, st.x), st.y) + vec3(0.0, 0.0, uAltAmp * texture2D(tAlt, aCell + st * aStep).r); }
+void main() {
+  vec2 du = vec2(aStep.x, 0.0), dv = vec2(0.0, aStep.y);
+  m00 = texture2D(tMotion, aCell).xyz; m10 = texture2D(tMotion, aCell + du).xyz;
+  m01 = texture2D(tMotion, aCell + dv).xyz; m11 = texture2D(tMotion, aCell + du + dv).xyz;
+  float gen = texture2D(tState, vec2(0.5 / uN)).r;
+  float alive = step(0.5, texture2D(tState, aCell).b) * step(0.5, texture2D(tState, aCell + du).b)
+              * step(0.5, texture2D(tState, aCell + dv).b) * step(0.5, texture2D(tState, aCell + du + dv).b);
+  if (gen < uK - 0.5) { vAlive = 0.0; vN = vec3(0.0, 0.0, 1.0); vV = vN; vMuv = aCell; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec2 uv = aCell + aSub * aStep; vMuv = uv;
+  vec3 tree = Q(aSub);
+  float e = 0.5 / uT;
+  vec3 n = cross(Q(aSub + vec2(e, 0.0)) - Q(aSub - vec2(e, 0.0)), Q(aSub + vec2(0.0, e)) - Q(aSub - vec2(0.0, e)));
+  vec2 f = (aCell + aQc * aStep - uBox.xy) / max(uBox.zw - uBox.xy, vec2(1e-6));
+  vec2 tile = clamp(floor(f * vec2(uTx, uTy)), vec2(0.0), vec2(uTx - 1.0, uTy - 1.0));
+  tree.xy += (tile - 0.5 * vec2(uTx - 1.0, uTy - 1.0)) * uGap;
+  vec3 p = vec3(uPos, 0.0) + mix(vec3(aCloud * uDisp, 0.0), tree, uForma) * uEsc;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vN = normalMatrix * (dot(n, n) > 1e-14 ? normalize(n) : vec3(0.0, 0.0, 1.0));
+  vV = projectionMatrix[3][3] > 0.5 ? vec3(0.0, 0.0, 1.0) : -mv.xyz;
+  vAlive = alive;
+  gl_Position = projectionMatrix * mv;
 }`;
 
 export enum moParticlesFractalParamIndex {
@@ -305,6 +340,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
   // render
   private pts: any; private lines: any; private pMat: any; private lMat: any;
   private tela: any; private tMat: any;
+  /** tela teselada (sólo GPU): T = sub-celdas por lado; se rearma si cambia T o N */
+  private tese: any = null; private teseT = 0; private cloud: Float32Array = null;
   /** retículas de la tela: por generación G, paso (sx, sy) en celdas, primer vértice, columnas, filas; y por vértice su célula */
   private telaLv: { G: number, sx: number, sy: number, base: number, cols: number, rows: number }[] = [];
   private telaCell: Int32Array;
@@ -375,8 +412,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
     this.stateRT = []; this.motionRT = []; this.headRT = [];
     if (this.geneTex) this.geneTex.dispose();
     if (this.tgtTex) { this.tgtTex.dispose(); this.tgtTex = null; }
-    for (const o of [this.pts, this.lines, this.tela]) if (o) { o.geometry.dispose(); o.material.dispose(); }
-    this.pts = this.lines = this.tela = null;
+    for (const o of [this.pts, this.lines, this.tela, this.tese]) if (o) { o.geometry.dispose(); o.material.dispose(); }
+    this.pts = this.lines = this.tela = this.tese = null; this.teseT = 0;
   }
 
   /** arma (o rearma) todo para una grilla N×N */
@@ -400,6 +437,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const rnd = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
     const cloud = new Float32Array(N2 * 2);
     for (let k = 0; k < N2; k++) { const r = Math.sqrt(rnd()), th = rnd() * Math.PI * 2; cloud[k * 2] = Math.cos(th) * r; cloud[k * 2 + 1] = Math.sin(th) * r; }
+    this.cloud = cloud;
 
     if (gpu) {
       for (let i = 0; i < 2; i++) { this.stateRT.push(this.makeRT(N)); this.motionRT.push(this.makeRT(N)); this.headRT.push(this.makeRT(N)); }
@@ -497,7 +535,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     tg.setAttribute("aLvl", new THREE.BufferAttribute(Float32Array.from(tLvl), 3));
     if (!gpu) { tg.setAttribute("aMot", new THREE.BufferAttribute(new Float32Array(TV * 4), 4)); tg.setAttribute("aNrm", new THREE.BufferAttribute(new Float32Array(TV * 3), 3)); }
     tg.setIndex(new THREE.BufferAttribute(TV > 65535 ? Uint32Array.from(tIdx) : Uint16Array.from(tIdx), 1));
-    const tU = Object.assign({}, this.U, { uAlpha: { value: 0.55 }, uGen: { value: 0 }, uK: { value: this.K }, uN: { value: N } });
+    const tU = Object.assign({}, this.U, { uAlpha: { value: 0.55 }, uGen: { value: 0 }, uK: { value: this.K }, uN: { value: N }, uHideK: { value: 0 } });
     this.tMat = new THREE.ShaderMaterial({ vertexShader: TELA_VS, fragmentShader: TELA_FS, uniforms: tU, defines: Object.assign({}, defs),
       transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide });
     this.tela = new THREE.Mesh(tg, this.tMat); this.tela.frustumCulled = false;
@@ -508,6 +546,43 @@ export class moEffectParticlesFractal extends MO.moEffect {
     this.Scene = new MO.moSceneNode(); this.Scene.add(this.orbG);
     this.pivOk = false;
     this.needReset = true;
+  }
+
+  /** arma la tela TESELADA sobre la retícula completa (G = K): T×T sub-celdas por celda, 4 vértices propios por sub-celda */
+  private buildTese(T: number) {
+    if (this.tese) { this.pivG.remove(this.tese); this.tese.geometry.dispose(); this.tese.material.dispose(); this.tese = null; }
+    this.teseT = T;
+    const L = this.telaLv[this.K - 1]; if (!L) return;
+    const N = this.N, Q = (L.cols - 1) * (L.rows - 1) * T * T, V = Q * 4;
+    const aCell = new Float32Array(V * 2), aStep = new Float32Array(V * 2), aSub = new Float32Array(V * 2), aQc = new Float32Array(V * 2), aCl = new Float32Array(V * 2);
+    const idx = new Uint32Array(Q * 6), cl = this.cloud;
+    let v = 0, q = 0;
+    for (let r = 0; r < L.rows - 1; r++) for (let c = 0; c < L.cols - 1; c++) {
+      const k = this.telaCell[L.base + r * L.cols + c], u0 = ((k % N) + 0.5) / N, v0 = (Math.floor(k / N) + 0.5) / N;
+      for (let b = 0; b < T; b++) for (let a = 0; a < T; a++) {
+        const corners = [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]];
+        for (const [x, y] of corners) {
+          aCell[v * 2] = u0; aCell[v * 2 + 1] = v0; aStep[v * 2] = L.sx / N; aStep[v * 2 + 1] = L.sy / N;
+          aSub[v * 2] = x / T; aSub[v * 2 + 1] = y / T; aQc[v * 2] = (a + 0.5) / T; aQc[v * 2 + 1] = (b + 0.5) / T;
+          aCl[v * 2] = cl ? cl[k * 2] : 0; aCl[v * 2 + 1] = cl ? cl[k * 2 + 1] : 0; v++;
+        }
+        const o = v - 4; idx.set([o, o + 1, o + 2, o, o + 2, o + 3], q * 6); q++;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(V * 3), 3));
+    g.setAttribute("aCell", new THREE.BufferAttribute(aCell, 2)); g.setAttribute("aStep", new THREE.BufferAttribute(aStep, 2));
+    g.setAttribute("aSub", new THREE.BufferAttribute(aSub, 2)); g.setAttribute("aQc", new THREE.BufferAttribute(aQc, 2));
+    g.setAttribute("aCloud", new THREE.BufferAttribute(aCl, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const k0 = this.telaCell[L.base], k1 = this.telaCell[L.base + L.rows * L.cols - 1];
+    const box = new THREE.Vector4(((k0 % N) + 0.5) / N, (Math.floor(k0 / N) + 0.5) / N, ((k1 % N) + 0.5) / N, (Math.floor(k1 / N) + 0.5) / N);
+    const U = Object.assign({}, this.U, { uAlpha: this.tMat.uniforms.uAlpha, uK: { value: this.K }, uN: { value: N }, uT: { value: T },
+      uTx: { value: 1 }, uTy: { value: 1 }, uGap: { value: 0 }, uBox: { value: box } });
+    const m = new THREE.ShaderMaterial({ vertexShader: TESE_VS, fragmentShader: TELA_FS, uniforms: U,
+      transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide });
+    this.tese = new THREE.Mesh(g, m); this.tese.frustumCulled = false;
+    this.pivG.add(this.tese);
   }
 
   /** vuelve a la semilla (y el BIG BANG ocurre en el mismo llamado: la semilla se ve aunque crece = 0) */
@@ -838,6 +913,20 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const gm = this.geomMode(), esTela = gm == "tela" || gm == "tela_arbol", tU = this.tMat.uniforms;
     tU.uAlpha.value = alpha * Math.max(0, Math.min(1, this.num("tela", 0.55)));
     this.tela.visible = esTela && tU.uAlpha.value > 0.001;
+    // teselacion / baldosas (8-dic): con teselacion 1 y tiles 1×1 la tela es la de siempre (L08/L09 no cambian)
+    const teT = Math.max(1, Math.min(16, Math.round(this.num("teselacion", 1))));
+    const tlx = Math.max(1, Math.round(this.num("tiles_x", 1))), tly = Math.max(1, Math.round(this.num("tiles_y", 1)));
+    const usaTese = this.modo == "gpu" && this.tela.visible && (teT > 1 || tlx * tly > 1);
+    if (usaTese) {
+      const Lk = this.telaLv[this.K - 1], cap = Lk ? Math.floor(Math.sqrt(2.5e6 / (4 * Math.max(1, (Lk.cols - 1) * (Lk.rows - 1))))) : 1;
+      const T = Math.max(1, Math.min(teT, cap));
+      if (!this.tese || this.teseT != T) this.buildTese(T);
+    }
+    if (this.tese) {
+      this.tese.visible = usaTese;
+      const eu = this.tese.material.uniforms; eu.uTx.value = tlx; eu.uTy.value = tly; eu.uGap.value = Math.max(0, this.num("tiles_gap", 0));
+    }
+    tU.uHideK.value = usaTese && this.tese ? 1 : 0;
     this.lines.visible = gm != "puntos" && gm != "tela" && lU.uAlpha.value > 0.001;
     // tela: antes de la 2ª división no hay celdas (retícula 2×1) ⇒ se ve la semilla como punto para que la capa no quede vacía
     if (esTela) this.pts.visible = !this.tela.visible || this.pasos < 2 * (this.P.period || 1) + 1;
@@ -1006,6 +1095,9 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["angulo_z", "90"], ["orbita", "0"],
       // tela (18-nov): opacidad de la malla (× alpha)
       ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"],
+      // malla para impresión / baldosas (8-dic): teselacion = sub-celdas por lado (interpola vértices y muestrea el relieve),
+      // tiles_x × tiles_y = baldosas, tiles_gap = separación para VER el corte (altitude_amp = escala del relieve en z)
+      ["teselacion", "1"], ["tiles_x", "1"], ["tiles_y", "1"], ["tiles_gap", "0"],
       // luces (18-nov): titila 0..1 (amplitud del prende/apaga por célula), titila_vel (rad/s), glow 0 disco · 1 sprite de luz
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
