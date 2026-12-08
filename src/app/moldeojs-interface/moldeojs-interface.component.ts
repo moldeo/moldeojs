@@ -820,7 +820,15 @@ export class MoldeojsInterfaceComponent implements OnInit {
       this.objectsSphere.onFocus = focus;
       this.touchEdit.onSelect = (fx) => focus(fx);
       W.onLayer = (fx) => { if (fx && !fx.isProject) { this.objectsSphere.setFocus(fx); this.paramsSphere.setFocus(fx); } };
-      const f0 = W.layer() && !W.layer().isProject ? W.layer() : (this.m_Console.m_EffectManager.Effects() || [])[0];
+      /* A MANO (FCA 08-dic, L10): si una capa declara params `a_mano` en su .cfg, el foco arranca ahí (la esfera ∿ abre con esos);
+         sin `a_mano` en ningún .cfg (L07/L08/L09) queda como antes */
+      const EM = this.m_Console.m_EffectManager;
+      const conMano = [].concat(EM.Effects() || [], EM.PreEffects() || [], EM.PostEffects() || []).find((fx: any) => {
+        const cfg = fx && fx.GetConfig && fx.GetConfig();
+        return cfg && (cfg.m_Params || []).some((P: any) => P && P.m_XmlAttributes && P.m_XmlAttributes["a_mano"] !== undefined);
+      });
+      if (conMano) focus(conMano);
+      const f0 = conMano || (W.layer() && !W.layer().isProject ? W.layer() : (EM.Effects() || [])[0]);
       if (f0) { this.objectsSphere.setFocus(f0); this.paramsSphere.setFocus(f0); }
       const prevChange = PS.onChange;
       PS.onChange = () => { if (prevChange) prevChange(); this.timeSphere.render(); };

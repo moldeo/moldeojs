@@ -204,20 +204,28 @@ export class moParamsSphere extends moSphere {
     this.render();
   }
 
-  /** params editables: un solo sub-valor y numérico */
+  /**
+   * params editables: un solo sub-valor y numérico.
+   * A MANO (FCA 08-dic, L10 Bajorrelieve: «necesito más a mano los parámetros que quiero modificar»): atributos del PARAM en el .cfg
+   *   a_mano="N"  ⇒ va ADELANTE, ordenado por N (los 8 primeros = la primera página de la esfera) · el resto sigue en el orden del .cfg
+   *   oculto="1"  ⇒ no aparece en la esfera (sigue valiendo en el .cfg)
+   * Sin esos atributos (L07/L08/L09) el orden es el de siempre.
+   */
   params(): string[] {
     const fx = this.focus; if (!fx) return [];
-    const cfg = fx.GetConfig(), out: string[] = [];
+    const cfg = fx.GetConfig(), out: string[] = [], primero: { nm: string, n: number }[] = [];
     for (const P of cfg.m_Params) {
       const nm = "" + P.m_ParamDefinition.m_Name;
       if (moParamsSphere.SKIP.indexOf(nm.toLowerCase()) >= 0) continue;
       if (fx.paramsOcultos && fx.paramsOcultos().indexOf(nm) >= 0) continue;   /* el efecto dice que no lo usa (p. ej. trazos: phase) */
+      const xa: any = (P as any).m_XmlAttributes || {};
+      if (xa["oculto"] == "1") continue;
       const v = P.m_Values[Math.max(0, P.GetIndexValue())];
       if (!v) continue;
-      if (v.m_List.length == 1 && subNum(v.m_List[0]) !== null) { out.push(nm); continue; }
-      if (moParamsSphere.isColorVal(v)) out.push(nm);
+      if (!(v.m_List.length == 1 && subNum(v.m_List[0]) !== null) && !moParamsSphere.isColorVal(v)) continue;
+      if (xa["a_mano"] !== undefined && !isNaN(+xa["a_mano"])) primero.push({ nm, n: +xa["a_mano"] }); else out.push(nm);
     }
-    return out;
+    return primero.sort((a, b) => a.n - b.n).map((p) => p.nm).concat(out);
   }
 
   /** un VAL de color = 4 sub-valores numéricos (RED, GREEN, BLUE, ALPHA) */
@@ -538,8 +546,11 @@ export class moParamsSphere extends moSphere {
     e.preventDefault();
     if (!this.color && this.options(this.param)) { if (!this.picker) this.openPicker(this.param); return; }
     if (!this.wheelTimer) { if (this.history) this.history.record(this.focus, "mover " + this.label()); if (this.touchEdit) this.touchEdit.recNext = true; }
-    const v = this.value(this.param, this.sub);
-    this.set(this.rango(this.param) ? this.mover(v, -Math.sign(e.deltaY) * this.recorrido() / 40) : v - Math.sign(e.deltaY) * this.step(v) * 10);
+    const v = this.value(this.param, this.sub), r = this.rango(this.param);
+    let nv = r ? this.mover(v, -Math.sign(e.deltaY) * this.recorrido() / 40) : v - Math.sign(e.deltaY) * this.step(v) * 10;
+    /* entero (08-dic, L10 tiles/teselación 1..8): 1/40 del rango redondeaba al MISMO valor ⇒ la rueda no lo movía nunca; un paso = ±1 mínimo */
+    if (r && r.entero && nv == v) nv = Math.max(r.min, Math.min(r.max, v - Math.sign(e.deltaY)));
+    this.set(nv);
     clearTimeout(this.wheelTimer);
     this.wheelTimer = setTimeout(() => { this.wheelTimer = null; this.flash(this.label() + " " + fmt(this.value(this.param, this.sub))); }, 400);
   }
@@ -586,7 +597,7 @@ export class moParamsSphere extends moSphere {
     const shown = names.slice(this.page * per, (this.page + 1) * per);
     const pos = this.ringPos(shown.length), used: { [g: string]: boolean } = {};
     shown.forEach((nm, k) => {
-      let g = moParamsSphere.glyph(nm);
+      let g = (this.focus && this.focus.glifoParam && this.focus.glifoParam(nm)) || moParamsSphere.glyph(nm);   /* glifo propio del efecto (FCA 08-dic, L10) */
       if (used[g]) { const c = nm.replace(/[^a-z0-9]/gi, ""); g = (c[0] + c[c.length - 1]).toLowerCase(); }   /* sin glifos repetidos */
       if (used[g]) g = g[0] + (k + 1);
       used[g] = true;

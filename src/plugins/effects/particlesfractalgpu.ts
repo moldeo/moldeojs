@@ -383,6 +383,50 @@ export class moEffectParticlesFractal extends MO.moEffect {
     return true;
   }
 
+  /**
+   * ESFERA ∿ para la MALLA (FCA 08-dic, L10 Bajorrelieve): rango (un pase del dedo = todo el rango útil), opciones y ayuda (i) de los
+   * params de la malla de impresión (altitude_amp/escala: rango en el .cfg del proyecto, no acá — L07/L08 los usan con otros valores). El ORDEN «a mano» y qué se oculta van en el .cfg del proyecto (`a_mano="N"`, `oculto="1"`).
+   */
+  static RANGOS_MALLA: { [k: string]: { min: number, max: number, log?: boolean, entero?: boolean } } = {
+    teselacion: { min: 1, max: 8, entero: true },
+    tiles_x: { min: 1, max: 8, entero: true }, tiles_y: { min: 1, max: 8, entero: true }, tiles_gap: { min: 0, max: 0.15 },
+    luz_azimut: { min: 0, max: 360 }, luz_altura: { min: 2, max: 90 }, luz_ambiente: { min: 0, max: 1 },
+    luz_especular: { min: 0, max: 1 }, luz_brillo: { min: 2, max: 200, log: true }, luz_borde: { min: 0, max: 1 },
+    export_ancho_mm: { min: 50, max: 600 }, export_relieve_mm: { min: 0, max: 30 },
+    export_base_mm: { min: 0.5, max: 10 },
+    recorte_x0: { min: 0, max: 1 }, recorte_y0: { min: 0, max: 1 }, recorte_x1: { min: 0, max: 1 }, recorte_y1: { min: 0, max: 1 },
+  };
+  static AYUDAS_MALLA: { [k: string]: string } = {
+    altitude_amp: "Altura del relieve: cuánto sube la malla donde el mapa de alturas es blanco. 0 = plano.",
+    teselacion: "Subdivisiones por celda de la tela: más = superficie más suave y más detalle (y más peso al exportar).",
+    tiles_x: "Cantidad de baldosas a lo ancho (las piezas que se imprimen por separado).",
+    tiles_y: "Cantidad de baldosas a lo alto.",
+    tiles_gap: "Separación visible entre baldosas, para ver por dónde se corta. No cambia lo que se exporta.",
+    luz_azimut: "Desde dónde viene la luz, en grados alrededor del relieve (0 = derecha, 90 = arriba).",
+    luz_altura: "Qué tan rasante es la luz: baja (pocos grados) marca más el volumen; 90 = luz cenital.",
+    luz_ambiente: "Luz pareja de fondo: más = sombras más suaves.",
+    luz_especular: "Brillo de la superficie (0 = mate, como yeso o resina sin pulir).",
+    luz_brillo: "Tamaño del brillo: alto = brillo chico y concentrado.",
+    luz_borde: "Luz de contorno en los bordes que miran de costado.",
+    luz_mundo: "La luz queda fija al relieve (al girarlo, la sombra se mueve con él) o sigue a la cámara.",
+    escala: "Tamaño de la malla en pantalla.",
+    export_ancho_mm: "Ancho total de la pieza exportada, en milímetros (el alto sale de la proporción de la imagen).",
+    export_relieve_mm: "Altura máxima del relieve al exportar, en mm. 0 = proporcional a la altura que se ve.",
+    export_base_mm: "Espesor de la base plana debajo del relieve, en mm.",
+    recorte_x0: "Recorte: borde izquierdo (0..1 de la imagen).", recorte_x1: "Recorte: borde derecho (0..1).",
+    recorte_y0: "Recorte: borde inferior (0..1).", recorte_y1: "Recorte: borde superior (0..1).",
+  };
+  static GLIFOS_MALLA: { [k: string]: string } = {
+    altitude_amp: "△", teselacion: "▦", tiles_x: "▥", tiles_y: "▤", tiles_gap: "┼",
+    luz_azimut: "☼↻", luz_altura: "☼∠", luz_ambiente: "☁", luz_especular: "✦", luz_brillo: "✧", luz_borde: "◐", luz_mundo: "☼⚓",
+    escala: "⤢", export_ancho_mm: "↔mm", export_relieve_mm: "↕mm", export_base_mm: "▁mm",
+    recorte_x0: "⇤", recorte_x1: "⇥", recorte_y0: "⤓", recorte_y1: "⤒",
+  };
+  glifoParam(n: string): string { return moEffectParticlesFractal.GLIFOS_MALLA[n] || null; }
+  rangoParam(n: string) { return moEffectParticlesFractal.RANGOS_MALLA[n] || null; }
+  ayudaParam(n: string): string { return moEffectParticlesFractal.AYUDAS_MALLA[n] || null; }
+  opcionesParam(n: string): string[] { return n == "luz_mundo" ? ["sigue la cámara", "fija al relieve"] : null; }
+
   /** ¿el .cfg trae este param? (los definidos en GetDefinition existen igual, con su default) */
   private has(n: string): boolean {
     const P = this.m_Config && this.m_Config.m_ParamsByName;
