@@ -5,7 +5,7 @@
     "visual": {
       "tintes": {"*": [1, 1, 1]},
       "luz": {"capa": "sol", "intensidad": 1, "posicion": [0, 0], "fase": 0.5, "hemisferio": "sur",
-              "sombra": {"capa": "sombra", "radio": 0.0121, "color": [0.04, 0.075, 0.184], "como": "cielo"}},
+              "sombra": {"capa": "sombra", "radio": 0.0121, "color": [0.2, 0.23, 0.33], "como": "cielo"}},
       "velo": {"capa": "velo", "color": [1, 1, 1], "alfa": 0},
       "particulas": {"capa": "luces", "intensidad": 1}
     },
