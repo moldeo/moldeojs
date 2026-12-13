@@ -27,6 +27,7 @@ import { moPresetWheel } from '../mo-preset-wheel';
 import { moObjectsSphere, moParamsSphere, moTimeSphere } from '../mo-spheres';
 import { moHistory } from '../mo-history';
 import { moNotes } from '../mo-notes';
+import { moDraft, DraftRecord } from '../mo-draft';
 import { moGetTicks } from '../mo-timer';
 import { moProjectStates } from '../mo-project-states';
 import { moSetObjectScope } from '../mo-math-manager';
@@ -166,7 +167,7 @@ export class MoldeojsInterfaceComponent implements OnInit {
     if (this.escenaFx) it.push({ g: "◐", w: "escena", cls: this.fichaSec == "escena" ? "on" : "", fn: () => this.toggleSec("escena"),
       title: "Parámetros del proyecto (MOB escena: " + this.escenaKeys().join(", ") + ") — valen para todas las capas" });
     if (this.saveUrl) {
-      it.push({ g: "💾", w: "guardar", cls: this.saveState == "Guardando…" ? "hot" : "", fn: () => this.saveProject(), title: "Guardar el proyecto en el MoldeoLab" });
+      it.push({ g: "💾", w: "guardar", cls: (this.saveState == "Guardando…" ? "hot" : "") + (this.draftDirty ? " go" : ""), fn: () => this.openGuardar(), title: "Guardar: en este preset, como preset nuevo, o volver a lo guardado" });
       it.push({ g: "⟲", w: "versiones", cls: this.fichaSec == "versiones" ? "on" : "", fn: () => this.toggleSec("versiones"), title: "Versiones guardadas del proyecto" });
     }
     if (this.personas.length) it.push({ g: "☉", w: "persona", cls: (this.fichaSec == "persona" ? "on" : "") + (this.personaId ? " go" : ""),
@@ -270,8 +271,8 @@ export class MoldeojsInterfaceComponent implements OnInit {
     return n ? "listo: " + n + (n == 1 ? " cambio" : " cambios") + " para volver a como estaba (↶ deshace)" : "ya estaba así";
   }
 
-  public saveProject(): void {
-    if (!this.saveUrl || !this.m_Console) return;
+  public saveProject(): Promise<boolean> {
+    if (!this.saveUrl || !this.m_Console) return Promise.resolve(false);
     const files: any = {};
     const mol = new URLSearchParams(window.location.search).get("mol") || "";
     const molName = mol.split("/").pop();
@@ -293,7 +294,7 @@ export class MoldeojsInterfaceComponent implements OnInit {
     /* UI-R: si se renombró, va también `name`; un Lab que todavía no lo acepta responde error ⇒ se guarda sin renombrar */
     const withName = this.projectRenamed ? Object.assign({ name: "" + this.moFileName }, { files }) : { files };
     let nameRejected = false;
-    post(withName)
+    return post(withName)
       .then((j) => {
         if (this.projectRenamed && j && j.error) { nameRejected = true; return post({ files }); }
         return j;
@@ -307,10 +308,160 @@ export class MoldeojsInterfaceComponent implements OnInit {
         if (ok && tj && this.timeSphere) this.timeSphere.markSaved();
         if (this.touchEdit) this.touchEdit.log("save", { ok: !!ok, n: Object.keys(files).length });
         if (this.presetWheel) { this.presetWheel.flash(ok ? "guardado ✓" + v : "no se guardó"); this.presetWheel.render(); }
+        if (ok && this.draft) { this.draft.saved(); this.draftDirty = false; this.pendingDraft = null; }
         this.tickSoon();
         setTimeout(() => { this.saveState = ""; this.tickSoon(); }, 4000);
+        return !!ok;
       })
-      .catch((e) => { this.saveState = "No se guardó (sin conexión)"; this.tickSoon(); });
+      .catch((e) => { this.saveState = "No se guardó (sin conexión)"; this.tickSoon(); return false; });
+  }
+
+  /* ───── L09 PASO 4b (FCA 13-dic) — EDIT / PLAY / GUARDAR ─────
+   * 1 Proyecto (lo guardado, lo que ve PLAY) · 2 Borrador (lo movido en EDIT, se guarda solo) · 3 Momento (PLAY, efímero).
+   * - EDIT: cada cambio ⇒ borrador (navegador + server si el Lab pasa ?borrador=) e indicador «● modificado sin guardar».
+   * - salir a PLAY ⇒ el borrador queda guardado y PLAY vuelve a mostrar lo guardado (nunca el borrador).
+   * - entrar a EDIT con borrador ⇒ «Seguir con el borrador» / «Empezar de lo guardado» (lo tocado en PLAY se descarta).
+   * - 💾 (y mantener apretado un preset en EDIT) ⇒ menú: en este preset (confirma) · como preset nuevo · volver a lo guardado.
+   * Parámetros (los pasa el Lab, con default): confirmar=1 · borrador_dias=30 · borrador=<ruta> (sólo logueado que edita).
+   */
+  public draft: moDraft = null;
+  public draftDirty: boolean = false;
+  public pendingDraft: DraftRecord = null;
+  public draftAsk: boolean = false;
+  public guardarOpen: boolean = false;
+  public guardarStep: string = "menu";          /* menu | confirm */
+  public guardarFx: any = null;
+  public guardarPre: number = -1;
+  public newPresetName: string = "";
+  public guardarMsg: string = "";
+  private draftTimer: any = null;
+  private qp(n: string): string { try { return new URLSearchParams(window.location.search).get(n) || ""; } catch (e) { return ""; } }
+  public confirmPreset: boolean = (() => { try { return new URLSearchParams(window.location.search).get("confirmar") != "0"; } catch (e) { return true; } })();
+  private allFx(): any[] { return this.m_Console ? this.m_Console.m_EffectManager.m_AllEffects.filter((f: any) => f && f.GetConfig && f.GetConfig() && f.GetConfig().m_Params) : []; }
+  private refreshAll(): void { if (this.presetWheel) this.presetWheel.refreshLayers(); if (this.paramsSphere) this.paramsSphere.render(); this.readEscena(); this.tickSoon(); }
+
+  private initDraft(): void {
+    const mol = this.qp("mol"); if (!mol) return;
+    const url = this.qp("borrador");
+    const D = new moDraft(() => this.allFx(), mol.split("?")[0], this.qp("molv"), (url && url.charAt(0) == "/" && url.indexOf("//") < 0) ? url : "");
+    const dias = Number(this.qp("borrador_dias")); if (dias > 0) D.days = dias;
+    this.draft = D; (window as any).moDraft = D;
+    D.setBase();
+    D.load().then((r) => { this.pendingDraft = r; this.tickSoon(); });
+    this.history.onChange = () => { clearTimeout(this.draftTimer); this.draftTimer = setTimeout(() => this.draftTick(), 350); };
+    setInterval(() => this.draftTick(), 1000);
+    window.addEventListener("pagehide", () => { if (this.moEditDisplay) { this.draftTick(); D.flush(); } });
+  }
+  /** en EDIT: ¿cambió algo? ⇒ indicador + borrador */
+  private draftTick(): void {
+    const D = this.draft; if (!D || !this.moEditDisplay || this.draftAsk) return;
+    const ph = D.photo(), dirty = D.isDirty(ph);
+    D.store(ph);
+    if (dirty != this.draftDirty) { this.draftDirty = dirty; if (this.presetWheel) this.presetWheel.render(); this.tickSoon(); }
+  }
+  /** entrar / salir de EDIT */
+  private draftOnEdit(entering: boolean): void {
+    const D = this.draft; if (!D) return;
+    if (entering) {
+      D.restoreBase();                         /* lo tocado en PLAY (momento) no pasa a EDIT */
+      this.draftDirty = false;
+      if (this.pendingDraft) this.draftAsk = true;
+      this.refreshAll();
+      return;
+    }
+    this.draftTick(); D.flush();
+    this.draftAsk = false; this.guardarOpen = false;
+    if (D.isDirty()) {
+      this.pendingDraft = { key: D.key, molv: D.molv, ts: Date.now(), data: D.photo(), where: "navegador" };
+      D.restoreBase();                         /* PLAY muestra lo guardado; el borrador queda */
+    } else this.pendingDraft = null;
+    this.draftDirty = false;
+    this.refreshAll();
+  }
+  public draftOtherVersion(): boolean { return !!(this.pendingDraft && this.draft && this.pendingDraft.molv !== this.draft.molv); }
+  public draftWhen(): string { try { return this.pendingDraft ? new Date(this.pendingDraft.ts).toLocaleString() : ""; } catch (e) { return ""; } }
+  public draftContinue(): void {
+    const D = this.draft, r = this.pendingDraft; this.draftAsk = false;
+    if (D && r) { if (this.history) this.history.record(this.allFx(), "seguir con el borrador"); D.apply(r.data); }
+    this.draftDirty = !!(D && D.isDirty());
+    if (this.presetWheel) this.presetWheel.flash("borrador");
+    this.refreshAll();
+  }
+  public draftDiscard(): void {
+    this.draftAsk = false; this.pendingDraft = null;
+    if (this.draft) { this.draft.restoreBase(); this.draft.clear(); }
+    this.draftDirty = false;
+    if (this.presetWheel) this.presetWheel.flash("lo guardado");
+    this.refreshAll();
+  }
+
+  /** el menú 💾: a qué preset apunta (la capa en foco de la rueda; si no tiene presets, la primera capa cambiada que tenga) */
+  public openGuardar(fx: any = null, i: number = -1): void {
+    if (!this.saveUrl) return;
+    if (!this.moEditDisplay) { this.showmoEditView(); if (this.presetWheel) this.presetWheel.flash("guardar es desde EDIT"); return; }
+    if (this.draftAsk) return;
+    /* la capa: la que mantuvo apretada; si no, la de la rueda si es la que cambió; si no, la primera que cambió
+       (L09 no trae presets: el menú igual ofrece «preset nuevo» sobre la capa cambiada) */
+    const hasPre = (x: any) => x && x.GetConfig && x.GetConfig().GetPreConfCount() > 0;
+    let f = fx;
+    if (!f) {
+      const ch = this.draft ? this.draft.changedLabels() : [];
+      const wl = this.presetWheel && this.presetWheel.layer() && !this.presetWheel.layer().isProject ? this.presetWheel.layer() : null;
+      if (wl && (!ch.length || ch.indexOf("" + wl.GetLabelName()) >= 0)) f = wl;
+      else f = this.allFx().find((x: any) => ch.indexOf("" + x.GetLabelName()) >= 0) || wl
+        || (this.paramsSphere && (this.paramsSphere as any).focus) || this.allFx().find((x: any) => hasPre(x)) || null;
+    }
+    this.guardarFx = f || null;
+    this.guardarPre = this.guardarFx ? (i >= 0 ? i : this.guardarFx.GetConfig().GetCurrentPreConf()) : -1;
+    if (this.guardarFx && (this.guardarPre < 0 || !this.guardarFx.GetConfig().m_PreConfigs[this.guardarPre])) this.guardarPre = -1;
+    const base = this.guardarPre >= 0 ? this.presetLabel(this.guardarPre) : (this.guardarFx ? "" + this.guardarFx.GetLabelName() : "preset");
+    const m = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"], d = new Date();
+    this.newPresetName = base + " · " + d.getDate() + "-" + m[d.getMonth()];
+    this.guardarStep = "menu"; this.guardarMsg = ""; this.guardarOpen = true;
+    this.draftTick(); this.tickSoon();
+  }
+  public presetLabel(i: number): string {
+    const p = this.guardarFx && this.guardarFx.GetConfig().m_PreConfigs[i];
+    return p ? ("" + (p.m_Name || i + 1)).replace(/_/g, " ") : "";
+  }
+  /** las otras capas que también cambiaron (se guardan como están, en su preset activo) */
+  public guardarOtras(): string[] {
+    if (!this.draft) return [];
+    const me = this.guardarFx ? "" + this.guardarFx.GetLabelName() : "";
+    return this.draft.changedLabels().filter((l) => l != me);
+  }
+  public guardarEnPreset(confirmed: boolean = false): void {
+    if (this.confirmPreset && !confirmed) { this.guardarStep = "confirm"; this.tickSoon(); return; }
+    if (!this.guardarFx || this.guardarPre < 0) { this.guardarCommit("en el proyecto"); return; }
+    const fx = this.guardarFx, X = this.guardarPre, name = this.presetLabel(X);
+    if (this.history) this.history.record(fx, "guardar en " + name);
+    if (!this.draft.saveInto(fx, X)) { this.guardarMsg = "No se pudo: ese preset ya no está"; this.tickSoon(); return; }
+    if (this.channel) this.channel.send({ verb: "preconfigset", label: "" + fx.GetLabelName(), i: X, hard: true });
+    this.guardarCommit("en «" + name + "»");
+  }
+  public guardarNuevo(): void {
+    const fx = this.guardarFx; if (!fx) return;
+    const name = ("" + (this.newPresetName || "")).trim(); if (!name) { this.guardarMsg = "Poné un nombre para el preset nuevo"; this.tickSoon(); return; }
+    if (this.history) this.history.record(fx, "preset nuevo " + name);
+    const ni = this.draft.saveNew(fx, name);
+    if (ni < 0) { this.guardarMsg = "No se pudo crear el preset"; this.tickSoon(); return; }
+    if (this.presetWheel) this.presetWheel.setLayer(fx);
+    this.guardarCommit("como «" + name + "»");
+  }
+  /** sin presets en ninguna capa: guarda el proyecto tal cual */
+  public guardarProyecto(): void { this.guardarCommit("el proyecto"); }
+  public guardarVolver(): void {
+    if (this.history && this.draft) this.history.record(this.allFx(), "volver a lo guardado");
+    this.guardarOpen = false;
+    this.draftDiscard();
+  }
+  private guardarCommit(what: string): void {
+    this.guardarMsg = "Guardando " + what + "…"; this.refreshAll();
+    this.saveProject().then((ok) => {
+      if (ok) { this.guardarOpen = false; this.guardarMsg = ""; if (this.presetWheel) this.presetWheel.flash("guardado " + what); }
+      else this.guardarMsg = this.saveState || "No se guardó";
+      this.refreshAll();
+    });
   }
   /** #918 H2 — versiones: mismo contrato en el Lab (/e/<slug>/mol-versions) y en el Director (/proj-versions) */
   public versionsOpen: boolean = false;
@@ -501,6 +652,7 @@ export class MoldeojsInterfaceComponent implements OnInit {
     console.log("showmoEditView");
     this.moEditDisplay = !this.moEditDisplay;
     if (this.touchEdit) this.touchEdit.enabled = this.moEditDisplay;
+    this.draftOnEdit(this.moEditDisplay);
     if (this.notes) this.notes.setEdit(this.moEditDisplay);
     this.tickSoon();
     /*if (this.moCanvas && this.moCanvas.nativeElement.getAttribute("class")=="hideme" ) {
@@ -845,8 +997,13 @@ export class MoldeojsInterfaceComponent implements OnInit {
       if (ch.isPlayer()) {
         document.body.classList.add("mo-player");
         ch.onMessage = (m: any) => this.applyRemote(m);
-      } else if (this.notasUrl) {
-        this.initNotes();   /* L09 PASO 5: nunca en la pestaña Player */
+      } else {
+        if (this.notasUrl) this.initNotes();   /* L09 PASO 5: nunca en la pestaña Player */
+        if (this.saveUrl) {
+          this.initDraft();                    /* L09 PASO 4b: borrador sólo en el editor */
+          /* ajuste (a): en EDIT, mantener apretado un preset ya no lo pisa: abre el menú 💾 apuntando a ese preset */
+          W.onHold = (fx: any, i: number) => { if (!this.moEditDisplay || !fx || fx.isProject) return false; this.openGuardar(fx, i); return true; };
+        }
       }
       this.presetWheel.onMode = (m) => this.touchEdit && this.touchEdit.log("mode", { mode: m });
       this.loadPersonas();

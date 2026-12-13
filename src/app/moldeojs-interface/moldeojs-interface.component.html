@@ -36,7 +36,8 @@
   <span *ngIf="undoLabel" class="moBarLabel" aria-live="polite">{{ undoLabel }}</span>
   <button class="moBarB" type="button" name="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" [disabled]="!history.canUndo()" (click)="doUndo()">↶</button>
   <button class="moBarB" type="button" name="redo" title="Rehacer (Ctrl+Shift+Z)" aria-label="Rehacer" [disabled]="!history.canRedo()" (click)="doRedo()">↷</button>
-  <button class="moBarEdit" [class.moEditing]="moEditDisplay" type="button" name="moButton" (click)="showmoEditView();" [title]="moEditDisplay ? 'Editando: tocá y mové los objetos (clic para salir)' : 'Entrar en modo edición'">{{ moEditDisplay ? 'Editando' : 'EDIT' }}</button>
+  <button class="moBarEdit" [class.moEditing]="moEditDisplay" type="button" name="moButton" (click)="showmoEditView();" [title]="moEditDisplay ? 'Editando: tocá y mové los objetos (clic para salir)' : (pendingDraft ? 'Entrar en modo edición — tenés un borrador sin guardar' : 'Entrar en modo edición')">{{ moEditDisplay ? 'Editando' : 'EDIT' }}<sup *ngIf="!moEditDisplay && pendingDraft" class="moBarDraftDot" title="Borrador sin guardar">●</sup></button>
+  <button *ngIf="moEditDisplay && draftDirty" class="moBarDirty" type="button" name="modificado" (click)="openGuardar()" title="Lo que cambiaste en EDIT todavía no está en el proyecto (se guarda solo como borrador). Tocá para guardarlo.">● <span class="moBarDirtyW">modificado </span>sin guardar</button>
   <button *ngIf="notes && notes.visible()" class="moBarEdit moBarNotes" [class.moEditing]="notes.open" type="button" name="anotar" (click)="notes.toggle()"
     title="Anotar: marcá un área del lienzo y dejale una nota (la ve el equipo del proyecto)">✎ Anotar<sup *ngIf="notes.openCount()" class="moBarNotesN">{{ notes.openCount() }}</sup></button>
 </div>
@@ -73,4 +74,37 @@
       <button class="moldeobutton" type="button" (click)="restoreVersion(v)">Restaurar</button>
     </div>
   </div>
+</div>
+
+<!-- L09 PASO 4b — al entrar a EDIT con un borrador guardado -->
+<div *ngIf="draftAsk && pendingDraft" class="moDraftPanel" data-html2canvas-ignore role="dialog" aria-label="Borrador sin guardar">
+  <div class="moDraftHead">Tenés un borrador sin guardar</div>
+  <div class="moDraftInfo">Del {{ draftWhen() }}<span *ngIf="pendingDraft.where == 'server'"> (desde otra pantalla)</span>.
+    <span *ngIf="draftOtherVersion()"><br/>Se hizo sobre otra versión del proyecto (v{{ pendingDraft.molv || '?' }}; ahora es v{{ draft.molv || '?' }}).</span></div>
+  <button class="moDraftB moDraftMain" type="button" name="seguir_borrador" (click)="draftContinue()">Seguir con el borrador</button>
+  <button class="moDraftB" type="button" name="empezar_guardado" (click)="draftDiscard()">Empezar de lo guardado</button>
+</div>
+
+<!-- L09 PASO 4b — menú 💾 -->
+<div *ngIf="guardarOpen" class="moDraftPanel moGuardar" data-html2canvas-ignore role="dialog" aria-label="Guardar">
+  <div class="moDraftHead">Guardar <span class="moDraftClose" (click)="guardarOpen = false" title="Cerrar sin guardar">✕</span></div>
+  <ng-container *ngIf="guardarStep == 'menu'">
+    <div *ngIf="!draftDirty" class="moDraftInfo">No hay cambios respecto de lo guardado.</div>
+    <button *ngIf="guardarPre >= 0" class="moDraftB moDraftMain" type="button" name="guardar_en_preset" (click)="guardarEnPreset()">Guardar en «{{ presetLabel(guardarPre) }}»</button>
+    <button *ngIf="guardarPre < 0" class="moDraftB moDraftMain" type="button" name="guardar_en_preset" (click)="guardarEnPreset()">Guardar en el proyecto</button>
+    <ng-container *ngIf="guardarFx">
+      <div class="moDraftRow">
+        <input class="moDraftInput" type="text" name="preset_nuevo_nombre" [value]="newPresetName" (input)="newPresetName = $event.target.value" (keydown.enter)="guardarNuevo()" aria-label="Nombre del preset nuevo">
+        <button class="moDraftB" type="button" name="guardar_preset_nuevo" (click)="guardarNuevo()">Guardar como preset nuevo</button>
+      </div>
+    </ng-container>
+    <button class="moDraftB moDraftWarn" type="button" name="volver_guardado" [disabled]="!draftDirty" (click)="guardarVolver()">Volver a lo guardado (descarta)</button>
+    <div *ngIf="guardarOtras().length" class="moDraftInfo">También se guardan los cambios en: {{ guardarOtras().join(', ') }}.</div>
+  </ng-container>
+  <ng-container *ngIf="guardarStep == 'confirm'">
+    <div class="moDraftInfo">¿Guardar lo que ves en {{ guardarPre >= 0 ? '«' + presetLabel(guardarPre) + '»' : 'el proyecto' }}? Lo preconfigurado ahí se reemplaza (queda la versión anterior en ⟲).</div>
+    <button class="moDraftB moDraftMain" type="button" name="confirmar_guardar" (click)="guardarEnPreset(true)">Sí, guardar</button>
+    <button class="moDraftB" type="button" name="cancelar_guardar" (click)="guardarStep = 'menu'">No, volver</button>
+  </ng-container>
+  <div *ngIf="guardarMsg" class="moDraftInfo moDraftMsg">{{ guardarMsg }}</div>
 </div>
