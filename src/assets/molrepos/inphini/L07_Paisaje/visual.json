@@ -1,0 +1,27 @@
+{
+  "_nota": "E9 — árbol de parámetros visuales de L07_Paisaje (DÍA). Cada nodo hereda del padre (prefijo de la ruta, o hereda_de) y sólo pisa lo que cambia. La rama noche vive en L07_Noche (stub con escena). Doc: src/app/mo-visual.ts.",
+  "version": 1,
+  "nodos": {
+    "visual": {
+      "tintes": {"*": [1, 1, 1]},
+      "luz": {"capa": "sol", "intensidad": 1, "posicion": [0, 0], "fase": 0.5, "hemisferio": "sur",
+              "sombra": {"capa": "sombra", "radio": 0.0195, "color": [0.05, 0.055, 0.1]}},
+      "velo": {"capa": "velo", "color": [1, 1, 1], "alfa": 0},
+      "particulas": {"capa": "luces", "intensidad": 1}
+    },
+    "dia": {"cuando": {"hora": [7, 19.5]}},
+    "dia/soleado": {"por_defecto": true},
+    "dia/nublado": {
+      "tintes": {"*": [0.84, 0.86, 0.9]},
+      "luz": {"intensidad": 0.2},
+      "velo": {"color": [0.84, 0.86, 0.9], "alfa": 0.3},
+      "particulas": {"intensidad": 0.7}
+    },
+    "dia/eclipse": {
+      "tintes": {"*": [0.42, 0.44, 0.58]},
+      "luz": {"intensidad": 1, "fase": 0},
+      "velo": {"color": [0.12, 0.12, 0.24], "alfa": 0.18}
+    },
+    "noche": {"cuando": {"hora": [19.5, 7]}, "escena": "/e/forest-hero-noche/mol/L07_Noche.mol"}
+  }
+}

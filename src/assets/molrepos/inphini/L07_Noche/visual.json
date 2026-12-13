@@ -1,0 +1,22 @@
+{
+  "_nota": "E9 — árbol de parámetros visuales de L07_Noche (NOCHE). Cada nodo hereda del padre (prefijo de la ruta, o hereda_de) y sólo pisa lo que cambia. La rama dia vive en L07_Paisaje (stub con escena). auto elige la hoja por la luna REAL (fracción iluminada). Doc: src/app/mo-visual.ts.",
+  "version": 1,
+  "nodos": {
+    "visual": {
+      "tintes": {"*": [1, 1, 1]},
+      "luz": {"capa": "sol", "intensidad": 1, "posicion": [0, 0], "fase": 0.5, "hemisferio": "sur",
+              "sombra": {"capa": "sombra", "radio": 0.0121, "color": [0.04, 0.075, 0.184], "como": "cielo"}},
+      "velo": {"capa": "velo", "color": [1, 1, 1], "alfa": 0},
+      "particulas": {"capa": "luces", "intensidad": 1}
+    },
+    "dia": {"cuando": {"hora": [7, 19.5]}, "escena": "/e/forest-hero/mol/L07_Paisaje.mol"},
+    "noche": {"cuando": {"hora": [19.5, 7]}},
+    "noche/luna_llena": {"cuando": {"luna": [0.5, 1.01]}, "luz": {"intensidad": 1, "fase": 0.5}},
+    "noche/luna_nueva": {
+      "cuando": {"luna": [0, 0.5]},
+      "luz": {"intensidad": 0, "fase": 0},
+      "tintes": {"*": [0.76, 0.78, 0.9]},
+      "velo": {"color": [0.02, 0.03, 0.08], "alfa": 0.12}
+    }
+  }
+}

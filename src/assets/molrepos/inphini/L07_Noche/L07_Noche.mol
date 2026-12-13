@@ -52,6 +52,14 @@
             </VAL>
             <VAL>
                 <D type="TXT">image</D>
+                <D type="TXT">sombra</D>
+                <D type="TXT">sombra</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">V</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">image</D>
                 <D type="TXT">nube1</D>
                 <D type="TXT">nube1</D>
                 <D type="NUM">0</D>
@@ -153,6 +161,14 @@
                 <D type="NUM">0</D>
                 <D type="NUM">1</D>
                 <D type="TXT">E</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">image</D>
+                <D type="TXT">velo</D>
+                <D type="TXT">velo</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">F</D>
             </VAL>
             <VAL>
                 <D type="TXT">particlesfractal</D>

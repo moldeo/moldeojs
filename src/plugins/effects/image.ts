@@ -1,6 +1,7 @@
 import * as MO from "moldeojs";
 import { moCacheBust } from "../../app/mo-cache-bust";
 import { moCubrir } from "../../app/mo-cover";
+import { moVisDe } from "../../app/mo-visual";
 import * as THREE from "three";
 
 export enum moImageParamIndex {
@@ -62,7 +63,8 @@ export class moEffectImage extends MO.moEffect {
     if (this.RM == undefined) return;
 
     var rgb: any = this.m_Config.EvalColor("color");
-    var ccolor: MO.moColor = new MO.moColor( rgb.r, rgb.g, rgb.b);
+    const vz = moVisDe(this);   /* E9: multiplicador del árbol visual (null = sin visual.json, igual que siempre) */
+    var ccolor: MO.moColor = vz ? new MO.moColor( rgb.r*vz.r, rgb.g*vz.g, rgb.b*vz.b) : new MO.moColor( rgb.r, rgb.g, rgb.b);
 
 
     ///MESH MATERIAL
@@ -73,7 +75,7 @@ export class moEffectImage extends MO.moEffect {
       this.Mat.map = this.Video() || this.m_Config.Texture("texture")._texture;
       this.Mat.transparent = true;
       this.Mat.color = ccolor;
-      this.Mat.opacity = this.m_Config.Eval("alpha");
+      this.Mat.opacity = vz ? (vz.fijo ? vz.a : this.m_Config.Eval("alpha") * vz.a) : this.m_Config.Eval("alpha");
       this.Revelar();
     }
 
@@ -98,9 +100,11 @@ export class moEffectImage extends MO.moEffect {
       // ajuste 0 (default) = como siempre: el plano estira la textura al lienzo. ajuste 1 = cubrir sin deformar (ver mo-cover.ts);
       // el corrimiento del ancla se escala con anc/alt igual que en particlesfractal (mundo = escala·(cuadro) + pos).
       this.Model.Scale(anc * (c ? c.w : 1), alt * (c ? c.h * this.planeP0 : 1), 1.0);
+      // E9: dx/dy del visual = fracción del CUADRO de la textura (y hacia abajo, como en la imagen) ⇒ se escala igual que el plano
+      const vdx = vz ? vz.dx * anc * (c ? c.w : 1) : 0, vdy = vz ? -vz.dy * alt * (c ? c.h : 1 / this.planeP0) : 0;
       this.Model.Translate(
-          Number(this.m_Config.Eval("pos_cuad_x")) + (c ? anc * c.dx : 0),
-          Number(this.m_Config.Eval("pos_cuad_y")) + (c ? alt * c.dy : 0),
+          Number(this.m_Config.Eval("pos_cuad_x")) + (c ? anc * c.dx : 0) + vdx,
+          Number(this.m_Config.Eval("pos_cuad_y")) + (c ? alt * c.dy : 0) + vdy,
           0.0);
     }
     //console.log(this.Model);

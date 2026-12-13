@@ -10,6 +10,7 @@ import { faSquare as farSquare, faCheckSquare as farCheckSquare } from '@fortawe
 import { faStackOverflow, faGithub, faMedium } from '@fortawesome/free-brands-svg-icons';
 
 import { moConsole } from '../mo-console';
+import { moVisual } from '../mo-visual';
 //import { moConsoleState } from '../mo-console-state';
 import { moDisplay } from '../mo-render-manager';
 import { ConsoleService } from "../console.service";
@@ -156,8 +157,12 @@ export class MoldeojsViewComponent implements OnInit {
         //console.log('got name: ', mol.currentValue);
 
         if (mol.firstChange) {
-          this.MoldeoCS.Init({
-              "consoleconfig": ((""+mol.currentValue).charAt(0)=="/" ? "" : this.baseref)+mol.currentValue /* #918 L2: ruta absoluta = proyecto servido por el Lab */ ,
+          /* E9: con ?visual= se lee el visual.json de la escena ANTES de cargarla (puede pedir otra escena); sin él, igual que siempre */
+          const molUrl = ((""+mol.currentValue).charAt(0)=="/" ? "" : this.baseref)+mol.currentValue /* #918 L2: ruta absoluta = proyecto servido por el Lab */;
+          const visual = new moVisual();
+          const cargar = () => {
+            this.MoldeoCS.Init({
+              "consoleconfig": molUrl,
               "effects_loaded": (result) => {
                 this.loaded.emit('effects_loaded');
               },
@@ -165,9 +170,13 @@ export class MoldeojsViewComponent implements OnInit {
                 //console.log("effects_started firstChange:", result, this );
                 this.loaded.emit('effects_started');
                 if (this.MoldeoCS.m_Console.Script && this.MoldeoCS.m_Console.Script.AfterInit) this.MoldeoCS.m_Console.Script.AfterInit();
+                visual.arrancar(this.MoldeoCS.m_Console);
                 this.Resize( window.innerWidth, window.innerHeight-this.marge);
               }
-          } );
+            } );
+          };
+          if (!visual.activo()) cargar();                                   /* sincrónico, como siempre */
+          else visual.preparar(molUrl).then((aca: boolean) => { if (aca) cargar(); });
         }
 
         if (!mol.firstChange && mol.previousValue!=mol.currentValue) {
