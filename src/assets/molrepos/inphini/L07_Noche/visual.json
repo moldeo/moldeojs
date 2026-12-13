@@ -17,6 +17,7 @@
       "luz": {"intensidad": 0, "fase": 0},
       "tintes": {"*": [0.76, 0.78, 0.9]},
       "velo": {"color": [0.02, 0.03, 0.08], "alfa": 0.12}
-    }
+    },
+    "noche/luna_creciente": {"hereda_de": "noche/luna_llena", "luz": {"fase": 0.25}}
   }
 }
