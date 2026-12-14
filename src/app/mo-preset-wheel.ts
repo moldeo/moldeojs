@@ -111,6 +111,15 @@ export class moPresetWheel extends moSphere {
 
   layer(): any { return this.layers[this.current]; }
 
+  /** L09 PASO 4b: una capa pudo ganar (o perder) presets — preset nuevo, borrador, volver a lo guardado */
+  refreshLayers() {
+    const l = this.layer();
+    this.collect();
+    const i = l ? this.layers.indexOf(l) : -1;
+    this.current = i >= 0 ? i : Math.min(this.current, Math.max(0, this.layers.length - 1));
+    this.render();
+  }
+
   /** la capa tocada en la pantalla (o en la esfera de objetos) pasa a ser la de la rueda */
   setLayer(fx: any) {
     const i = this.layers.indexOf(fx);
@@ -141,6 +150,14 @@ export class moPresetWheel extends moSphere {
   }
 
   onCapture: (layer: any, preset: number) => void = null;
+  /** L09 PASO 4b: mantener apretado un preset en EDIT abre el menú 💾 (devuelve true ⇒ no se pisa el preset) */
+  onHold: (layer: any, preset: number) => boolean = null;
+  holdPreset(i: number) {
+    const fx = this.layer(); if (!fx) return;
+    const pre: any = fx.GetConfig().m_PreConfigs[i];
+    if (!(pre && pre.m_Proposed) && this.onHold && this.onHold(fx, i)) return;
+    this.capture(i);
+  }
 
   nextMode() {
     const ms = Object.keys(moPresetWheel.MODES);
@@ -395,9 +412,9 @@ export class moPresetWheel extends moSphere {
       if (!pre.m_Proposed && used[g]) { const m = name.match(/[a-záéíóúñ0-9]/i); g = m ? m[0].toUpperCase() : "" + (i + 1); }   /* sin glifos repetidos */
       used[g] = true;
       const cls = (pre.m_Proposed ? "ghost" : "") + (i == cur ? " on" : "");
-      const b = this.btn(g, name, cls, pos[k].x, pos[k].y, () => this.call(i, this.shiftDown), () => this.capture(i));
+      const b = this.btn(g, name, cls, pos[k].x, pos[k].y, () => this.call(i, this.shiftDown), () => this.holdPreset(i));
       b.title = pre.m_Proposed ? name + " — tocar: probarla · mantener: quedársela"
-                               : name + " — tocar: llamar · mantener: guardar el estado actual";
+                               : name + " — tocar: llamar · mantener (en EDIT): guardar lo que ves en este preset o en uno nuevo";
     });
   }
 }
