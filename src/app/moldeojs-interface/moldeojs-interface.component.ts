@@ -334,6 +334,10 @@ export class MoldeojsInterfaceComponent implements OnInit {
   public guardarPre: number = -1;
   public newPresetName: string = "";
   public guardarMsg: string = "";
+  /** punto 2 del 4b (14-dic): el preset que se LLAMÓ en esta sesión de EDIT, por capa. Sin llamar ninguno, el «preset activo» es sólo
+   *  el que coincide con lo que se ve (moDraft.presetShown); si tampoco, el menú ofrece «Guardar en el proyecto» y el nombre «<capa> · fecha».
+   *  (antes: m_PreconfActual, que la consola deja en 0 sin que nadie lo haya llamado ⇒ «Guardar en «<preset 0>»» / «<preset 0> · fecha») */
+  private calledPre: { [label: string]: number } = {};
   private draftTimer: any = null;
   private qp(n: string): string { try { return new URLSearchParams(window.location.search).get(n) || ""; } catch (e) { return ""; } }
   public confirmPreset: boolean = (() => { try { return new URLSearchParams(window.location.search).get("confirmar") != "0"; } catch (e) { return true; } })();
@@ -364,6 +368,7 @@ export class MoldeojsInterfaceComponent implements OnInit {
     const D = this.draft; if (!D) return;
     if (entering) {
       D.restoreBase();                         /* lo tocado en PLAY (momento) no pasa a EDIT */
+      this.calledPre = {};                     /* ni los presets llamados en PLAY */
       this.draftDirty = false;
       if (this.pendingDraft) this.draftAsk = true;
       this.refreshAll();
@@ -382,13 +387,16 @@ export class MoldeojsInterfaceComponent implements OnInit {
   public draftWhen(): string { try { return this.pendingDraft ? new Date(this.pendingDraft.ts).toLocaleString() : ""; } catch (e) { return ""; } }
   public draftContinue(): void {
     const D = this.draft, r = this.pendingDraft; this.draftAsk = false;
-    if (D && r) { if (this.history) this.history.record(this.allFx(), "seguir con el borrador"); D.apply(r.data); }
+    if (D && r) {
+      if (this.history) this.history.record(this.allFx(), "seguir con el borrador"); D.apply(r.data);
+      for (const L of (r.data && r.data.capas) || []) { const B = D.baseLayer(L.label); if (B && typeof L.pre == "number" && L.pre != B.pre) this.calledPre[L.label] = L.pre; }
+    }
     this.draftDirty = !!(D && D.isDirty());
     if (this.presetWheel) this.presetWheel.flash("borrador");
     this.refreshAll();
   }
   public draftDiscard(): void {
-    this.draftAsk = false; this.pendingDraft = null;
+    this.draftAsk = false; this.pendingDraft = null; this.calledPre = {};
     if (this.draft) { this.draft.restoreBase(); this.draft.clear(); }
     this.draftDirty = false;
     if (this.presetWheel) this.presetWheel.flash("lo guardado");
@@ -412,13 +420,21 @@ export class MoldeojsInterfaceComponent implements OnInit {
         || (this.paramsSphere && (this.paramsSphere as any).focus) || this.allFx().find((x: any) => hasPre(x)) || null;
     }
     this.guardarFx = f || null;
-    this.guardarPre = this.guardarFx ? (i >= 0 ? i : this.guardarFx.GetConfig().GetCurrentPreConf()) : -1;
+    this.guardarPre = this.guardarFx ? (i >= 0 ? i : this.activePreset(this.guardarFx)) : -1;
     if (this.guardarFx && (this.guardarPre < 0 || !this.guardarFx.GetConfig().m_PreConfigs[this.guardarPre])) this.guardarPre = -1;
     const base = this.guardarPre >= 0 ? this.presetLabel(this.guardarPre) : (this.guardarFx ? "" + this.guardarFx.GetLabelName() : "preset");
     const m = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"], d = new Date();
     this.newPresetName = base + " · " + d.getDate() + "-" + m[d.getMonth()];
     this.guardarStep = "menu"; this.guardarMsg = ""; this.guardarOpen = true;
     this.draftTick(); this.tickSoon();
+  }
+  /** el preset activo de una capa: el llamado en esta sesión; si no, el que coincide con lo que se ve; si no, -1 (ninguno) */
+  public activePreset(fx: any): number {
+    const cfg = fx && fx.GetConfig && fx.GetConfig(); if (!cfg || !cfg.m_PreConfigs || !cfg.m_PreConfigs.length) return -1;
+    const lb = "" + fx.GetLabelName(), c = this.calledPre[lb];
+    if (typeof c == "number" && cfg.m_PreConfigs[c]) return c;
+    const k = cfg.GetCurrentPreConf(), p = cfg.m_PreConfigs[k];
+    return (p && !p.m_Proposed && this.draft && this.draft.presetShown(lb, "" + (p.m_Name || ""))) ? k : -1;
   }
   public presetLabel(i: number): string {
     const p = this.guardarFx && this.guardarFx.GetConfig().m_PreConfigs[i];
@@ -436,6 +452,7 @@ export class MoldeojsInterfaceComponent implements OnInit {
     const fx = this.guardarFx, X = this.guardarPre, name = this.presetLabel(X);
     if (this.history) this.history.record(fx, "guardar en " + name);
     if (!this.draft.saveInto(fx, X)) { this.guardarMsg = "No se pudo: ese preset ya no está"; this.tickSoon(); return; }
+    this.calledPre["" + fx.GetLabelName()] = X;
     if (this.channel) this.channel.send({ verb: "preconfigset", label: "" + fx.GetLabelName(), i: X, hard: true });
     this.guardarCommit("en «" + name + "»");
   }
@@ -443,8 +460,9 @@ export class MoldeojsInterfaceComponent implements OnInit {
     const fx = this.guardarFx; if (!fx) return;
     const name = ("" + (this.newPresetName || "")).trim(); if (!name) { this.guardarMsg = "Poné un nombre para el preset nuevo"; this.tickSoon(); return; }
     if (this.history) this.history.record(fx, "preset nuevo " + name);
-    const ni = this.draft.saveNew(fx, name);
+    const ni = this.draft.saveNew(fx, name, this.guardarPre);
     if (ni < 0) { this.guardarMsg = "No se pudo crear el preset"; this.tickSoon(); return; }
+    this.calledPre["" + fx.GetLabelName()] = ni;
     if (this.presetWheel) this.presetWheel.setLayer(fx);
     this.guardarCommit("como «" + name + "»");
   }
@@ -939,7 +957,10 @@ export class MoldeojsInterfaceComponent implements OnInit {
       this.projectStates = new moProjectStates(this.m_Console);
       (window as any).moProjectStates = this.projectStates;
       this.presetWheel = new moPresetWheel(this.m_Console, this.projectStates);
-      this.presetWheel.onCall = (fx, i) => this.touchEdit && this.touchEdit.log("preset", { fx: "" + fx.GetLabelName(), i, name: "" + fx.GetConfig().m_PreConfigs[i].m_Name });
+      this.presetWheel.onCall = (fx, i) => {
+        if (fx && !fx.isProject) this.calledPre["" + fx.GetLabelName()] = i;
+        if (this.touchEdit) this.touchEdit.log("preset", { fx: "" + fx.GetLabelName(), i, name: "" + fx.GetConfig().m_PreConfigs[i].m_Name });
+      };
       this.touchEdit.onSelect = (fx) => { if (fx) this.presetWheel.setLayer(fx); };
       this.presetWheel.onCapture = (fx, i) => this.touchEdit && this.touchEdit.log("capture", { fx: "" + fx.GetLabelName(), i, name: "" + fx.GetConfig().m_PreConfigs[i].m_Name });
       (window as any).moPresetWheel = this.presetWheel;

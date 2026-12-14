@@ -132,6 +132,18 @@ export class moDraft {
   setBase(ph: DraftPhoto = null) { this.base = ph || this.photo(); this.baseStr = JSON.stringify(this.base); }
   restoreBase(): number { return this.base ? this.apply(this.base) : 0; }
   baseLayer(label: string): DraftLayer { return this.base ? this.base.capas.find((c) => c.label == label) || null : null; }
+  /** ¿lo guardado (lo que se ve sin haber llamado nada) ES el preset «name» de la capa? Todos sus params muestran el VAL del preset
+   *  (mismo índice o mismos textos). Un preset vacío no coincide con nada. (punto 2 del 4b: el «preset activo» no se adivina) */
+  presetShown(label: string, name: string): boolean {
+    const B = this.baseLayer(label); if (!B) return false;
+    const P = B.pres.find((x) => x.name == name); if (!P) return false;
+    const ns = Object.keys(P.idx); if (!ns.length) return false;
+    return ns.every((n) => {
+      const D = B.params[n]; if (!D) return false;
+      const a = D.vals[Math.max(0, D.cur)], b = D.vals[P.idx[n]];
+      return !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+    });
+  }
 
   /** ¿lo que se ve difiere de lo guardado? */
   isDirty(ph: DraftPhoto = null): boolean { return JSON.stringify(ph || this.photo()) !== this.baseStr; }
@@ -189,14 +201,15 @@ export class moDraft {
     return true;
   }
 
-  /** «Guardar como preset nuevo»: un preset más con lo que se ve; el preset de origen vuelve a lo guardado. Devuelve su índice */
-  saveNew(fx: any, name: string): number {
+  /** «Guardar como preset nuevo»: un preset más con lo que se ve; el preset de origen vuelve a lo guardado. Devuelve su índice.
+   *  from = el preset activo que eligió la interfaz (-1 = ninguno ⇒ el preset nuevo lleva los params cambiados); sin from, el de la foto */
+  saveNew(fx: any, name: string, from?: number): number {
     const cfg = fx.GetConfig(), B = this.baseLayer("" + fx.GetLabelName());
     if (!B) return -1;
     const C = moDraft.layerPhoto(fx), cur = moDraft.activeTexts(C), base = moDraft.activeTexts(B);
     moDraft.applyLayer(fx, B);
-    const srcI = (C.pre >= 0 && cfg.m_PreConfigs[C.pre]) ? C.pre : B.pre;
-    const src: any = cfg.m_PreConfigs[srcI];
+    const srcI = (typeof from == "number") ? from : ((C.pre >= 0 && cfg.m_PreConfigs[C.pre]) ? C.pre : B.pre);
+    const src: any = srcI >= 0 ? cfg.m_PreConfigs[srcI] : null;
     const pre: any = new moPreconfig();
     pre.m_Name = name;
     pre.m_XmlAttributes = src && src.m_XmlAttributes ? Object.assign({}, src.m_XmlAttributes) : (cfg.m_PreConfigs[0] && cfg.m_PreConfigs[0].m_XmlAttributes ? Object.assign({}, cfg.m_PreConfigs[0].m_XmlAttributes) : null);
@@ -206,8 +219,8 @@ export class moDraft {
     for (const n of names) {
       const pidx = cfg.GetParamIndex(n); if (pidx < 0) continue;
       const P = cfg.m_Params[pidx]; inPreset[n] = true;
-      const from = src ? src.m_PreconfIndexes.find((q: any) => ("" + q.m_ParamName) == n).m_ValueIndex : Math.max(0, P.GetIndexValue());
-      const vi = cfg.CloneValue(P, from); if (vi < 0) continue;
+      const fromVi = src ? src.m_PreconfIndexes.find((q: any) => ("" + q.m_ParamName) == n).m_ValueIndex : Math.max(0, P.GetIndexValue());
+      const vi = cfg.CloneValue(P, fromVi); if (vi < 0) continue;
       if (cur[n]) moDraft.setTexts(fx, P, vi, cur[n]);
       const pi = new moPreconfigParamIndex();
       pi.m_ParamName = n; pi.m_ParamIndex = pidx; pi.m_ValueIndex = vi;
