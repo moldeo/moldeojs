@@ -158,9 +158,29 @@ export class moEffectArbol3d extends MO.moEffect {
     const borde = new THREE.Mesh(new THREE.RingBufferGeometry(1.985, 2.0, 96), this.mat(0xb9a98a, 0.8, { side: THREE.DoubleSide }));
     borde.rotation.x = -Math.PI / 2; A.add(borde);
 
-    // --- tronco: rodajas en sectores (casa abajo → signo arriba)
+    // ángulos de la rueda (modo grados y vistas nuevas): azimut = longitud − ASC, ASC a la izquierda, antihorario visto desde arriba
+    const cuspsT: number[] = d.cusps || [];
+    const ascT = cuspsT.length == 12 ? cuspsT[0] : 180;
+    const phiT = (lon: number) => Math.PI + (lon - ascT) * Math.PI / 180;
+    const pesoEn = (pred: (p: any) => boolean) => (d.planetas || []).filter(pred).reduce((s: number, p: any) => s + (p.peso || 2), 0);
+    const tronco = Math.round(this.num("tronco", 1)), eclip = Math.round(this.num("ecliptica", 1));
+
+    // --- tronco 1: TUBO DE LAS CASAS — la circunferencia del tronco es la rueda de casas (cada casa en su sector real),
+    //     color = elemento natural de la casa (1·5·9 fuego, 2·6·10 tierra, 3·7·11 aire, 4·8·12 agua), se ensancha con el peso de sus planetas
+    if (tronco == 1 && cuspsT.length == 12) {
+      const ws = [...Array(12).keys()].map((c) => pesoEn((p: any) => p.casa == c + 1));
+      const wmax = Math.max(1, ...ws);
+      for (let c = 0; c < 12; c++) {
+        const f0 = phiT(cuspsT[c]), da = ((((cuspsT[(c + 1) % 12] - cuspsT[c]) % 360) + 360) % 360) * Math.PI / 180;
+        const k = (0.6 + 0.6 * ws[c] / wmax) * 0.62;   // fino y alargado (FCA)
+        const g = new THREE.CylinderBufferGeometry(rt * 0.72 * k, rb * 1.05 * k, altoT, Math.max(3, Math.round(da * 20)), 1, false, f0 + Math.PI / 2, da);
+        const m = new THREE.Mesh(g, this.mat(COL[ORDEN[c % 4]], ws[c] ? 1 : 0.75));
+        m.position.y = altoT / 2; A.add(m);
+      }
+    }
+    // --- tronco 0: rodajas en sectores (casa abajo → signo arriba)
     const hc = altoT / capas;
-    for (let i = 0; i < capas; i++) {
+    for (let i = 0; i < capas && !(tronco == 1 && cuspsT.length == 12); i++) {
       const t0 = i / capas, t1 = (i + 1) / capas, tm = (i + 0.5) / (capas - 0);
       const r0 = rb + (rt - rb) * Math.pow(t0, 1.6), r1 = rb + (rt - rb) * Math.pow(t1, 1.6);
       let a0 = 0;
@@ -189,7 +209,28 @@ export class moEffectArbol3d extends MO.moEffect {
     // --- copa: gajos por elemento de signo
     const copaY = altoT + 0.45;
     let ac = 0;
+    // --- eclíptica 1/2: el ZODÍACO como toro — cada signo en su arco real de 30°, color de su elemento, grosor ∝ peso de sus planetas
+    if (eclip > 0) {
+      const ws = [...Array(12).keys()].map((k) => pesoEn((p: any) => Math.floor((((p.lon % 360) + 360) % 360) / 30) == k));
+      const wmax = Math.max(1, ...ws);
+      for (let k = 0; k < 12; k++) {
+        const env = eclip == 1;
+        // envolvente: tubo de sección constante (no escalones); el peso del signo se lee en la opacidad + una cinta fina en el ecuador
+        const R = env ? 1.15 : 2.0, tub = env ? 0.95 : 0.025 + 0.06 * ws[k] / wmax;
+        const tor = new THREE.Mesh(new THREE.TorusBufferGeometry(R, tub, 24, 16, Math.PI / 6),
+          this.mat(COL[ORDEN[k % 4]], env ? 0.035 + 0.17 * ws[k] / wmax : 0.9, { side: THREE.DoubleSide, depthWrite: !env }));
+        if (env) {
+          const cinta = new THREE.Mesh(new THREE.TorusBufferGeometry(R + tub, 0.012 + 0.04 * ws[k] / wmax, 8, 16, Math.PI / 6), this.mat(COL[ORDEN[k % 4]], 0.85));
+          cinta.rotation.x = -Math.PI / 2; const gc = new THREE.Group(); gc.add(cinta); gc.rotation.y = phiT(k * 30); gc.position.y = (altoT + 0.2) / 2; A.add(gc);
+        }
+        tor.rotation.x = -Math.PI / 2;
+        const gk = new THREE.Group(); gk.add(tor); gk.rotation.y = phiT(k * 30);
+        if (env) { gk.position.y = (altoT + 0.2) / 2; gk.scale.set(1, 1.45, 1); tor.renderOrder = -1; } else gk.position.y = 0.01;
+        A.add(gk);
+      }
+    }
     for (const k of ORDEN) {
+      if (eclip > 0) break;
       const da = 2 * Math.PI * (signo[k] || 0) / totS; if (da <= 0) continue;
       const g = new THREE.SphereBufferGeometry(1.35, Math.max(4, Math.round(48 * da / (2 * Math.PI))), 24, ac, da);
       const m = new THREE.Mesh(g, this.mat(COL[k], op, { side: THREE.DoubleSide, depthWrite: false }));
@@ -309,7 +350,7 @@ export class moEffectArbol3d extends MO.moEffect {
     const cusps: number[] = d.cusps || [];
     const asc = cusps.length == 12 ? cusps[0] : 180;
     const RAP = ["Luna", "Mercurio", "Venus", "Sol", "Marte", "Júpiter", "Saturno", "Urano", "Neptuno", "Plutón"];
-    const modoR = Math.round(this.num("radio", 0));
+    const modoR = Math.round(this.num("radio", 1));
     const rIn = 0.5, rOut = 1.5;
     const radioDe = (p: any) => {
       if (modoR == 2) return 0.6 + 0.85 * (p.frac == null ? 0.5 : p.frac);
@@ -413,7 +454,7 @@ export class moEffectArbol3d extends MO.moEffect {
     }
     const url = this.urlDatos();
     if (url != this.datosUrl) this.cargar(url);
-    const clave = JSON.stringify([!!this.datos, Math.round(this.num("modo", 1)), Math.round(this.num("radio", 0)), this.num("abanico", 0) > 0.5, Math.round(this.num("capas", 14)), this.num("etiquetas", 1) > 0.5,
+    const clave = JSON.stringify([!!this.datos, Math.round(this.num("modo", 1)), Math.round(this.num("radio", 1)), Math.round(this.num("tronco", 1)), Math.round(this.num("ecliptica", 1)), this.num("abanico", 0) > 0.5, Math.round(this.num("capas", 14)), this.num("etiquetas", 1) > 0.5,
       this.num("copa", 0.13), this.num("suelo", 0.22), this.num("grosor_ramas", 1), this.num("grosor_aspectos", 1), this.num("alto_tronco", 1.1), this.num("radio_base", 0.17), this.num("radio_copa", 0.4)]);
     if (this.datos && clave != this.clave) { this.clave = clave; try { this.construir(this.datos); } catch (e) { this.error = "" + e; console.error("arbol3d:", e); } }
 
@@ -535,7 +576,7 @@ export class moEffectArbol3d extends MO.moEffect {
     let idx = moArbol3dParamIndex.A3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moArbol3dParamIndex.A3_BLENDING, new MO.moValue("0", "NUM"));
     const defs: [string, string][] = [
-      ["modo", "1"], ["radio", "0"], ["abanico", "0"], ["capas", "14"], ["alto_tronco", "1.1"], ["radio_base", "0.17"], ["radio_copa", "0.4"],
+      ["modo", "1"], ["radio", "1"], ["tronco", "1"], ["ecliptica", "1"], ["abanico", "0"], ["capas", "14"], ["alto_tronco", "1.1"], ["radio_base", "0.17"], ["radio_copa", "0.4"],
       ["copa", "0.13"], ["suelo", "0.22"], ["grosor_ramas", "1"], ["grosor_aspectos", "1"], ["etiquetas", "1"], ["giro", "0.15"], ["inclinacion", "12"], ["distancia", "1.3"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
