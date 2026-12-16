@@ -5,6 +5,7 @@ import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter";
 import { STLExporter } from "three/examples/jsm/exporters/STLExporter";
 import { moCubrir } from "../../app/mo-cover";
 import { moCacheBust } from "../../app/mo-cache-bust";
+import { moVisDe } from "../../app/mo-visual";
 
 /**
  * particlesfractal — port del plugin ParticlesFractal de Moldeo (C++/OpenGL) a moldeojs (three r110, WebGL1). FASE 1.
@@ -1100,8 +1101,10 @@ export class moEffectParticlesFractal extends MO.moEffect {
     // ---- render
     const U = this.U, lU = this.lMat.uniforms;
     const forma = Math.max(0, Math.min(1, this.num("forma", 1)));
-    const alpha = Math.max(0, Math.min(1, this.num("alpha", 1)));
-    const rgb: any = this.m_Config.EvalColor("color");
+    const vz = moVisDe(this);   /* E9: multiplicador del árbol visual (null = igual que siempre) */
+    const alpha = Math.max(0, Math.min(1, this.num("alpha", 1) * (vz ? vz.a : 1)));
+    const rgb0: any = this.m_Config.EvalColor("color");
+    const rgb: any = vz ? { r: rgb0.r * vz.r, g: rgb0.g * vz.g, b: rgb0.b * vz.b } : rgb0;
     U.uPos.value.set(this.num("pos_x", 0), this.num("pos_y", -0.25)); U.uEsc.value = this.num("escala", 1);
     U.uForma.value = forma; U.uDisp.value = this.num("dispersion", 0.25); U.uSize.value = Math.max(0.5, this.num("tamano", 4));
     // tamano_rel > 0: diámetro como fracción del ANCHO del lienzo × escala (sigue al lienzo y a la capa, como un nodo dibujado)
