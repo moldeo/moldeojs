@@ -201,7 +201,7 @@ export class moEffectArbol3d extends MO.moEffect {
       }
     }
     // modalidades: 0 cinturón · 1 triskel en el suelo · 2 trenza que sube el tronco · 3 halo por planeta (ver hoja())
-    const formaMod = Math.round(this.num("modalidades", 1));
+    const formaMod = Math.round(this.num("modalidades", 0));
     this.formaMod = formaMod;
     const ym = altoT * 0.45, rmod = rb + (rt - rb) * Math.pow(0.45, 1.6) + 0.035;
     const totM = (modal.Cardinal || 0) + (modal.Fija || 0) + (modal.Mutable || 0) || 1;
@@ -328,7 +328,7 @@ export class moEffectArbol3d extends MO.moEffect {
   }
   public altoTotal = 3;
 
-  private formaMod = 1;
+  private formaMod = 0;
 
   /** colores del cartagrama: 0 = tal cual (pastel) · 1 = «impresión»: mismo tono, saturación ≤ 0.7 y luz ≤ 0.55 (sobre crema el pastel se lava) */
   private paleta(c: any, modo: number) {
@@ -517,7 +517,7 @@ export class moEffectArbol3d extends MO.moEffect {
     }
     const url = this.urlDatos();
     if (url != this.datosUrl) this.cargar(url);
-    const clave = JSON.stringify([!!this.datos, Math.round(this.num("modo", 1)), Math.round(this.num("radio", 1)), Math.round(this.num("tronco", 1)), Math.round(this.num("ecliptica", 1)), Math.round(this.num("modalidades", 1)), Math.round(this.num("paleta", 1)), this.num("abanico", 0) > 0.5, Math.round(this.num("capas", 14)), this.num("etiquetas", 1) > 0.5,
+    const clave = JSON.stringify([!!this.datos, Math.round(this.num("modo", 1)), Math.round(this.num("radio", 1)), Math.round(this.num("tronco", 1)), Math.round(this.num("ecliptica", 1)), Math.round(this.num("modalidades", 0)), Math.round(this.num("paleta", 1)), this.num("abanico", 0) > 0.5, Math.round(this.num("capas", 14)), this.num("etiquetas", 1) > 0.5,
       this.num("copa", 0.13), this.num("suelo", 0.22), this.num("grosor_ramas", 1), this.num("grosor_aspectos", 1), this.num("alto_tronco", 1.1), this.num("radio_base", 0.17), this.num("radio_copa", 0.4)]);
     if (this.datos && clave != this.clave) { this.clave = clave; try { this.construir(this.datos); } catch (e) { this.error = "" + e; console.error("arbol3d:", e); } }
 
@@ -639,7 +639,7 @@ export class moEffectArbol3d extends MO.moEffect {
     let idx = moArbol3dParamIndex.A3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moArbol3dParamIndex.A3_BLENDING, new MO.moValue("0", "NUM"));
     const defs: [string, string][] = [
-      ["modo", "1"], ["radio", "1"], ["tronco", "1"], ["ecliptica", "1"], ["modalidades", "1"], ["paleta", "1"], ["abanico", "0"], ["capas", "14"], ["alto_tronco", "1.1"], ["radio_base", "0.17"], ["radio_copa", "0.4"],
+      ["modo", "1"], ["radio", "1"], ["tronco", "1"], ["ecliptica", "1"], ["modalidades", "0"], ["paleta", "1"], ["abanico", "0"], ["capas", "14"], ["alto_tronco", "1.1"], ["radio_base", "0.17"], ["radio_copa", "0.4"],
       ["copa", "0.13"], ["suelo", "0.22"], ["grosor_ramas", "1"], ["grosor_aspectos", "1"], ["etiquetas", "1"], ["giro", "0.15"], ["inclinacion", "12"], ["distancia", "1.3"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
