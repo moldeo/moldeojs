@@ -203,7 +203,9 @@ export class moEffectArbol3d extends MO.moEffect {
     for (const p of (d.planetas || [])) (porCasa[p.casa] = porCasa[p.casa] || []).push(p);
     const cusps: number[] = d.cusps || [];
     const motor = new Set<string>(d.motor || []);
-    for (let c = 1; c <= 12; c++) {
+    const modoGrados = Math.round(this.num("modo", 1)) == 1;
+    if (modoGrados) this.ramasGrados(A, d, pos, motor, altoT, verEtiquetas);
+    for (let c = 1; c <= 12 && !modoGrados; c++) {
       const arriba = c >= 7, k = arriba ? c - 7 : c - 1;
       let az: number, ang: number;
       if (abanico) {
@@ -254,18 +256,7 @@ export class moEffectArbol3d extends MO.moEffect {
         const off = (j - (ps.length - 1) / 2) * 0.13;
         const q = curva.getPoint(f).add(lado.clone().multiplyScalar(off));
         pos[p.nombre] = q;
-        const rad = 0.03 + 0.006 * (p.peso || 2);
-        const esf = new THREE.Mesh(new THREE.SphereBufferGeometry(rad, 24, 16), this.mat(COL[p.elemento] || 0x888888));
-        esf.position.copy(q); A.add(esf);
-        if (motor.has(p.nombre)) {
-          const an = new THREE.Mesh(new THREE.TorusBufferGeometry(rad * 1.45, 0.006, 8, 32), this.mat(0x222222));
-          an.position.copy(q); an.userData.mira = true; A.add(an);
-        }
-        if (verEtiquetas) {
-          const et = this.etiqueta((GLIFO[p.nombre] || "") + " " + p.nombre, "#2b2219", 0.075, true);
-          et.position.copy(q).add(new THREE.Vector3(0, rad + 0.06, 0));
-          A.add(et);
-        }
+        this.hoja(A, p, q, motor, verEtiquetas);
       });
     }
 
@@ -287,6 +278,124 @@ export class moEffectArbol3d extends MO.moEffect {
   }
   public altoTotal = 3;
 
+  /** planeta = esfera (color del elemento, tamaño Huber) + anillo si es del motor (T cuadrada) + etiqueta */
+  private hoja(A: any, p: any, q: any, motor: Set<string>, verEtiquetas: boolean) {
+    const rad = 0.03 + 0.006 * (p.peso || 2);
+    const esf = new THREE.Mesh(new THREE.SphereBufferGeometry(rad, 24, 16), this.mat(COL[p.elemento] || 0x888888));
+    esf.position.copy(q); A.add(esf);
+    if (motor.has(p.nombre)) {
+      const an = new THREE.Mesh(new THREE.TorusBufferGeometry(rad * 1.45, 0.006, 8, 32), this.mat(0x222222));
+      an.position.copy(q); A.add(an);
+    }
+    if (verEtiquetas) {
+      const et = this.etiqueta((GLIFO[p.nombre] || "") + " " + p.nombre, "#2b2219", 0.075, true);
+      et.position.copy(q).add(new THREE.Vector3(0, rad + 0.06, 0));
+      A.add(et);
+    }
+  }
+
+  /**
+   * MODO GRADOS (FCA 16-dic, v2): la rueda de la carta llevada al árbol.
+   *  · azimut de cada planeta = su longitud − ASC (ASC a la izquierda, sentido antihorario visto DESDE ARRIBA) ⇒ desde arriba o desde
+   *    abajo el árbol es la carta natal; el suelo es el HORIZONTE (eje ASC–DSC): lo que estaba bajo la tierra al nacer (casas 1–6) son
+   *    RAÍCES (mundo subterráneo), lo que estaba en el cielo (7–12) son RAMAS (mundo celestial); el tronco es lo terrenal.
+   *  · las ramas se bifurcan por CERCANÍA EN GRADOS: agrupamiento jerárquico sobre el círculo (se unen primero los más cercanos) ⇒ una
+   *    conjunción comparte rama y se separa cerca de la punta; planetas lejanos se separan cerca del tronco. Grosor = Σ peso Huber.
+   *  · distancia al tronco (`radio`): 0 = rápidos afuera (Luna en la punta, Plutón cerca del tronco) · 1 = lentos afuera · 2 = por la
+   *    fracción recorrida de su casa.
+   *  · suelo: las 12 cúspides (rayos) con su número y los 12 signos en el borde.
+   */
+  private ramasGrados(A: any, d: any, pos: { [n: string]: any }, motor: Set<string>, altoT: number, verEtiquetas: boolean) {
+    const cusps: number[] = d.cusps || [];
+    const asc = cusps.length == 12 ? cusps[0] : 180;
+    const RAP = ["Luna", "Mercurio", "Venus", "Sol", "Marte", "Júpiter", "Saturno", "Urano", "Neptuno", "Plutón"];
+    const modoR = Math.round(this.num("radio", 0));
+    const rIn = 0.5, rOut = 1.5;
+    const radioDe = (p: any) => {
+      if (modoR == 2) return 0.6 + 0.85 * (p.frac == null ? 0.5 : p.frac);
+      let i = RAP.indexOf(p.nombre); if (i < 0) i = 5;
+      const t = i / (RAP.length - 1);                       // 0 = el más rápido
+      return modoR == 1 ? rIn + (rOut - rIn) * t : rIn + (rOut - rIn) * (1 - t);
+    };
+    const phi = (lon: number) => Math.PI + (lon - asc) * Math.PI / 180;
+    const dir = (f: number) => new THREE.Vector3(Math.cos(f), 0, -Math.sin(f));
+    const cdist = (a: number, b: number) => { const x = Math.abs(((a - b) % 360 + 360) % 360); return Math.min(x, 360 - x); };
+    const cmean = (items: { ang: number, w: number }[]) => {
+      let x = 0, y = 0; for (const it of items) { x += it.w * Math.cos(it.ang * Math.PI / 180); y += it.w * Math.sin(it.ang * Math.PI / 180); }
+      return ((Math.atan2(y, x) * 180 / Math.PI) % 360 + 360) % 360;
+    };
+    const yDe = (arriba: boolean, r: number) => arriba ? altoT - 0.04 + 0.62 * Math.pow(r, 0.85) : 0.02 - 0.6 * Math.pow(r, 0.9);
+    const gr = this.num("grosor_ramas", 1);
+
+    // suelo = la rueda: 12 cúspides + signos
+    if (cusps.length == 12) {
+      for (let c = 0; c < 12; c++) {
+        const f = phi(cusps[c]), ang = c == 0 || c == 3 || c == 6 || c == 9;
+        const g = new THREE.Geometry();
+        g.vertices.push(dir(f).multiplyScalar(0.45).setY(0.004), dir(f).multiplyScalar(2.0).setY(0.004));
+        A.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: ang ? 0x6b5a40 : 0xb9a98a, transparent: true, opacity: ang ? 0.9 : 0.6 })));
+        if (verEtiquetas) {
+          const mid = cusps[c] + (((cusps[(c + 1) % 12] - cusps[c]) % 360 + 360) % 360) / 2;
+          const et = this.etiqueta(String(c + 1), "#8a7a5a", 0.06);
+          et.position.copy(dir(phi(mid)).multiplyScalar(1.85)).setY(0.03); A.add(et);
+        }
+      }
+      if (verEtiquetas) for (const [n, l] of [["ASC", cusps[0]], ["MC", cusps[9]]] as [string, number][]) {
+        const et = this.etiqueta(n, "#4a3b28", 0.07, true); et.position.copy(dir(phi(l)).multiplyScalar(2.12)).setY(0.03); A.add(et);
+      }
+    }
+    for (let k = 0; k < 12; k++) {
+      const f0 = phi(k * 30);
+      const g = new THREE.Geometry();
+      g.vertices.push(dir(f0).multiplyScalar(1.94).setY(0.005), dir(f0).multiplyScalar(2.0).setY(0.005));
+      A.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x8a7a5a })));
+      if (verEtiquetas) { const et = this.etiqueta(SIGNOS[k], "#a0906e", 0.045); et.position.copy(dir(phi(k * 30 + 15)).multiplyScalar(2.06)).setY(0.01); A.add(et); }
+    }
+
+    // un dendrograma por mundo: arriba (7–12) y abajo (1–6)
+    for (const arriba of [true, false]) {
+      const ps = (d.planetas || []).filter((p: any) => (p.casa ? p.casa >= 7 : Math.sin(phi(p.lon)) > 0) == arriba);
+      if (!ps.length) continue;
+      type N = { ang: number, w: number, r: number, spread: number, hijos: N[], p?: any, pos?: any };
+      let nodos: N[] = ps.map((p: any) => ({ ang: p.lon, w: p.peso || 2, r: radioDe(p), spread: 0, hijos: [], p }));
+      const hojas: N[] = nodos.slice();
+      while (nodos.length > 1) {
+        let bi = 0, bj = 1, bd = 1e9;
+        for (let i = 0; i < nodos.length; i++) for (let j = i + 1; j < nodos.length; j++) {
+          const dd = cdist(nodos[i].ang, nodos[j].ang); if (dd < bd) { bd = dd; bi = i; bj = j; }
+        }
+        const a = nodos[bi], b = nodos[bj];
+        const n: N = { ang: cmean([a, b]), w: a.w + b.w, r: 0, spread: bd + Math.max(a.spread, b.spread), hijos: [a, b] };
+        nodos = nodos.filter((x, k) => k != bi && k != bj); nodos.push(n);
+      }
+      const raizN = nodos[0];
+      // radio de cada bifurcación: cerca de la punta si los hijos están pegados, cerca del tronco si están lejos
+      const ubicar = (n: N): number => {
+        if (!n.hijos.length) return n.r;
+        const rmin = Math.min(...n.hijos.map(ubicar));
+        n.r = rmin * Math.max(0.12, Math.min(0.82, 1 - n.spread / 110));
+        return n.r;
+      };
+      ubicar(raizN);
+      const P = (n: N) => dir(phi(n.ang)).multiplyScalar(n.r).setY(yDe(arriba, n.r));
+      const origen = new THREE.Vector3(0, arriba ? altoT - 0.06 : 0.03, 0);
+      const color = arriba ? 0x7a5a35 : 0x9c7b52;
+      const tramo = (a: any, b: any, w: number) => {
+        const m = a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, arriba ? 0.06 : -0.05, 0));
+        const g = new THREE.TubeBufferGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 20, (0.006 + 0.0045 * Math.sqrt(w)) * gr, 8, false);
+        A.add(new THREE.Mesh(g, this.mat(color)));
+      };
+      const dibujar = (n: N, desde: any) => {
+        const q = P(n);
+        tramo(desde, q, n.w);
+        if (n.p) { pos[n.p.nombre] = q; this.hoja(A, n.p, q, motor, verEtiquetas); }
+        for (const h of n.hijos) dibujar(h, q);
+      };
+      dibujar(raizN, origen);
+      void hojas;
+    }
+  }
+
   // ---------------------------------------------------------------- dibujo
   Draw(p_tempo: MO.moTempo, p_parentstate: MO.moEffectState = null): void {
     this.BeginDraw(p_tempo, p_parentstate);
@@ -304,7 +413,7 @@ export class moEffectArbol3d extends MO.moEffect {
     }
     const url = this.urlDatos();
     if (url != this.datosUrl) this.cargar(url);
-    const clave = JSON.stringify([!!this.datos, this.num("abanico", 0) > 0.5, Math.round(this.num("capas", 14)), this.num("etiquetas", 1) > 0.5,
+    const clave = JSON.stringify([!!this.datos, Math.round(this.num("modo", 1)), Math.round(this.num("radio", 0)), this.num("abanico", 0) > 0.5, Math.round(this.num("capas", 14)), this.num("etiquetas", 1) > 0.5,
       this.num("copa", 0.13), this.num("suelo", 0.22), this.num("grosor_ramas", 1), this.num("grosor_aspectos", 1), this.num("alto_tronco", 1.1), this.num("radio_base", 0.17), this.num("radio_copa", 0.4)]);
     if (this.datos && clave != this.clave) { this.clave = clave; try { this.construir(this.datos); } catch (e) { this.error = "" + e; console.error("arbol3d:", e); } }
 
@@ -426,7 +535,7 @@ export class moEffectArbol3d extends MO.moEffect {
     let idx = moArbol3dParamIndex.A3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moArbol3dParamIndex.A3_BLENDING, new MO.moValue("0", "NUM"));
     const defs: [string, string][] = [
-      ["abanico", "0"], ["capas", "14"], ["alto_tronco", "1.1"], ["radio_base", "0.17"], ["radio_copa", "0.4"],
+      ["modo", "1"], ["radio", "0"], ["abanico", "0"], ["capas", "14"], ["alto_tronco", "1.1"], ["radio_base", "0.17"], ["radio_copa", "0.4"],
       ["copa", "0.13"], ["suelo", "0.22"], ["grosor_ramas", "1"], ["grosor_aspectos", "1"], ["etiquetas", "1"], ["giro", "0.15"], ["inclinacion", "12"], ["distancia", "1.3"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
