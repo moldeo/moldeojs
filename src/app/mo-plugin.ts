@@ -132,6 +132,11 @@ import { moEffectTrazos, moEffectLineas } from "../plugins/effects/trazos";
 PluginsDefinitions.push( new moPluginDefinition( "trazos", "/plugins/effects/trazos.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectTrazos ) );
 PluginsDefinitions.push( new moPluginDefinition( "lineas", "/plugins/effects/trazos.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectLineas ) );
 
+/// Effect Arbol3d: el árbol de la carta (LDP) en 3D, rotable (FCA 16-dic-2026) ==========
+import { moEffectArbol3d, moEffectArbolCarta } from "../plugins/effects/arbol3d";
+PluginsDefinitions.push( new moPluginDefinition( "arbol3d", "/plugins/effects/arbol3d.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectArbol3d ) );
+PluginsDefinitions.push( new moPluginDefinition( "arbol_carta", "/plugins/effects/arbol3d.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectArbolCarta ) );
+
 /// Effect Sound ====================================================================
 import { moEffectSound } from "../plugins/effects/sound";
 PluginsDefinitions.push( new moPluginDefinition(
