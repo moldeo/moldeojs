@@ -207,6 +207,8 @@ export class moEffectArbol3d extends MO.moEffect {
     const totM = (modal.Cardinal || 0) + (modal.Fija || 0) + (modal.Mutable || 0) || 1;
     if (formaMod == 1) this.triskel(A, modal, totM);
     if (formaMod == 2) this.trenza(A, modal, totM, altoT, rb, rt);
+    this.anim = null;
+    if (formaMod == 4) this.cicloMod(A, modal, totM, ym, rmod);
     let am = 0;
     for (const k of (formaMod == 0 ? MODOS_SIGNO : [])) {
       const da = 2 * Math.PI * (modal[k] || 0) / totM; if (da <= 0) continue;
@@ -343,6 +345,68 @@ export class moEffectArbol3d extends MO.moEffect {
     // la casa, más clara que el signo aun en «impresión»: misma luz que el signo + 0.12
     if (modo == 1) for (const k of ORDEN) { const col = new THREE.Color(COL[k]); const h: any = {}; col.getHSL(h); col.setHSL(h.h, h.s * 0.85, Math.min(0.8, h.l + 0.12)); COLC[k] = col.getHex(); }
     for (const k of MODOS_SIGNO) MODCOL[k] = new THREE.Color(mod[k]).getHex();
+  }
+
+  /**
+   * CICLO DE LAS MODALIDADES (FCA 16-dic, v5): animación de partículas que se repite, duración de cada etapa ∝ % de su modalidad,
+   * color de la etapa = color de la modalidad, con transición de forma y color:
+   *   Cardinal = un punto que nace y crece · Fija = el punto se abre en un anillo que queda, creciendo apenas ·
+   *   Mutable = el anillo se parte en pedazos de arco que se dispersan y se desvanecen. Se dibuja sobre el tronco (sin depth test).
+   */
+  private anim: any = null;
+  private cicloMod(A: any, modal: any, tot: number, y: number, rmod: number) {
+    const N = 900, FR = 7;
+    const pos = new Float32Array(N * 3), th = new Float32Array(N), rj = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      th[i] = Math.random() * 2 * Math.PI;
+      // dirección aleatoria en la esfera (para el punto) + jitter radial/vertical (para el anillo)
+      const u = Math.random() * 2 - 1, a = Math.random() * 2 * Math.PI, q = Math.sqrt(1 - u * u);
+      rj[i * 3] = q * Math.cos(a) * Math.cbrt(Math.random()); rj[i * 3 + 1] = u * Math.cbrt(Math.random()); rj[i * 3 + 2] = q * Math.sin(a) * Math.cbrt(Math.random());
+    }
+    const g = new THREE.BufferGeometry(); g.addAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const cv = document.createElement("canvas"); cv.width = cv.height = 64; const cx = cv.getContext("2d");
+    const gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.45, "rgba(255,255,255,0.8)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
+    const mat = new THREE.PointsMaterial({ size: 0.045 * this.num("tam_particulas", 1), map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, depthTest: false, color: MODCOL.Cardinal });
+    const pts = new THREE.Points(g, mat); pts.position.y = y; pts.renderOrder = 10; A.add(pts);
+    const ciclo = Math.max(2, this.num("ciclo", 9));
+    const f = MODOS_SIGNO.map((k) => Math.max(0.08, (modal[k] || 0) / tot));   // ninguna etapa desaparece del todo
+    const sf = f[0] + f[1] + f[2];
+    this.anim = { pts, pos, th, rj, N, FR, Rf: rmod + 0.22, dur: f.map((x) => ciclo * x / sf), ciclo, t0: performance.now() };
+  }
+  private animarMod(now: number) {
+    const an = this.anim; if (!an) return;
+    const t = ((now - an.t0) / 1000) % an.ciclo;
+    let et = 0, t0 = 0; while (et < 2 && t > t0 + an.dur[et]) { t0 += an.dur[et]; et++; }
+    const u = Math.min(1, (t - t0) / an.dur[et]);
+    const ease = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+    const Rf = an.Rf, P = an.pos, FR = an.FR;
+    // color: transición desde la modalidad anterior en el primer 30 % de la etapa
+    const cA = new THREE.Color(MODCOL[MODOS_SIGNO[(et + 2) % 3]]), cB = new THREE.Color(MODCOL[MODOS_SIGNO[et]]);
+    an.pts.material.color.copy(cA.lerp(cB, ease(u / 0.3)));
+    let op = 1;
+    for (let i = 0; i < an.N; i++) {
+      const th = an.th[i], jx = an.rj[i * 3], jy = an.rj[i * 3 + 1], jz = an.rj[i * 3 + 2];
+      let x = 0, yy = 0, z = 0;
+      if (et == 0) {                       // CARDINAL: el punto nace y crece
+        const s = 0.015 + 0.09 * ease(u);
+        x = jx * s; yy = jy * s; z = jz * s;
+      } else if (et == 1) {                // FIJA: el punto se abre en anillo y queda, creciendo apenas
+        const k = ease(u / 0.35), r = (0.1 + (Rf - 0.1) * k) * (1 + 0.07 * u), sp = 0.105 * (1 - k) + 0.02;
+        x = Math.cos(th) * r * k + jx * sp; yy = jy * sp * 0.6; z = -Math.sin(th) * r * k + jz * sp;
+      } else {                             // MUTABLE: el anillo se parte en arcos que se dispersan y se desvanecen
+        const fr = Math.floor(th / (2 * Math.PI / FR)), mid = (fr + 0.5) * 2 * Math.PI / FR;
+        const sep = ease(u / 0.25);        // primero se abren los huecos entre pedazos
+        const tt = mid + (th - mid) * (1 - 0.35 * sep) + 0.25 * u * (fr % 2 ? 1 : -1);
+        const r = Rf * 1.07 + 0.9 * ease(u) * (0.6 + 0.4 * ((fr * 37) % 7) / 7);
+        x = Math.cos(tt) * r + jx * 0.02; yy = jy * 0.012 + (fr % 3 - 1) * 0.35 * ease(u); z = -Math.sin(tt) * r + jz * 0.02;
+        op = Math.pow(1 - u, 1.3);
+      }
+      if (et == 0) op = ease(u / 0.25);
+      P[i * 3] = x; P[i * 3 + 1] = yy; P[i * 3 + 2] = z;
+    }
+    an.pts.material.opacity = op;
+    an.pts.geometry.attributes.position.needsUpdate = true;
   }
 
   /** TRISKEL celta en el suelo: un brazo-espiral por modalidad (cardinal / fija / mutable), largo y grosor ∝ su % */
@@ -506,6 +570,7 @@ export class moEffectArbol3d extends MO.moEffect {
     if (this.RM == undefined) { this.EndDraw(); return; }
     const R = this.RM.m_Renderer; this.R = R;
     const now = performance.now(), dt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0; this.lastT = now;
+    this.animarMod(now);
 
     if (!this.Scene) {
       this.Scene = new MO.moSceneNode();
