@@ -28,8 +28,12 @@ import { moCacheBust } from "../../app/mo-cache-bust";
  */
 
 const ORDEN = ["Fuego", "Tierra", "Aire", "Agua"];
-const COL: { [k: string]: number } = { Fuego: 0xd4553f, Tierra: 0x8a6a3b, Aire: 0xe3c04a, Agua: 0x3f7fc9 };
-const MODCOL: { [k: string]: number } = { Cardinal: 0x5b5b5b, Fija: 0x8c8c8c, Mutable: 0xc4c4c4 };
+// paleta del CARTAGRAMA (ldps.element / ldps.modality en prod, 16-dic-2026). arbol.json trae `colores` desde la base y pisa estos fallbacks.
+const COL_SIGNO: { [k: string]: string } = { Fuego: "#FFB3B3", Tierra: "#B3D9B3", Aire: "#ecf000", Agua: "#B3D9FF" };
+const COL_CASA: { [k: string]: string } = { Fuego: "#FFCCCC", Tierra: "#C7E6C7", Aire: "#FFFFCC", Agua: "#CCE5FF" };
+const COL_MOD: { [k: string]: string } = { Cardinal: "#E34234", Fija: "#4B5320", Mutable: "#CD853F" };
+const MODOS_SIGNO = ["Cardinal", "Fija", "Mutable"];   // signo k (0 = Aries) ⇒ MODOS_SIGNO[k % 3]
+let COL: { [k: string]: number } = {}, COLC: { [k: string]: number } = {}, MODCOL: { [k: string]: number } = {};
 const ASPCOL: { [k: string]: number } = { conjunction: 0xe0a800, opposition: 0xc0392b, square: 0xc0392b, trine: 0x2e6fd0, sextile: 0x2e6fd0 };
 const GLIFO: { [k: string]: string } = { Sol: "☉", Luna: "☽", Mercurio: "☿", Venus: "♀", Marte: "♂", "Júpiter": "♃", Saturno: "♄",
   Urano: "♅", Neptuno: "♆", "Plutón": "♇" };
@@ -143,6 +147,7 @@ export class moEffectArbol3d extends MO.moEffect {
     if (this.arbol) { this.raiz.remove(this.arbol); this.limpiar(this.arbol); }
     const A = new THREE.Group();
     this.arbol = A; this.raiz.add(A);
+    this.paleta(d.colores || {}, Math.round(this.num("paleta", 1)));
     const abanico = this.num("abanico", 0) > 0.5;
     const capas = Math.max(4, Math.min(40, Math.round(this.num("capas", 14))));
     const altoT = this.num("alto_tronco", 1.1), rb = this.num("radio_base", 0.17), rt = this.num("radio_copa", 0.4);
@@ -174,7 +179,7 @@ export class moEffectArbol3d extends MO.moEffect {
         const f0 = phiT(cuspsT[c]), da = ((((cuspsT[(c + 1) % 12] - cuspsT[c]) % 360) + 360) % 360) * Math.PI / 180;
         const k = (0.6 + 0.6 * ws[c] / wmax) * 0.62;   // fino y alargado (FCA)
         const g = new THREE.CylinderBufferGeometry(rt * 0.72 * k, rb * 1.05 * k, altoT, Math.max(3, Math.round(da * 20)), 1, false, f0 + Math.PI / 2, da);
-        const m = new THREE.Mesh(g, this.mat(COL[ORDEN[c % 4]], ws[c] ? 1 : 0.75));
+        const m = new THREE.Mesh(g, this.mat(COLC[ORDEN[c % 4]], ws[c] ? 1 : 0.75));
         m.position.y = altoT / 2; A.add(m);
       }
     }
@@ -195,11 +200,15 @@ export class moEffectArbol3d extends MO.moEffect {
         a0 += da;
       }
     }
-    // cinturón de modalidades
+    // modalidades: 0 cinturón · 1 triskel en el suelo · 2 trenza que sube el tronco · 3 halo por planeta (ver hoja())
+    const formaMod = Math.round(this.num("modalidades", 1));
+    this.formaMod = formaMod;
     const ym = altoT * 0.45, rmod = rb + (rt - rb) * Math.pow(0.45, 1.6) + 0.035;
     const totM = (modal.Cardinal || 0) + (modal.Fija || 0) + (modal.Mutable || 0) || 1;
+    if (formaMod == 1) this.triskel(A, modal, totM);
+    if (formaMod == 2) this.trenza(A, modal, totM, altoT, rb, rt);
     let am = 0;
-    for (const k of ["Cardinal", "Fija", "Mutable"]) {
+    for (const k of (formaMod == 0 ? MODOS_SIGNO : [])) {
       const da = 2 * Math.PI * (modal[k] || 0) / totM; if (da <= 0) continue;
       const tor = new THREE.Mesh(new THREE.TorusBufferGeometry(rmod, 0.028, 10, Math.max(4, Math.round(64 * da / (2 * Math.PI))), da), this.mat(MODCOL[k]));
       tor.rotation.x = Math.PI / 2; tor.rotation.z = am; tor.position.y = ym;
@@ -319,6 +328,54 @@ export class moEffectArbol3d extends MO.moEffect {
   }
   public altoTotal = 3;
 
+  private formaMod = 1;
+
+  /** colores del cartagrama: 0 = tal cual (pastel) · 1 = «impresión»: mismo tono, saturación ≤ 0.7 y luz ≤ 0.55 (sobre crema el pastel se lava) */
+  private paleta(c: any, modo: number) {
+    const fuerte = (hex: string) => {
+      const col = new THREE.Color(hex);
+      if (modo == 1) { const h: any = {}; col.getHSL(h); col.setHSL(h.h, Math.min(h.s, 0.7), Math.min(h.l, 0.55)); }
+      return col.getHex();
+    };
+    const sig = Object.assign({}, COL_SIGNO, c.signo || {}), cas = Object.assign({}, COL_CASA, c.casa || {}), mod = Object.assign({}, COL_MOD, c.modalidad || {});
+    COL = {}; COLC = {}; MODCOL = {};
+    for (const k of ORDEN) { COL[k] = fuerte(sig[k]); COLC[k] = fuerte(cas[k]); }
+    // la casa, más clara que el signo aun en «impresión»: misma luz que el signo + 0.12
+    if (modo == 1) for (const k of ORDEN) { const col = new THREE.Color(COL[k]); const h: any = {}; col.getHSL(h); col.setHSL(h.h, h.s * 0.85, Math.min(0.8, h.l + 0.12)); COLC[k] = col.getHex(); }
+    for (const k of MODOS_SIGNO) MODCOL[k] = new THREE.Color(mod[k]).getHex();
+  }
+
+  /** TRISKEL celta en el suelo: un brazo-espiral por modalidad (cardinal / fija / mutable), largo y grosor ∝ su % */
+  private triskel(A: any, modal: any, tot: number) {
+    MODOS_SIGNO.forEach((k, i) => {
+      const f = (modal[k] || 0) / tot; if (f <= 0) return;
+      const pts: any[] = [], a0 = Math.PI / 2 + i * 2 * Math.PI / 3, vueltas = 0.6 + 1.1 * f, r0 = 0.3, r1 = 0.3 + 1.1 * f;
+      for (let j = 0; j <= 40; j++) {
+        const t = j / 40, a = a0 + t * vueltas * 2 * Math.PI, r = r0 + (r1 - r0) * t;
+        pts.push(new THREE.Vector3(r * Math.cos(a), 0.015, -r * Math.sin(a)));
+      }
+      const g = new THREE.TubeBufferGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.012 + 0.05 * f, 8, false);
+      A.add(new THREE.Mesh(g, this.mat(MODCOL[k])));
+      const fin = new THREE.Mesh(new THREE.SphereBufferGeometry(0.014 + 0.05 * f, 16, 12), this.mat(MODCOL[k]));
+      fin.position.copy(pts[pts.length - 1]); A.add(fin);
+    });
+  }
+
+  /** TRENZA: tres hebras helicoidales que suben por el tronco (raíz → copa), grosor ∝ % de cada modalidad */
+  private trenza(A: any, modal: any, tot: number, altoT: number, rb: number, rt: number) {
+    MODOS_SIGNO.forEach((k, i) => {
+      const f = (modal[k] || 0) / tot; if (f <= 0) return;
+      const pts: any[] = [];
+      for (let j = 0; j <= 60; j++) {
+        const t = j / 60, y = -0.05 + (altoT + 0.05) * t, r = (rb + (rt - rb) * Math.pow(t, 1.6)) * 0.62 * 1.1 + 0.03;
+        const a = i * 2 * Math.PI / 3 + t * 2.5 * 2 * Math.PI;
+        pts.push(new THREE.Vector3(r * Math.cos(a), y, -r * Math.sin(a)));
+      }
+      const g = new THREE.TubeBufferGeometry(new THREE.CatmullRomCurve3(pts), 160, 0.008 + 0.035 * f, 8, false);
+      A.add(new THREE.Mesh(g, this.mat(MODCOL[k])));
+    });
+  }
+
   /** planeta = esfera (color del elemento, tamaño Huber) + anillo si es del motor (T cuadrada) + etiqueta */
   private hoja(A: any, p: any, q: any, motor: Set<string>, verEtiquetas: boolean) {
     const rad = 0.03 + 0.006 * (p.peso || 2);
@@ -327,6 +384,12 @@ export class moEffectArbol3d extends MO.moEffect {
     if (motor.has(p.nombre)) {
       const an = new THREE.Mesh(new THREE.TorusBufferGeometry(rad * 1.45, 0.006, 8, 32), this.mat(0x222222));
       an.position.copy(q); A.add(an);
+    }
+    if (this.formaMod == 3 && p.lon != null) {
+      // halo horizontal con la modalidad del signo del planeta
+      const mk = MODOS_SIGNO[Math.floor((((p.lon % 360) + 360) % 360) / 30) % 3];
+      const ha = new THREE.Mesh(new THREE.TorusBufferGeometry(rad * 2.0, 0.011, 8, 40), this.mat(MODCOL[mk]));
+      ha.rotation.x = Math.PI / 2; ha.position.copy(q); A.add(ha);
     }
     if (verEtiquetas) {
       const et = this.etiqueta((GLIFO[p.nombre] || "") + " " + p.nombre, "#2b2219", 0.075, true);
@@ -454,7 +517,7 @@ export class moEffectArbol3d extends MO.moEffect {
     }
     const url = this.urlDatos();
     if (url != this.datosUrl) this.cargar(url);
-    const clave = JSON.stringify([!!this.datos, Math.round(this.num("modo", 1)), Math.round(this.num("radio", 1)), Math.round(this.num("tronco", 1)), Math.round(this.num("ecliptica", 1)), this.num("abanico", 0) > 0.5, Math.round(this.num("capas", 14)), this.num("etiquetas", 1) > 0.5,
+    const clave = JSON.stringify([!!this.datos, Math.round(this.num("modo", 1)), Math.round(this.num("radio", 1)), Math.round(this.num("tronco", 1)), Math.round(this.num("ecliptica", 1)), Math.round(this.num("modalidades", 1)), Math.round(this.num("paleta", 1)), this.num("abanico", 0) > 0.5, Math.round(this.num("capas", 14)), this.num("etiquetas", 1) > 0.5,
       this.num("copa", 0.13), this.num("suelo", 0.22), this.num("grosor_ramas", 1), this.num("grosor_aspectos", 1), this.num("alto_tronco", 1.1), this.num("radio_base", 0.17), this.num("radio_copa", 0.4)]);
     if (this.datos && clave != this.clave) { this.clave = clave; try { this.construir(this.datos); } catch (e) { this.error = "" + e; console.error("arbol3d:", e); } }
 
@@ -576,7 +639,7 @@ export class moEffectArbol3d extends MO.moEffect {
     let idx = moArbol3dParamIndex.A3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moArbol3dParamIndex.A3_BLENDING, new MO.moValue("0", "NUM"));
     const defs: [string, string][] = [
-      ["modo", "1"], ["radio", "1"], ["tronco", "1"], ["ecliptica", "1"], ["abanico", "0"], ["capas", "14"], ["alto_tronco", "1.1"], ["radio_base", "0.17"], ["radio_copa", "0.4"],
+      ["modo", "1"], ["radio", "1"], ["tronco", "1"], ["ecliptica", "1"], ["modalidades", "1"], ["paleta", "1"], ["abanico", "0"], ["capas", "14"], ["alto_tronco", "1.1"], ["radio_base", "0.17"], ["radio_copa", "0.4"],
       ["copa", "0.13"], ["suelo", "0.22"], ["grosor_ramas", "1"], ["grosor_aspectos", "1"], ["etiquetas", "1"], ["giro", "0.15"], ["inclinacion", "12"], ["distancia", "1.3"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
