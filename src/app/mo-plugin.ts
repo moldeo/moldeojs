@@ -162,6 +162,14 @@ PluginsDefinitions.push( new moPluginDefinition(
   moMoldeoObjectType.MO_OBJECT_RESOURCE,
 moResourceMl5 ) );
 
+/// Resource MediaPipe (Espejo #1243) =============================================================
+import { moResourceMediaPipe } from "../plugins/resources/mediapipe";
+PluginsDefinitions.push( new moPluginDefinition(
+  "mediapipe",
+  "/plugins/resources/mediapipe.ts",
+  moMoldeoObjectType.MO_OBJECT_RESOURCE,
+moResourceMediaPipe ) );
+
 
 /// IODevice NetOscIn ====================================================================
 import { moNetOscIn } from "../plugins/iodevices/netoscin";
