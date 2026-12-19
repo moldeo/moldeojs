@@ -1,4 +1,5 @@
 import * as MO from "moldeojs";
+import { moCubrir } from "../../app/mo-cover";
 
 export enum moEffectCameraMode {
 	MO_CAMERA_MODE_VCR = 0,
@@ -139,8 +140,16 @@ export class moEffectCamera extends MO.moEffect {
       this.m_CaptureDevice = new MO.moCaptureDevice();
       this.m_CaptureDevice.m_Name = "default";
       this.m_CaptureDevice.m_LabelName = "LIVEIN0";
-      this.m_CaptureDevice.m_SourceWidth = this.m_Config.Int("width");
-      this.m_CaptureDevice.m_SourceHeight = this.m_Config.Int("height");
+      const ancho = Number(this.m_Config.Int("width")), alto = Number(this.m_Config.Int("height"));
+      this.m_CaptureDevice.m_SourceWidth = ancho > 0 ? ancho : 0;
+      this.m_CaptureDevice.m_SourceHeight = alto > 0 ? alto : 0;
+      // Espejo (#1243): `camera` elige el dispositivo ("default" | índice | parte del nombre | deviceId) y el param
+      // OPCIONAL `facing_mode` ("user" frontal = default | "environment" trasera).
+      const byName = this.m_Config.m_ParamsByName;
+      const spec = byName && byName["camera"] ? ("" + this.m_Config.Text("camera")).trim() : "default";
+      this.m_CaptureDevice.m_DeviceSpec = spec || "default";
+      const facing = byName && byName["facing_mode"] ? ("" + this.m_Config.Text("facing_mode")).trim() : "";
+      this.m_CaptureDevice.m_FacingMode = (facing == "environment") ? "environment" : "user";
       this.InitDevice("default");
 
 
@@ -246,16 +255,14 @@ export class moEffectCamera extends MO.moEffect {
       this.Model = new MO.moGLMatrixf().MakeIdentity();
 
     if (this.Model) {
-      this.Model.Scale(
-        this.m_Config.Eval("anc_cuad_x"),
-        this.m_Config.Eval("alt_cuad_y"),
-      1.0);
-      //console.log("this.m_Config.Eval(anc_cuad_x)",
-      //  this.m_Config.Eval("anc_cuad_x"),
-      //  this.m_Config.Eval("alt_cuad_y"));
+      // Espejo (#1243): ajuste OPCIONAL, igual que en image — 0/ausente = estirar al lienzo (como siempre) · 1 = cubrir
+      // conservando la proporción del video (ancla_x/ancla_y 0..1, default ½).
+      const anc = Number(this.m_Config.Eval("anc_cuad_x")), alt = Number(this.m_Config.Eval("alt_cuad_y"));
+      const c = this.Cubrir();
+      this.Model.Scale(anc * (c ? c.w : 1), alt * (c ? c.h * this.RM.Proportion() : 1), 1.0);
       this.Model.Translate(
-          this.m_Config.Eval("pos_cuad_x"),
-          this.m_Config.Eval("pos_cuad_y"),
+          Number(this.m_Config.Eval("pos_cuad_x")) + (c ? anc * c.dx : 0),
+          Number(this.m_Config.Eval("pos_cuad_y")) + (c ? alt * c.dy : 0),
           0.0);
     }
 
@@ -293,6 +300,16 @@ export class moEffectCamera extends MO.moEffect {
 
     this.EndDraw();
 
+  }
+
+  private Cubrir(): { w: number, h: number, dx: number, dy: number } {
+    const byName = this.m_Config.m_ParamsByName;
+    if (!byName || !byName["ajuste"] || !(Number(this.m_Config.Eval("ajuste")) > 0.5)) return null;
+    const v: any = this.m_pCamera && this.m_pCamera.video;
+    const iw = v && v.videoWidth, ih = v && v.videoHeight;
+    if (!(iw > 0 && ih > 0)) return null;
+    const ax = byName["ancla_x"] ? Number(this.m_Config.Eval("ancla_x")) : 0.5, ay = byName["ancla_y"] ? Number(this.m_Config.Eval("ancla_y")) : 0.5;
+    return moCubrir(this.RM.Proportion(), iw / ih, ax, ay);
   }
 
   Update( p_Event: MO.moEventList ) : void {

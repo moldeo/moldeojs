@@ -50,6 +50,11 @@ export class moCaptureDevice extends moAbstract {
 
   m_Index : number = 0;
 
+	/// Espejo (#1243): cámara pedida desde el cfg — "default" | índice ("0","1"…) | parte del nombre | deviceId
+	m_DeviceSpec : moText = "default";
+	/// Espejo (#1243): "user" (frontal, default) | "environment" (trasera)
+	m_FacingMode : string = "user";
+
   constructor() {
     super();
   }
@@ -202,10 +207,11 @@ export class moLiveSystem extends moAbstract {
     this.m_VideoGraph = new moUserMediaVideoGraph();
     /////////////////////////////
 		//console.log("moLiveSystem::Init",this.m_CaptureDevice);
+    const facing : string = this.m_CaptureDevice.m_FacingMode || "user";
     let constraints:any = {
       audio: false,
       video: {
-        facingMode: 'environment',
+        facingMode: facing,
         width: { min: 320, max: 640, ideal: 320 }
       }
        //{
@@ -229,7 +235,9 @@ export class moLiveSystem extends moAbstract {
 					facingMode: "environment"
 			}]*/
     };
-		if ( this.m_CaptureDevice.m_SourceWidth>0 && false ) {
+		// Espejo (#1243): width/height del cfg se respetan como «ideal» (preferencia, no obligación: si la cámara no
+		// puede, el navegador da lo más cercano). Sin width en el cfg queda el pedido de siempre (ideal 320).
+		if ( this.m_CaptureDevice.m_SourceWidth>0 ) {
 			if (constraints['video']==true) {
 				constraints['video'] = { width: { ideal: this.m_CaptureDevice.m_SourceWidth } };
 			} else {
@@ -237,7 +245,7 @@ export class moLiveSystem extends moAbstract {
 			}
 		}
 
-		if ( this.m_CaptureDevice.m_SourceHeight>0 && false ) {
+		if ( this.m_CaptureDevice.m_SourceHeight>0 ) {
 			if (constraints['video']==true) {
 				constraints['video'] = { height: { ideal: this.m_CaptureDevice.m_SourceHeight }};
 			} else {
@@ -290,6 +298,13 @@ export class moLiveSystem extends moAbstract {
 
 					//constraints["video"]["deviceId"] = bestdevice_id;
 					//constraints["video"]["facingMode"] = { exact: "environment" };
+					// Espejo (#1243): cámara elegida en el cfg. Sin permiso todavía los nombres vienen vacíos ⇒ se abre la
+					// de siempre y, ya con permiso, se vuelve a buscar y se cambia (ver ElegirDispositivo).
+					const elegido = _self.ElegirDispositivo(devices);
+					if (elegido) {
+						constraints["video"]["deviceId"] = { exact: elegido };
+						delete constraints["video"]["facingMode"];
+					}
           _self.getMedia(constraints);
           /*
 					_self.n.mediaDevices.getUserMedia(constraints).then(function(stream) {
@@ -341,13 +356,32 @@ export class moLiveSystem extends moAbstract {
             _self.video.play();
             _self.video_ready = true;
         };
+        // Espejo (#1243): pedida una cámara por nombre y abierta sin permiso (nombres vacíos) ⇒ con permiso, re-elegir.
+        if (!(constraints.video && constraints.video.deviceId) && _self.EspecDispositivo()) {
+          _self.n.mediaDevices.enumerateDevices().then(devices => {
+            const elegido = _self.ElegirDispositivo(devices);
+            const track : any = stream.getVideoTracks()[0];
+            const actual = track && track.getSettings ? track.getSettings().deviceId : "";
+            if (elegido && elegido != actual) {
+              stream.getTracks().forEach(t => t.stop());
+              const c2 : any = JSON.parse(JSON.stringify(constraints));
+              c2.video = (c2.video === true) ? {} : c2.video;
+              c2.video.deviceId = { exact: elegido };
+              delete c2.video.facingMode;
+              _self.getMedia(c2);
+            }
+          });
+        }
       }).catch(function(err) {
         if (window["moldeodebug"]) alert(err);
         if (window["moldeodebug"]) alert(JSON.stringify(constraints));
         if (window["moldeodebug"]) alert(JSON.stringify(_self.n.mediaDevices.getSupportedConstraints()));
-        var constraints_base : any = { audio: false, video: { facingMode: 'environment', width: { min: 320, max: 640}}};
-        var constraints_sure : any = { audio: false, video: { facingMode: 'environment' }};
+        const facing : string = _self.m_CaptureDevice.m_FacingMode || "user";
+        var constraints_base : any = { audio: false, video: { facingMode: facing, width: { min: 320, max: 640}}};
+        var constraints_sure : any = { audio: false, video: { facingMode: facing }};
         var constraints_supersure : any = { audio: false, video: true };
+        // ya se probó lo más laxo y tampoco hubo cámara ⇒ no reintentar en bucle
+        if (JSON.stringify(constraints) == JSON.stringify(constraints_supersure)) { console.warn("moLiveSystem: sin cámara", err); return; }
         if (JSON.stringify(constraints) == JSON.stringify(constraints_sure)) {constraints = constraints_supersure;}
         else if (JSON.stringify(constraints) == JSON.stringify(constraints_base)) { constraints = constraints_sure;}
         else if (JSON.stringify(constraints) != JSON.stringify(constraints_base)) { constraints = constraints_base;}
@@ -355,7 +389,37 @@ export class moLiveSystem extends moAbstract {
       });
   }
 
+  /** Espejo (#1243): ¿el cfg pidió una cámara concreta? */
+  EspecDispositivo() : string {
+    const spec = ("" + (this.m_CaptureDevice.m_DeviceSpec || "")).trim();
+    if (spec == "" || spec == "default" || /^LIVEIN[0-9]+$/.test(spec)) return "";
+    return spec;
+  }
+
+  /** Espejo (#1243): deviceId de la cámara pedida: índice entre las videoinput, deviceId exacto o parte del nombre. */
+  ElegirDispositivo( devices : any[] ) : string {
+    const spec = this.EspecDispositivo();
+    if (!spec || !devices) return "";
+    const cams = devices.filter((d : any) => d.kind == "videoinput");
+    if (/^[0-9]+$/.test(spec)) { const c = cams[Number(spec)]; return c ? c.deviceId : ""; }
+    const porId = cams.find((d : any) => d.deviceId == spec);
+    if (porId) return porId.deviceId;
+    const porNombre = cams.find((d : any) => d.label && d.label.toLowerCase().indexOf(spec.toLowerCase()) >= 0);
+    return porNombre ? porNombre.deviceId : "";
+  }
+
   Update() : void {
+    // Espejo (#1243): el canvas toma el tamaño REAL del video (antes quedaba en 300×150 y la cámara se veía borrosa)
+    const vw = this.video.videoWidth, vh = this.video.videoHeight;
+    if (vw > 0 && vh > 0 && (this.canvas.width != vw || this.canvas.height != vh)) {
+      this.canvas.width = vw;
+      this.canvas.height = vh;
+      if (this.m_Texture) {
+        this.m_Texture.SetWidth(vw);
+        this.m_Texture.SetHeight(vh);
+        if (this.m_Texture._texture) this.m_Texture._texture.dispose();
+      }
+    }
     this.cv_context.drawImage( this.video, 0, 0, this.canvas.width, this.canvas.height);
     if (this.m_Texture._texture) {
 			this.m_Texture._video = this.video;
@@ -462,6 +526,8 @@ export class moVideoManager extends moResource {
 						 if (customCD) {
 							 CapDev.m_SourceWidth = customCD.m_SourceWidth;
 							 CapDev.m_SourceHeight = customCD.m_SourceHeight;
+							 CapDev.m_DeviceSpec = customCD.m_DeviceSpec;
+							 CapDev.m_FacingMode = customCD.m_FacingMode;
 						 }
              Cam = this.CreateCamera( CapDev );
            }
@@ -502,6 +568,7 @@ export class moVideoManager extends moResource {
       Cam.m_Texture = this.m_pResourceManager.GetTextureMan().GetTexture(resid);
       Cam.m_Texture._texture = new THREE.Texture(Cam.canvas);
       Cam.m_Texture._texture.minFilter = THREE.LinearFilter;
+      Cam.m_Texture._texture.generateMipmaps = false;//Espejo: sin mipmaps ⇒ three no reescala la textura (no POT) a potencia de 2
       Cam.m_Texture._texture.needsUpdate = true;//Important for update
 
     }
