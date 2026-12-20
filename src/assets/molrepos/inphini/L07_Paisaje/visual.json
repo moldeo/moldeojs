@@ -1,27 +1,280 @@
 {
-  "_nota": "E9 — árbol de parámetros visuales de L07_Paisaje (DÍA). Cada nodo hereda del padre (prefijo de la ruta, o hereda_de) y sólo pisa lo que cambia. La rama noche vive en L07_Noche (stub con escena). Doc: src/app/mo-visual.ts.",
-  "version": 1,
-  "nodos": {
-    "visual": {
-      "tintes": {"*": [1, 1, 1]},
-      "luz": {"capa": "sol", "intensidad": 1, "posicion": [0, 0], "fase": 0.5, "hemisferio": "sur",
-              "sombra": {"capa": "sombra", "radio": 0.0195, "color": [0.05, 0.055, 0.1]}},
-      "velo": {"capa": "velo", "color": [1, 1, 1], "alfa": 0},
-      "particulas": {"capa": "luces", "intensidad": 1}
-    },
-    "dia": {"cuando": {"hora": [7, 19.5]}},
-    "dia/soleado": {"por_defecto": true},
-    "dia/nublado": {
-      "tintes": {"*": [0.84, 0.86, 0.9]},
-      "luz": {"intensidad": 0.2},
-      "velo": {"color": [0.84, 0.86, 0.9], "alfa": 0.3},
-      "particulas": {"intensidad": 0.7}
-    },
-    "dia/eclipse": {
-      "tintes": {"*": [0.42, 0.44, 0.58]},
-      "luz": {"intensidad": 1, "fase": 0},
-      "velo": {"color": [0.12, 0.12, 0.24], "alfa": 0.18}
-    },
-    "noche": {"cuando": {"hora": [19.5, 7]}, "escena": "/e/forest-hero-noche/mol/L07_Noche.mol"}
+ "_nota": "E9 — árbol de parámetros visuales de L07_Paisaje (DÍA). Cada nodo hereda del padre (prefijo de la ruta, o hereda_de) y sólo pisa lo que cambia. La rama noche vive en L07_Noche (stub con escena). Doc: src/app/mo-visual.ts. E13 (20-dic): rama amanecer = animación del hero noche→alba (misma escena, capas de día teñidas): ?visual=amanecer/noche&hacia=amanecer/alba&dur=9 (sitio oscuro: …&hacia=amanecer/alba_oscura; sitio claro: visual=amanecer/noche_clara). La niebla (fondo del título) queda clara en el sitio claro y oscura en el oscuro.",
+ "version": 1,
+ "nodos": {
+  "visual": {
+   "tintes": {
+    "*": [
+     1,
+     1,
+     1
+    ]
+   },
+   "luz": {
+    "capa": "sol",
+    "intensidad": 1,
+    "posicion": [
+     0,
+     0
+    ],
+    "fase": 0.5,
+    "hemisferio": "sur",
+    "sombra": {
+     "capa": "sombra",
+     "radio": 0.0195,
+     "color": [
+      0.05,
+      0.055,
+      0.1
+     ]
+    }
+   },
+   "velo": {
+    "capa": "velo",
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "alfa": 0
+   },
+   "particulas": {
+    "capa": "luces",
+    "intensidad": 1
+   }
+  },
+  "dia": {
+   "cuando": {
+    "hora": [
+     7,
+     19.5
+    ]
+   }
+  },
+  "dia/soleado": {
+   "por_defecto": true
+  },
+  "dia/nublado": {
+   "tintes": {
+    "*": [
+     0.84,
+     0.86,
+     0.9
+    ]
+   },
+   "luz": {
+    "intensidad": 0.2
+   },
+   "velo": {
+    "color": [
+     0.84,
+     0.86,
+     0.9
+    ],
+    "alfa": 0.3
+   },
+   "particulas": {
+    "intensidad": 0.7
+   }
+  },
+  "dia/eclipse": {
+   "tintes": {
+    "*": [
+     0.42,
+     0.44,
+     0.58
+    ]
+   },
+   "luz": {
+    "intensidad": 1,
+    "fase": 0
+   },
+   "velo": {
+    "color": [
+     0.12,
+     0.12,
+     0.24
+    ],
+    "alfa": 0.18
+   }
+  },
+  "noche": {
+   "cuando": {
+    "hora": [
+     19.5,
+     7
+    ]
+   },
+   "escena": "/e/forest-hero-noche/mol/L07_Noche.mol"
+  },
+  "amanecer": {
+   "_nota": "E13: noche→alba; el sol asoma por la silla entre las dos sierras"
+  },
+  "amanecer/noche": {
+   "tintes": {
+    "*": [
+     0.3,
+     0.36,
+     0.66
+    ],
+    "cielo": [
+     0.16,
+     0.2,
+     0.48
+    ],
+    "nube1": [
+     0.22,
+     0.26,
+     0.5
+    ],
+    "nube2": [
+     0.22,
+     0.26,
+     0.5
+    ],
+    "suelo": [
+     0.55,
+     0.55,
+     0.7
+    ],
+    "micelio": [
+     1,
+     1,
+     1
+    ],
+    "semilla": [
+     0.8,
+     0.85,
+     0.9
+    ],
+    "niebla": [
+     0.3,
+     0.34,
+     0.62
+    ]
+   },
+   "luz": {
+    "intensidad": 0,
+    "fase": 0.5,
+    "posicion": [
+     0.078,
+     0.3
+    ]
+   },
+   "velo": {
+    "color": [
+     0.02,
+     0.03,
+     0.1
+    ],
+    "alfa": 0.1
+   },
+   "particulas": {
+    "intensidad": 1,
+    "color": [
+     0.55,
+     1.0,
+     0.55
+    ]
+   }
+  },
+  "amanecer/noche_clara": {
+   "hereda_de": "amanecer/noche",
+   "tintes": {
+    "niebla": [
+     0.66,
+     0.7,
+     0.93
+    ]
+   }
+  },
+  "amanecer/alba": {
+   "tintes": {
+    "*": [
+     0.84,
+     0.74,
+     0.76
+    ],
+    "cielo": [
+     1.0,
+     0.74,
+     0.62
+    ],
+    "sol": [
+     1.2,
+     1.05,
+     0.8
+    ],
+    "nube1": [
+     1.0,
+     0.76,
+     0.7
+    ],
+    "nube2": [
+     1.0,
+     0.76,
+     0.7
+    ],
+    "montanas": [
+     0.7,
+     0.56,
+     0.74
+    ],
+    "suelo": [
+     0.82,
+     0.74,
+     0.72
+    ],
+    "micelio": [
+     1,
+     1,
+     1
+    ],
+    "semilla": [
+     1,
+     1,
+     1
+    ],
+    "niebla": [
+     1.0,
+     0.93,
+     0.92
+    ]
+   },
+   "luz": {
+    "intensidad": 1,
+    "fase": 0.5,
+    "posicion": [
+     0.078,
+     0.12
+    ]
+   },
+   "velo": {
+    "color": [
+     1.0,
+     0.62,
+     0.3
+    ],
+    "alfa": 0.08
+   },
+   "particulas": {
+    "intensidad": 1,
+    "color": [
+     1.0,
+     0.86,
+     0.45
+    ]
+   }
+  },
+  "amanecer/alba_oscura": {
+   "hereda_de": "amanecer/alba",
+   "tintes": {
+    "niebla": [
+     0.34,
+     0.33,
+     0.58
+    ]
+   }
   }
+ }
 }
