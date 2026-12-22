@@ -277,8 +277,9 @@ export class MoldeojsViewComponent implements OnInit {
    * SALIDA «BOSQUE» (ETF, Entrar al Forest — FCA 22-dic-2026): con `?salida=bosque` CUALQUIER .mol, sin tocarlo, se deja mostrar dentro del
    * bosque de su autor. El bosque (bosque3d) lee `window.moSalidaBosque` del iframe: `lienzo` = el cuadro (fondo transparente),
    * `cuadro` = nº del último dibujado, `ritmo` = cuadros por segundo pedidos (0 = en pausa, 60 = libre).
+   * En un casco el navegador puede frenar el reloj de la ventana: con `guiado` la obra no lo usa y dibuja cuando el bosque llama a `pedir()`.
    */
-  private salida: any = (() => { try { return new URLSearchParams(window.location.search).get("salida") == "bosque" ? { lienzo: null, cuadro: 0, ritmo: 24, t: 0 } : null; } catch (e) { return null; } })();
+  private salida: any = (() => { try { return new URLSearchParams(window.location.search).get("salida") == "bosque" ? { lienzo: null, cuadro: 0, ritmo: 24, t: 0, guiado: false, pedir: () => this.cuadro() } : null; } catch (e) { return null; } })();
 
   /** con `?salida=vr` el ritmo lo da three (en el casco, la sesión WebXR): ver mo-salida-vr.ts */
   private vr: moSalidaVR = null;
@@ -286,7 +287,7 @@ export class MoldeojsViewComponent implements OnInit {
   public animate() {
     //console.log("animate");
     window.requestAnimationFrame(_=>this.animate() );
-    this.cuadro();
+    if (!this.salida || !this.salida.guiado) this.cuadro();
   }
 
   private cuadro() {
