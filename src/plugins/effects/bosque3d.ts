@@ -1,7 +1,7 @@
 import * as MO from "moldeojs";
 import * as THREE from "three";
 import { moCacheBust } from "../../app/mo-cache-bust";
-import { arbol, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
+import { arbol, colonia, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
 import { pfGenealogia } from "./particlesfractalgpu";
 
 /**
@@ -21,7 +21,7 @@ export enum moBosque3dParamIndex { B3_INLET = 0, B3_OUTLET, B3_SCRIPT, B3_ALPHA,
 const BR = `uniform float niebla;float bruma(float z){return exp(-max(0.,z-6.)*niebla);}`;
 const VH = `attribute vec3 c;attribute float u,f;uniform float t,g;uniform vec3 tinte;varying vec3 v;${BR}void main(){float s=fract(u*.9-t*.06+f);float p=smoothstep(.93,1.,s);float b=mix(.10,.032,smoothstep(.04,.24,u))+.075*smoothstep(.56,.82,u);vec4 m=modelViewMatrix*vec4(position,1.);v=c*tinte*(b+p*mix(.5,.22,step(.2,u)*step(u,.58)))*g*bruma(-m.z);gl_Position=projectionMatrix*m;}`;
 const FH = `varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}`;
-const VP = `attribute vec3 c;attribute float f;uniform float t,px,g;uniform vec3 tinte;varying vec3 v;${BR}void main(){vec3 p=position+.03*vec3(sin(t*.8+f*40.),cos(t*.7+f*31.),sin(t*.6+f*23.));vec4 m=modelViewMatrix*vec4(p,1.);v=c*tinte*(.42+.3*sin(t*1.3+f*50.))*g*bruma(-m.z);gl_PointSize=min(px*26.,px*(1.+fract(f*7.)*2.2)*30./-m.z);gl_Position=projectionMatrix*m;}`;
+const VP = `attribute vec3 c;attribute float f;uniform float t,px,g,w;uniform vec3 tinte;varying vec3 v;${BR}void main(){vec3 p=position+w*.03*vec3(sin(t*17.+f*90.),.4*sin(t*21.+f*70.),cos(t*19.+f*60.))+.03*vec3(sin(t*.8+f*40.),cos(t*.7+f*31.),sin(t*.6+f*23.));vec4 m=modelViewMatrix*vec4(p,1.);v=c*tinte*(.42+.3*sin(t*(1.3+w*11.)+f*50.))*g*bruma(-m.z);gl_PointSize=min(px*26.,px*(1.+fract(f*7.)*2.2)*30./-m.z);gl_Position=projectionMatrix*m;}`;
 const FP = `varying vec3 v;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(v*pow(max(0.,1.-r),1.8),1.);}`;
 const mezcla = (a: number[], b: number[], t: number) => a.map((x, i) => x + (b[i] - x) * t);
 
@@ -69,22 +69,24 @@ export class moEffectBosque3d extends MO.moEffect {
 
   // ---------------------------------------------------------------- construcción
   private geo(o: any): any { const g = new THREE.BufferGeometry(); for (const k of Object.keys(o)) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(o[k][0]), o[k][1])); return g; }
-  private mat(vs: string, fs: string, g: number): any {
-    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: Object.assign({ g: { value: g } }, this.un), vertexShader: vs, fragmentShader: fs });
+  private mat(vs: string, fs: string, g: number, w = 0): any {
+    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: Object.assign({ g: { value: g }, w: { value: w } }, this.un), vertexShader: vs, fragmentShader: fs });
   }
   private malla(A: any, salto: number, paso: number, g: number): any {
     const E = this.E, P: number[] = [], K: number[] = [], U: number[] = [], F: number[] = [], Q: number[] = [], KQ: number[] = [], FQ: number[] = [];
-    const col = (c: number, v: number) => c < 1 ? mezcla(E.colorRaiz, E.colorTronco, c) : mezcla(E.colorTronco, mezcla(E.colorHoja, E.colorViva, v), Math.pow(c - 1, 1.3));
+    const V: any = A.vida ? A.vida.P : {}; if (A.vida) g *= Math.min(1, .16 + A.radio * 3.2) * Math.min(1, Math.pow(500 / A.hilos.length, .8));   // tronco fino = los mismos hilos más juntos: menos brillo
+    const hoja = (v: number) => mezcla(V.hoja || E.colorHoja, E.colorViva, v * (V.hoja ? .25 : 1)), tr = V.corteza || E.colorTronco;
+    const col = (c: number, v: number) => c < 1 ? mezcla(E.colorRaiz, tr, c) : mezcla(tr, hoja(v), Math.pow(c - 1, 1.3));
     A.hilos.forEach((h: any, k: number) => {
       if (k % salto) return; const n = h.pts.length / 4;
       for (let i = 0; i < n - 1; i += paso) for (const j of [i, Math.min(n - 1, i + paso)]) {
         P.push(h.pts[j * 4], h.pts[j * 4 + 1], h.pts[j * 4 + 2]); K.push(...col(h.pts[j * 4 + 3], h.viva)); U.push(j / (n - 1)); F.push(h.fase);
       }
-      for (const b of [1, 3, 6, 10, 15]) { const i = h.pts.length - 4 * b; Q.push(h.pts[i], h.pts[i + 1], h.pts[i + 2]); KQ.push(...mezcla(E.colorHoja, E.colorViva, h.viva)); FQ.push(h.fase + b * .13); }
+      for (const b of [1, 3, 6, 10, 15]) { const i = h.pts.length - 4 * b; Q.push(h.pts[i], h.pts[i + 1], h.pts[i + 2]); KQ.push(...hoja(h.viva)); FQ.push(h.fase + b * .13); }
     });
     const o = new THREE.Group();
     o.add(new THREE.LineSegments(this.geo({ position: [P, 3], c: [K, 3], u: [U, 1], f: [F, 1] }), this.mat(VH, FH, g)));
-    o.add(new THREE.Points(this.geo({ position: [Q, 3], c: [KQ, 3], f: [FQ, 1] }), this.mat(VP, FP, Math.sqrt(g))));
+    o.add(new THREE.Points(this.geo({ position: [Q, 3], c: [KQ, 3], f: [FQ, 1] }), this.mat(VP, FP, Math.sqrt(g), V.tiembla || 0)));
     return o;
   }
   private cartel(texto: string, color: string, alto: number, x: number, y: number, z: number, max: number, accion: any = null) {
@@ -107,6 +109,7 @@ export class moEffectBosque3d extends MO.moEffect {
     for (const o of this.T) {
       const A: any = o.A = arbol(o.d, this.E), G: any = new THREE.LOD(); G.addLevel(this.malla(A, 1, 1, 1), 0); G.addLevel(this.malla(A, 3, 3, 2.4), tactil ? 7 : 13);
       G.position.set(o.x, 0, o.z); this.bosque.add(G);
+      for (const q of colonia(o.d, this.E)) { const H: any = new THREE.LOD(); H.addLevel(this.malla(q.A, 1, 2, 1.3), 0); H.addLevel(this.malla(q.A, 3, 4, 3), tactil ? 5 : 9); H.position.set(o.x + q.x, 0, o.z + q.z); this.bosque.add(H); }   // temblón: muchos troncos, una raíz
       for (const h of A.trepadoras) {
         const inv = h.estado == "invited", n = h.pts.length, l = new THREE.Line(this.geo({ position: [h.pts, 3] }), new THREE.LineBasicMaterial({ color: 0xff7fb4, transparent: true, depthWrite: false, opacity: inv ? .55 : .95 }));
         l.position.copy(G.position); this.bosque.add(l); this.cartel(h.n, "#f3a6c8", .13, o.x + h.pts[n - 3], h.pts[n - 2], o.z + h.pts[n - 1], 5, { ir: o });
