@@ -1,6 +1,6 @@
 import * as MO from "moldeojs";
 import * as THREE from "three";
-import { MemoriaViva } from "./memoria-viva";
+import { MemoriaViva, marcoDe } from "./memoria-viva";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter";
 import { STLExporter } from "three/examples/jsm/exporters/STLExporter";
@@ -67,6 +67,7 @@ import { moVisDe } from "../../app/mo-visual";
  *   texture_memoria (TEXTURE) + escala_memoria (0..1, 22-dic): MEMORIA ESCALAR, ver MEMO. Puntos, líneas y tela; sólo motor GPU.
  *     `video_memoria` (TXT) = .mp4/.webm del proyecto, en bucle y sin sonido; mientras carga se ve `texture_memoria`.
  *     También una textura en vivo con nombre: `LIVEIN0` = la cámara (la abre el efecto `camera`), `MPPERSONA0` = la persona recortada (recurso `mediapipe`).
+ *     `memoria_espejo` 1 = como en un espejo; `memoria_ajuste` 0 = estirar al cuadrado, 1 = cubrir (recorta al centro, no deforma).
  *     Si la imagen se mueve (video, canvas) se reescribe en cada cuadro (memoria-viva.ts) y `recuerdo_grueso` / `recuerdo_fino` (segundos, 0 = sólo
  *     el presente) dicen cuánto tarda en olvidar la primera y la última generación.
  *   reposo (0..1, 18-nov): resorte de cada célula hacia su LUGAR DE GRILLA ((i+½)/N − ½, (j+½)/N − ½, 0) — 12 %·reposo por
@@ -1029,7 +1030,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
 
   /** textura de un param TEXTURE, o null si no está en el .cfg / vale "default" / la imagen no cargó */
   /** memoria escalar: `texture_memoria` se escribe una vez por imagen y grilla; `escala_memoria` 0..1 = cuántas generaciones se leen */
-  private memoIm: any = null; private memoN = 0; private memoTex: any = null;
+  private memoIm: any = null; private memoMk = ""; private memoN = 0; private memoTex: any = null;
   /** la textura del video de `video_memoria`, o null si no hay, todavía no cargó o falló (avisa una vez) */
   private vid: any = null; private vidTx: any = null; private vidDe = "";
   private videoMemoria(): any {
@@ -1050,18 +1051,20 @@ export class moEffectParticlesFractal extends MO.moEffect {
   private memoViva: MemoriaViva | null = null; private memoNo = false; private memoT = 0;
   private recordar(U: any, lU: any) {
     const tx = this.videoMemoria() || this.texParam("texture_memoria"), N = this.N, mueve = !!tx && /^(VIDEO|CANVAS)$/.test(tx.image.tagName || "") && this.modo == "gpu" && !this.memoNo; let g = -1;
+    const im = tx && tx.image, iw = im ? im.videoWidth || im.width : 1, ih = im ? im.videoHeight || im.height : 1, marco = marcoDe(iw, ih, this.num("memoria_ajuste", 0) > .5, this.num("memoria_espejo", 0) > .5), mk = marco.join();
     if (this.memoViva && (!mueve || this.memoViva.N != N)) { this.memoViva.dispose(); this.memoViva = null; }
     if (mueve) {
       const R: any = this.RM.m_Renderer, now = performance.now(); if (!this.memoViva) { this.memoViva = MemoriaViva.crear(R, N); this.memoNo = !this.memoViva; }
-      if (this.memoViva) this.memoViva.escribir(R, tx, Math.min(.1, (now - this.memoT) / 1000), this.num("recuerdo_grueso", 0), this.num("recuerdo_fino", 0)); this.memoT = now;
+      if (this.memoViva) this.memoViva.escribir(R, tx, Math.min(.1, (now - this.memoT) / 1000), this.num("recuerdo_grueso", 0), this.num("recuerdo_fino", 0), marco); this.memoT = now;
     }
     const viva = this.memoViva ? this.memoViva.tex : null;
     if (tx) {
-      if (!viva && (this.memoIm !== tx.image || this.memoN != N)) {
-        this.memoIm = tx.image; this.memoN = N; if (this.memoTex) { this.memoTex.dispose(); this.memoTex = null; }
+      if (!viva && (this.memoIm !== tx.image || this.memoN != N || this.memoMk != mk)) {
+        this.memoIm = tx.image; this.memoN = N; this.memoMk = mk; if (this.memoTex) { this.memoTex.dispose(); this.memoTex = null; }
         try {
           const cv = document.createElement("canvas"); cv.width = cv.height = N; const x = cv.getContext("2d"); if (tx.flipY !== false) { x.translate(0, N); x.scale(1, -1); }
-          x.imageSmoothingQuality = "high"; x.drawImage(tx.image, 0, 0, N, N);
+          if (marco[0] < 0) { x.translate(N, 0); x.scale(-1, 1); }
+          const cw = iw * Math.abs(marco[0]), ch = ih * marco[1]; x.imageSmoothingQuality = "high"; x.drawImage(tx.image, (iw - cw) / 2, (ih - ch) / 2, cw, ch, 0, 0, N, N);
           const t = new THREE.DataTexture(pfMemoria(x.getImageData(0, 0, N, N).data, N), N, N, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; this.memoTex = t;
         } catch (e) { console.warn("particlesfractal: no pude escribir la memoria", e); }
       }
@@ -1442,7 +1445,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       // 3D (18-nov)
       ["angulo_z", "90"], ["orbita", "0"],
       // tela (18-nov): opacidad de la malla (× alpha)
-      ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"], ["escala_memoria", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"],
+      ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"], ["escala_memoria", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["memoria_espejo", "0"], ["memoria_ajuste", "0"],
       // malla para impresión / baldosas (8-dic): teselacion = sub-celdas por lado (interpola vértices y muestrea el relieve),
       // tiles_x × tiles_y = baldosas, tiles_gap = separación para VER el corte (altitude_amp = escala del relieve en z)
       ["teselacion", "1"], ["tiles_x", "1"], ["tiles_y", "1"], ["tiles_gap", "0"],
