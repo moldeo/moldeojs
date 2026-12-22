@@ -175,17 +175,19 @@ export class moEffectBosque3d extends MO.moEffect {
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
     this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
-    this.caminar(dt); this.camara(w / h);
+    const vr = (window as any).moSalidaVR, enVR = !!vr && vr.presente(); if (enVR) this.caminarVR(vr, dt); else this.caminar(dt);
+    this.camara(w / h);
     // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
-    const vr = (window as any).moSalidaVR, enVR = !!vr && vr.presente(), pie = enVR ? this.pos.clone() : null;
+    const pie = enVR ? this.pos.clone() : null;
     if (enVR) {
       if (this.viva) this.apagar(); this.cerrar();   // la obra viva y la ficha son HTML: dentro del casco no se ven
       const q = vr.espacio(this.Scene, pie.x, pie.z, this.yaw, pie.y); this.un.px.value = q.px / 900; this.un.fino.value = Math.max(.25, Math.min(1.5, q.px / 900));   // hilos de 1 pixel: con menos pixels por ojo se amontonan y se queman
      
       q.matriz.decompose(this.cam.position, this.cam.quaternion, new THREE.Vector3()); this.cam.fov = 100; this.cam.aspect = 1; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.pos.copy(this.cam.position);
-    }
+      this.apuntar(vr);
+    } else this.apuntado = [null, null];
     const ver = this.num("etiquetas", 1) > .5;
-    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max; if (s.visible) { const k = u.alto * Math.max(1, d / 6); s.scale.set(k * u.ar, k, 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
+    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max; if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = !!ir && u.max == 60 && this.apuntado.indexOf(ir) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
     this.ordenarCarteles(w, h); if (!enVR) this.injertar(dt, now); this.dibujar(dt, now);
     if (enVR) { this.pos.copy(pie); this.EndDraw(); return; }
     try { R.clearDepth(); } catch (e) {}
@@ -368,6 +370,32 @@ export class moEffectBosque3d extends MO.moEffect {
     }
     for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
     const r = Math.hypot(p.x, p.z); if (r > 34) { p.x *= 34 / r; p.z *= 34 / r; }
+  }
+  private apuntado: any[] = [null, null];
+  /** en el casco: palanca = caminar hacia donde se mira, palanca derecha a los lados = girar 30° alrededor de la cabeza, gatillo = saltar al árbol apuntado
+   *  (sin deslizar: marea menos). `pos` es el centro del cuarto; todo se calcula sobre la CABEZA, que puede estar corrida */
+  private caminarVR(vr: any, dt: number) {
+    const m = vr.mando(), p = this.pos, r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
+    this.viaje = null; p.y = this.num("altura_ojos", 1.6);
+    let h = r(this.yaw); if (m.giro) { const n = r(this.yaw + m.giro); p.x += h[0] - n[0]; p.z += h[1] - n[1]; this.yaw += m.giro; h = n; }
+    const a = this.yaw + m.mira, v = Math.min(2, this.num("velocidad", 3.2)) * dt; let x = p.x + h[0], z = p.z + h[1];
+    x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;
+    const o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
+    if (o && o.A) { const k = o.A.brote ? 1.7 : 3.2, dx = x - o.x, dz = z - o.z, l = Math.hypot(dx, dz) || 1; if (l > k) { x = o.x + dx / l * k; z = o.z + dz / l * k; } }
+    if (m.avanza || m.lado || o) {   // sólo al moverse con el control: el paso de verdad, en el cuarto, no se corrige (marea)
+      for (const t of this.T) { if (!t.A) continue; const dx = x - t.x, dz = z - t.z, l = Math.hypot(dx, dz), q = t.A.radio * 1.8 + .3; if (l < q && l > 0) { x = t.x + dx / l * q; z = t.z + dz / l * q; } }
+      const l = Math.hypot(x, z); if (l > 34) { x *= 34 / l; z *= 34 / l; }
+    }
+    p.x = x - h[0]; p.z = z - h[1];
+  }
+  /** qué árbol señala cada mano: el tronco más cercano al rayo, con un margen de unos 5° */
+  private apuntar(vr: any) {
+    const v = new THREE.Vector3(); this.apuntado = [null, null];
+    vr.rayos().forEach((q: any, i: number) => {
+      if (!q) return; let m = .09, lejos = 3;
+      for (const o of this.T) { if (!o.A) continue; for (let k = 0; k <= 24; k++) { v.set(o.x, o.A.alto * k / 24, o.z).sub(q.de); const l = v.length(), g = v.angleTo(q.hacia); if (g < m) { m = g; this.apuntado[i] = o; lejos = l; } } }
+      vr.largo(i, lejos, !!this.apuntado[i]);
+    });
   }
   /** fuera del modo Edit, sobre el lienzo y sólo si se está dibujando */
   private activo(e: any): boolean {
