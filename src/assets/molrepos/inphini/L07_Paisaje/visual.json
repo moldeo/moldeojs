@@ -189,6 +189,18 @@
     ]
    }
   },
+  "amanecer/noche_dormida": {
+   "hereda_de": "amanecer/noche",
+   "capas": {
+    "micelio": 0.12
+   }
+  },
+  "amanecer/noche_clara_dormida": {
+   "hereda_de": "amanecer/noche_clara",
+   "capas": {
+    "micelio": 0.12
+   }
+  },
   "amanecer/alba": {
    "tintes": {
     "*": [

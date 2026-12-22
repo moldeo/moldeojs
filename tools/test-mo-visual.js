@@ -101,4 +101,10 @@ t("contexto con ahora= simulado (hora LOCAL)", () => {
   const c = V.moVisContextoDe("2026-12-13T22:30:00");
   assert.strictEqual(c.hora, 22.5);
 });
+t("guion: varios nodos con sus tiempos; uno solo = como antes", () => {
+  assert.deepStrictEqual(V.moVisGuion("amanecer/alba", "9"), [{ ruta: "amanecer/alba", seg: 9 }]);
+  assert.deepStrictEqual(V.moVisGuion("a, b,c", "3,6").map((g) => g.seg), [3, 6, 6]);
+  assert.strictEqual(V.moVisGuion("a", null)[0].seg, 8);
+  assert.deepStrictEqual(V.moVisGuion(null, "3"), []);
+});
 console.log(n, "tests OK");
