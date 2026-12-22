@@ -2,6 +2,7 @@ import * as MO from "moldeojs";
 import * as THREE from "three";
 import { moCacheBust } from "../../app/mo-cache-bust";
 import { arbol, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
+import { pfGenealogia } from "./particlesfractalgpu";
 
 /**
  * bosque3d — «Entrar al Forest» (FCA 22-dic-2026): los proyectos de un autor como un bosque que se camina en primera persona.
@@ -12,7 +13,7 @@ import { arbol, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
  * árbol = proyecto · rama = pieza · raíz = tarea · hilo rosa = colaborador (corto si todavía no aceptó) · sin piezas = brote.
  * PARÁMETROS: `tronco` proporción del tronco (alto desnudo y grosor; 1 = primer dibujo) · `apertura` de las ramas · `torsion` ·
  *   `hilos` por pieza · `savia` velocidad de la luz que sube · `bruma` · `etiquetas` · `velocidad` al caminar · `altura_ojos` · `giro` automático.
- * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
+ * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. Es una escena en perspectiva (base para VR).
  */
 export enum moBosque3dParamIndex { B3_INLET = 0, B3_OUTLET, B3_SCRIPT, B3_ALPHA, B3_COLOR, B3_SYNC, B3_PHASE, B3_BLENDING, B3_FIRST_CUSTOM }
@@ -24,6 +25,7 @@ const VP = `attribute vec3 c;attribute float f;uniform float t,px,g;uniform vec3
 const FP = `varying vec3 v;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(v*pow(max(0.,1.-r),1.8),1.);}`;
 const mezcla = (a: number[], b: number[], t: number) => a.map((x, i) => x + (b[i] - x) * t);
 
+const v2 = (n: number) => (n || 0).toFixed(1);
 export class moEffectBosque3d extends MO.moEffect {
   RM: MO.moRenderManager; GL: MO.moGLManager; Scene: any;
   public datos: any = null; public datosUrl: string = null; public error = ""; public construidos = 0;
@@ -31,7 +33,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private cam: any; private bosque: any; private T: any[] = []; private carteles: any[] = [];
   private un: any = { t: { value: 0 }, px: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
   private clave = ""; private armado = 0; private lastT = 0; private drawT = 0; private bound = false;
-  private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private tam = { w: 1, h: 1 };
+  private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private viva: any = null; private elegidaT = 0; private soySalida = /[?&]salida=bosque/.test(window.location.search); private tam = { w: 1, h: 1 };
 
   constructor() { super(); this.SetName("bosque3d"); }
 
@@ -98,6 +100,7 @@ export class moEffectBosque3d extends MO.moEffect {
     o.traverse((c: any) => { if (c.geometry && !c.isSprite) c.geometry.dispose(); if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); } });
   }
   private construir() {
+    this.apagar();
     if (this.bosque) { this.Scene.remove(this.bosque); this.limpiar(this.bosque); }
     this.bosque = new THREE.Group(); this.Scene.add(this.bosque); this.carteles = [];
     const tactil = window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
@@ -109,11 +112,12 @@ export class moEffectBosque3d extends MO.moEffect {
         l.position.copy(G.position); this.bosque.add(l); this.cartel(h.n, "#f3a6c8", .13, o.x + h.pts[n - 3], h.pts[n - 2], o.z + h.pts[n - 1], 5, { ir: o });
       }
       this.cartel(o.d.nombre, "#f1fbf8", .2, o.x, A.alto + (A.brote ? .35 : 1.9), o.z, 60, { ir: o });
-      for (const x of A.ramas) this.cartel(x.n, "#d6efe9", .14, o.x + x.punta[0], x.punta[1] + .5, o.z + x.punta[2], 7, { ficha: x, de: o.d });
+      for (const x of A.ramas) this.cartel(x.n, "#d6efe9", .14, o.x + x.punta[0], x.punta[1] + .5, o.z + x.punta[2], 9, { ficha: Object.assign({}, x, this.piezaDe(o.d, x)), de: o.d, punta: new THREE.Vector3(o.x + x.punta[0], x.punta[1], o.z + x.punta[2]) });
       if (o.d.raices.length) for (const x of A.raices) this.cartel(x.n.length > 38 ? x.n.slice(0, 36).trim() + "…" : x.n, "#e9b888", .12, o.x + x.punta[0], Math.max(.12, x.punta[1]), o.z + x.punta[2], 5.5, { ficha: x, de: o.d, raiz: true });
     }
     this.construidos++;
   }
+  private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug } : {}; }
   private fondo() {
     const s: number[] = [], e: number[] = [], r = azar(7);
     for (let i = 0; i < 9000; i++) { const a = i * 2.39996, d = 42 * Math.sqrt(i / 9000); s.push(Math.cos(a) * d, .05 * Math.sin(d * 2 + a), Math.sin(a) * d); }
@@ -126,6 +130,7 @@ export class moEffectBosque3d extends MO.moEffect {
   Draw(p_tempo: MO.moTempo, p_parentstate: MO.moEffectState = null): void {
     this.BeginDraw(p_tempo, p_parentstate);
     if (this.RM == undefined) { this.EndDraw(); return; }
+    if (this.viva && this.viva.abierta && performance.now() > this.viva.t) { this.lastT = 0; this.EndDraw(); return; }   // la obra ya tapa todo: el bosque descansa
     const R: any = this.RM.m_Renderer, now = performance.now(), dt = this.lastT ? Math.min(.05, (now - this.lastT) / 1000) : 0; this.lastT = now; this.drawT = now;
     if (!this.Scene) { this.Scene = new MO.moSceneNode(); this.fondo(); }
     const url = this.urlDatos(); if (url !== this.datosUrl) this.cargar(url);
@@ -144,7 +149,7 @@ export class moEffectBosque3d extends MO.moEffect {
     this.caminar(dt); this.camara(w / h);
     const ver = this.num("etiquetas", 1) > .5;
     for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max; if (s.visible) { const k = u.alto * Math.max(1, d / 6); s.scale.set(k * u.ar, k, 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
-    this.ordenarCarteles(w, h);
+    this.ordenarCarteles(w, h); this.injertar(dt, now);
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();
@@ -162,10 +167,71 @@ export class moEffectBosque3d extends MO.moEffect {
   /** clic o toque sin arrastrar (coordenadas del lienzo) */
   private tocar(x: number, y: number) {
     const s = this.carteles.find((c) => { const k = c.visible && c.userData.caja; return k && Math.abs(k.x - x) < k.a + 6 && Math.abs(k.y - y) < Math.max(k.b, 14) + 4; });
+    if (!s && this.viva && this.viva.malla) { const q = this.viva.a.punta.clone().project(this.cam), k = this.tam.h / 2 / Math.tan(this.cam.fov * Math.PI / 360) / this.viva.a.punta.distanceTo(this.pos); if (q.z < 1 && Math.abs((q.x + 1) / 2 * this.tam.w - x) < .7 * k && Math.abs((1 - q.y) / 2 * this.tam.h - y) < .45 * k) { this.verObra(this.viva.a); return; } }
     if (!s || !s.userData.accion) { this.cerrar(); return; }
-    const a = s.userData.accion; if (a.ir) this.ir(a.ir); else this.abrir(a);
+    const a = s.userData.accion; if (a.ir) this.ir(a.ir); else if (!a.raiz && this.urlObra(a.ficha)) this.verObra(a); else this.abrir(a);
   }
   public ir(o: any) { const k = o.A.brote ? 1.7 : 5.2, dx = this.pos.x - o.x, dz = this.pos.z - o.z, l = Math.hypot(dx, dz) || 1; this.viaje = { x: o.x + dx / l * k, z: o.z + dz / l * k, o }; }
+  private urlPieza(x: any): string { const u = "" + ((this.datos && this.datos.url_pieza) || ""); return /^(https:\/\/|\/[^\/])/.test(u) ? u.replace("{id}", encodeURIComponent(x.id)) : ""; }
+  /** la obra de una pieza con .mol: `url_obra` del .json con {mol} y {slug}. Sólo del MISMO servidor: va en un iframe. */
+  private urlObra(x: any): string {
+    const u = "" + ((this.datos && this.datos.url_obra) || ""); if (!u || !x || !x.mol) return "";
+    try { const f = new URL(u.replace(/\{mol\}/g, encodeURIComponent(x.mol)).replace(/\{slug\}/g, encodeURIComponent(x.slug || "")), window.location.href); return f.origin == window.location.origin && /^https?:$/.test(f.protocol) ? moCacheBust(f.href) : ""; } catch (e) { return ""; }
+  }
+  /** la obra VIVA de una pieza: un iframe con `&salida=bosque`. Cerrada = chiquita e invisible, su cuadro es la textura de la punta de la rama; abierta = pantalla completa. Es siempre la misma: no se reinicia */
+  private prender(a: any) {
+    this.apagar(); const u = this.urlObra(a.ficha); if (!u) return;
+    const d = document.createElement("div"), f = document.createElement("iframe");
+    d.id = "bosque3d-obra"; d.style.cssText = "position:fixed;inset:0;z-index:60;background:#04070b;opacity:0;visibility:visible;pointer-events:none";
+    f.title = a.ficha.n; f.tabIndex = -1; f.setAttribute("aria-hidden", "true"); f.allow = "autoplay; fullscreen; xr-spatial-tracking"; f.style.cssText = "position:absolute;left:0;top:0;border:0"; f.src = u + (u.indexOf("?") < 0 ? "?" : "&") + "salida=bosque";
+    const v: any = this.viva = { a, d, f, w: 512, h: 256, cuadro: -1, luz: 0, malla: null, abierta: false }; this.chica(v); d.appendChild(f); document.body.appendChild(d);
+    f.onload = () => { try { f.contentWindow.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); }); } catch (e) {} };
+  }
+  private chica(v: any) { v.f.style.width = v.w + "px"; v.f.style.height = v.h + "px"; }
+  private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); }
+  /** qué obra vive: la de la pieza más cercana que se está mirando (una sola a la vez, para no fundir la máquina) */
+  private injertar(dt: number, now: number) {
+    if (now - this.elegidaT > 400 && !(this.viva && this.viva.abierta)) {
+      this.elegidaT = now; let m: any = null, md = 30; const di = new THREE.Vector3(), v = new THREE.Vector3(); this.cam.getWorldDirection(di);
+      if (this.num("obras_vivas", 1) > .5 && !this.soySalida) for (const s of this.carteles) { const a = s.userData.accion; if (!a || !a.punta || !a.ficha.mol) continue; v.copy(a.punta).sub(this.pos); const l = v.length(), q = this.viva && this.viva.a == a; if (v.dot(di) / l < (q ? .3 : .6)) continue; const p = l * (1 + 14 * (1 - v.dot(di) / l)) * (q ? .8 : 1); if (p < md && l < 9) { md = p; m = a; } }
+      if (this.viva && this.viva.a != m) this.apagar(); if (m && !this.viva && !this.viaje) this.prender(m);
+    }
+    const v = this.viva; if (!v) return; let o: any = null; try { o = v.f.contentWindow.moSalidaBosque; } catch (e) {}
+    if (!o || !o.lienzo || o.cuadro < 3) return;
+    if (!v.malla) {
+      const x = new THREE.CanvasTexture(o.lienzo); x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.generateMipmaps = true;
+      // la obra se ve A TRAVÉS de la genealogía de Partículas Fractales: cada célula es una partícula que sale de su madre y lleva la imagen promediada a la escala de su generación
+      const N = 128, G = pfGenealogia(N), P: number[] = [], M: number[] = [], B: number[] = []; v.K = G.K;
+      for (let k = 0; k < N * N; k++) { P.push((k % N + .5) / N, (Math.floor(k / N) + .5) / N, 0); M.push((G.fi[k] + .5) / N, (G.fj[k] + .5) / N); B.push(Math.max(0, G.gb[k])); }
+      v.malla = new THREE.Points(this.geo({ position: [P, 3], madre: [M, 2], nace: [B, 1] }), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: x }, luz: { value: 0 }, gen: { value: 0 }, foco: { value: 1 }, t: this.un.t },
+        vertexShader: "uniform sampler2D map;uniform float luz,gen,foco,t;attribute vec2 madre;attribute float nace;varying vec4 c;void main(){float viva=clamp(gen-nace+1.,0.,1.);vec2 q=mix(madre,position.xy,viva*viva*(3.-2.*viva));float lado=pow(2.,gen*.5);q=min(vec2(1.),q+.5/lado-.0039);vec3 k=texture2DLod(map,q,max(0.,9.-gen*.5)).rgb;vec3 fo=texture2DLod(map,vec2(.5),9.).rgb;float cl=smoothstep(.5,.72,dot(fo,vec3(.3,.59,.11)));vec3 ti=k/max(.05,max(k.r,max(k.g,k.b)));ti=mix(vec3(dot(ti,vec3(.333))),ti,2.2);k=mix(k,clamp(ti,0.,1.5)*smoothstep(.03,.28,distance(k,mix(fo,vec3(1.),.35))),cl);float l=dot(k,vec3(.3,.59,.11));vec2 e=(q-.5)*2.;float r=length(e),b=1.-smoothstep(.62,1.,r);vec3 p=vec3((q-.5)*vec2(1.5,.86),(l-.3)*.28*b);p.xy+=.012*vec2(sin(t+q.y*21.),cos(t*.8+q.x*17.));vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(foco*1.12/lado/-m.z,1.,90.);c=vec4(k*b*luz*(viva>0.?1.:0.)*.8,1.);if(viva<=0.||b<=0.)gl_Position=vec4(2.,2.,2.,1.);}",
+        fragmentShader: "varying vec4 c;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c.rgb*(1.-smoothstep(.35,1.,r)),1.);}" }));
+      v.malla.frustumCulled = false; v.gen = 0;
+      v.malla.position.copy(v.a.punta); v.malla.renderOrder = 5; this.bosque.add(v.malla);
+    }
+    v.luz = Math.min(1, v.luz + dt * .8); v.malla.material.uniforms.luz.value = v.luz; v.malla.quaternion.copy(this.cam.quaternion);
+    // cercanía ⇒ generaciones vivas: lejos la recuerda en grueso, cerca se subdivide
+    const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)); v.gen += (g - v.gen) * (1 - Math.exp(-dt * 1.4)); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.foco.value = this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan(this.cam.fov * Math.PI / 360);
+    if (o.cuadro != v.cuadro && o.lienzo.width == v.w && o.lienzo.height == v.h) { v.cuadro = o.cuadro; v.malla.material.uniforms.map.value.needsUpdate = true; }
+  }
+  /** clic: la MISMA obra crece desde su rama hasta ocupar la pantalla; el bosque descansa y se vuelve al mismo lugar */
+  private verObra(a: any) {
+    this.cerrar(); this.viaje = null; this.tecla = {}; if (!this.viva || this.viva.a != a) this.prender(a); const v = this.viva; if (!v || v.abierta) return;
+    const q = a.punta.clone().project(this.cam), px = (q.x + 1) * 50, py = (1 - q.y) * 50, quieto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, d = v.d, b = document.createElement("div");
+    clearTimeout(v.fin); if (v.barra) v.barra.remove(); v.abierta = true; v.px = px; v.py = py; v.ms = quieto ? 0 : 900; v.foco = document.activeElement; v.t = performance.now() + v.ms;
+    v.f.style.width = v.f.style.height = "100%"; v.f.removeAttribute("aria-hidden"); v.f.tabIndex = 0; try { v.f.contentWindow.moSalidaBosque.ritmo = 60; } catch (e) {}
+    b.style.cssText = "position:absolute;left:16px;top:16px;display:flex;flex-wrap:wrap;gap:8px;font:500 14px/1.2 system-ui,sans-serif"; const est = "background:rgba(11,21,27,.86);color:#eef9f6;border:0;border-radius:20px;padding:11px 16px;font:inherit;text-decoration:none;cursor:pointer";
+    const w = document.createElement("button"); w.textContent = "← Volver al bosque"; w.style.cssText = est; w.onclick = () => this.cerrarObra(); b.appendChild(w);
+    const u = this.urlPieza(a.ficha); if (u) { const l = document.createElement("a"); l.textContent = "Abrir en el Studio"; l.href = u; l.target = "_blank"; l.rel = "noopener"; l.style.cssText = est; b.appendChild(l); }
+    v.barra = b; d.insertBefore(b, null); d.setAttribute("role", "dialog"); d.setAttribute("aria-label", a.ficha.n);
+    d.style.transition = "none"; d.style.clipPath = "circle(0% at " + px + "% " + py + "%)"; d.style.opacity = "1"; d.style.pointerEvents = "auto"; d.getBoundingClientRect();
+    d.style.transition = "clip-path " + v.ms + "ms cubic-bezier(.3,0,.2,1)"; d.style.clipPath = "circle(150% at " + px + "% " + py + "%)"; w.focus({ preventScroll: true });
+  }
+  private cerrarObra() {
+    const v = this.viva; if (!v || !v.abierta) return; v.abierta = false; v.d.style.pointerEvents = "none"; v.d.style.clipPath = "circle(0% at " + v.px + "% " + v.py + "%)"; v.d.removeAttribute("role");
+    v.fin = setTimeout(() => { if (v.abierta) return; if (v.barra) v.barra.remove(); v.d.style.transition = "none"; v.d.style.opacity = "0"; v.d.style.clipPath = "none"; v.f.setAttribute("aria-hidden", "true"); v.f.tabIndex = -1; this.chica(v); try { v.f.contentWindow.moSalidaBosque.ritmo = 24; } catch (e) {} }, v.ms);
+    try { window.focus(); if (v.foco) v.foco.focus({ preventScroll: true }); } catch (e) {}
+  }
   private cerrar() { if (this.panel) { this.panel.remove(); this.panel = null; } }
   private abrir(a: any) {
     this.cerrar(); const x = a.ficha, p = document.createElement("div"), add = (t: string, txt: string, css = "") => { const e = document.createElement(t); e.textContent = txt; e.style.cssText = css; p.appendChild(e); return e as any; };
@@ -175,7 +241,7 @@ export class moEffectBosque3d extends MO.moEffect {
     add("h2", x.n, "margin:0 28px 6px 0;font-size:21px;line-height:1.2;font-weight:650;color:#f1fbf8"); add("p", (a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "margin:4px 0;color:#a9c6c2");
     if (!a.raiz) {
       if (fecha(x.c)) add("p", "Creada el " + fecha(x.c), "margin:4px 0;color:#a9c6c2"); if (x.w != x.c && fecha(x.w)) add("p", "Último cambio: " + fecha(x.w), "margin:4px 0;color:#a9c6c2");
-      const u = "" + ((this.datos && this.datos.url_pieza) || ""); if (/^(https:\/\/|\/[^\/])/.test(u)) { const l = add("a", "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u.replace("{id}", encodeURIComponent(x.id)); l.target = "_blank"; l.rel = "noopener"; }
+      const u = this.urlPieza(x); if (u) { const l = add("a", "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u; l.target = "_blank"; l.rel = "noopener"; }
     }
     document.body.appendChild(p); this.panel = p;
   }
@@ -208,6 +274,7 @@ export class moEffectBosque3d extends MO.moEffect {
     try { (R.domElement as HTMLElement).style.touchAction = "none"; } catch (x) {}
     const escribe = (e: any) => { const t = e.target; return !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); };
     window.addEventListener("keydown", (e: KeyboardEvent) => { if (performance.now() - this.drawT > 500 || escribe(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key == "Escape") this.cerrar(); const te = (window as any).moTouchEdit; if (te && te.enabled) return; if (/^(Key[WASD]|Arrow)/.test(e.code)) { this.tecla[e.code] = 1; e.preventDefault(); } });
+    window.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); });
     window.addEventListener("keyup", (e: KeyboardEvent) => { this.tecla[e.code] = 0; });
     window.addEventListener("blur", () => { this.tecla = {}; this.dedos = {}; });
     window.addEventListener("pointerdown", (e: PointerEvent) => { if (!this.activo(e) || e.button > 0) return; this.dedos[e.pointerId] = { x: e.clientX, y: e.clientY }; this.toque = Object.keys(this.dedos).length == 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null; });
@@ -215,14 +282,14 @@ export class moEffectBosque3d extends MO.moEffect {
     const up = (e: PointerEvent) => { const q = this.toque; if (q && q.id == e.pointerId && e.type == "pointerup" && performance.now() - q.t < 600) { const b = (R.domElement as HTMLElement).getBoundingClientRect(); this.tocar((e.clientX - b.left) / b.width * this.tam.w, (e.clientY - b.top) / b.height * this.tam.h); } this.toque = null; delete this.dedos[e.pointerId]; }; window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   }
   /** para el test headless */
-  public estado(): any { return { url: this.datosUrl, error: this.error, arboles: this.T.length, hilos: this.T.reduce((s, o) => s + (o.A ? o.A.hilos.length : 0), 0), carteles: this.carteles.length, construidos: this.construidos, tronco: this.E.tronco, x: this.pos.x, z: this.pos.z }; }
+  public estado(): any { return { url: this.datosUrl, error: this.error, arboles: this.T.length, hilos: this.T.reduce((s, o) => s + (o.A ? o.A.hilos.length : 0), 0), carteles: this.carteles.length, construidos: this.construidos, viva: this.viva ? this.viva.a.ficha.n + (this.viva.malla ? " (en la rama, generación " + v2(this.viva.gen) + ")" : " (cargando)") : "", tronco: this.E.tronco, x: this.pos.x, z: this.pos.z }; }
 
   Update(p_Event: MO.moEventList): void { super.Update(p_Event); }
   GetDefinition(p_configdefinition?: MO.moConfigDefinition): MO.moConfigDefinition {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"]];
+    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();

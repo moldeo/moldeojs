@@ -235,7 +235,8 @@ export class MoldeojsViewComponent implements OnInit {
             this.rendererElement = RenderMan.m_Renderer.domElement;
             this.hostElement.nativeElement.appendChild( this.rendererElement );
             RenderMan.m_Renderer.clear();
-            this.test = 0;
+            if (this.salida) { this.salida.lienzo = this.rendererElement; this.test = this.testmax; (window as any).moSalidaBosque = this.salida; }
+            else this.test = 0;
             this.animate();
           }
         }
@@ -270,10 +271,21 @@ export class MoldeojsViewComponent implements OnInit {
     return this.MoldeoCS.m_Console;
   }
 
+  /**
+   * SALIDA «BOSQUE» (ETF, Entrar al Forest — FCA 22-dic-2026): con `?salida=bosque` CUALQUIER .mol, sin tocarlo, se deja mostrar dentro del
+   * bosque de su autor. El bosque (bosque3d) lee `window.moSalidaBosque` del iframe: `lienzo` = el cuadro (fondo transparente),
+   * `cuadro` = nº del último dibujado, `ritmo` = cuadros por segundo pedidos (0 = en pausa, 60 = libre).
+   */
+  private salida: any = (() => { try { return new URLSearchParams(window.location.search).get("salida") == "bosque" ? { lienzo: null, cuadro: 0, ritmo: 24, t: 0 } : null; } catch (e) { return null; } })();
+
   public animate() {
     //console.log("animate");
     window.requestAnimationFrame(_=>this.animate() );
 
+    if (this.salida) {
+      const o = this.salida, n = performance.now(); if (!(o.ritmo > 0)) return;
+      if (o.ritmo < 60 && n - o.t < 1000 / o.ritmo - 4) return; o.t = n; o.cuadro++;
+    }
     if(!this.lastCalledTime) {
        this.lastCalledTime = ( performance || Date ).now();
        this.fps = 0;
