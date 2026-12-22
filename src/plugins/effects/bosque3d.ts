@@ -13,6 +13,7 @@ import { pfGenealogia } from "./particlesfractalgpu";
  * árbol = proyecto · rama = pieza · raíz = tarea · hilo rosa = colaborador (corto si todavía no aceptó) · sin piezas = brote.
  * PARÁMETROS: `tronco` proporción del tronco (alto desnudo y grosor; 1 = primer dibujo) · `apertura` de las ramas · `torsion` ·
  *   `hilos` por pieza · `savia` velocidad de la luz que sube · `bruma` · `etiquetas` · `velocidad` al caminar · `altura_ojos` · `giro` automático.
+ * DIBUJOS: la viñeta de cada pieza hecha línea en la punta de su rama (`url_dibujo` del .json con {id}, y `dibujo: true` en la pieza); sin viñeta = espiral. `dibujos` 0 los apaga; `obras_vivas` 0 apaga las obras.
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. Es una escena en perspectiva (base para VR).
  */
@@ -25,6 +26,22 @@ const VP = `attribute vec3 c;attribute float f;uniform float t,px,g,w;uniform ve
 const FP = `varying vec3 v;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(v*pow(max(0.,1.-r),1.8),1.);}`;
 const mezcla = (a: number[], b: number[], t: number) => a.map((x, i) => x + (b[i] - x) * t);
 
+/** transformada rápida de Fourier en el lugar (largo = potencia de 2) */
+function fft(re: Float64Array, im: Float64Array, inv: boolean) {
+  const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let l = 2; l <= n; l <<= 1) { const a = 2 * Math.PI / l * (inv ? 1 : -1), c = Math.cos(a), s = Math.sin(a), m = l >> 1;
+    for (let i = 0; i < n; i += l) { let u = 1, v = 0; for (let j = 0; j < m; j++) { const p = i + j, q = p + m, x = re[q] * u - im[q] * v, y = re[q] * v + im[q] * u; re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y; const w = u * c - v * s; v = u * s + v * c; u = w; } } }
+}
+/** el DIBUJO de una pieza: su viñeta hecha un solo recorrido cerrado { w, h, p: [x,y…], s: "0/1" salto entre trazos, c: colores }. Se guarda su espectro: dibujarlo es sumar armónicos */
+function espectro(D: any): any {
+  const N = D.p.length / 2; if (!(N >= 64) || N & (N - 1)) return null; const A = new Float64Array(N), B = new Float64Array(N), C = new Float32Array(N * 3), S = new Float32Array(N), k = 1.5 / Math.max(D.w, D.h * 1.5), nc = D.c.length / 3;
+  for (let i = 0; i < N; i++) { A[i] = (D.p[2 * i] - D.w / 2) * k; B[i] = (D.h / 2 - D.p[2 * i + 1]) * k; S[i] = D.s[i] == "1" ? 1 : 0; const j = Math.floor(i / N * nc) * 3, m = Math.max(D.c[j], D.c[j + 1], D.c[j + 2], 1), e = Math.min(3, 235 / m) / 255; for (let q = 0; q < 3; q++) C[i * 3 + q] = Math.min(1, D.c[j + q] * e); }
+  fft(A, B, false); return { N, A, B, C, S };
+}
+/** pieza sin viñeta: un final en espiral (va hacia el centro y vuelve por el mismo camino) */
+function espiral(): any { const N = 512, p: number[] = []; for (let i = 0; i < N; i++) { const u = 1 - Math.abs(2 * i / N - 1), a = u * 6.283 * 2.6, l = 46 * (1 - u * .94); p.push(150 + l * Math.cos(a), 100 + l * Math.sin(a)); } return espectro({ w: 300, h: 200, p, s: "", c: [150, 235, 210] }); }
+const VD = `attribute vec3 c;attribute float salto;uniform float t,luz,ver;varying vec3 v;void main(){vec3 p=position;p.xy+=.006*vec2(sin(t*1.7+p.y*19.),cos(t*1.4+p.x*15.));vec4 m=modelViewMatrix*vec4(p,1.);v=mix(vec3(.47,.88,.6),c,ver)*luz*(1.-salto*.94*ver);gl_Position=projectionMatrix*m;}`;
+
 const v2 = (n: number) => (n || 0).toFixed(1);
 export class moEffectBosque3d extends MO.moEffect {
   RM: MO.moRenderManager; GL: MO.moGLManager; Scene: any;
@@ -33,7 +50,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private cam: any; private bosque: any; private T: any[] = []; private carteles: any[] = [];
   private un: any = { t: { value: 0 }, px: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
   private clave = ""; private armado = 0; private lastT = 0; private drawT = 0; private bound = false;
-  private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private viva: any = null; private elegidaT = 0; private soySalida = /[?&]salida=bosque/.test(window.location.search); private tam = { w: 1, h: 1 };
+  private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private viva: any = null; private dib: any[] = []; private espectros: any = {}; private dibT = 0; private elegidaT = 0; private soySalida = /[?&]salida=bosque/.test(window.location.search); private tam = { w: 1, h: 1 };
 
   constructor() { super(); this.SetName("bosque3d"); }
 
@@ -104,7 +121,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private construir() {
     this.apagar();
     if (this.bosque) { this.Scene.remove(this.bosque); this.limpiar(this.bosque); }
-    this.bosque = new THREE.Group(); this.Scene.add(this.bosque); this.carteles = [];
+    this.bosque = new THREE.Group(); this.Scene.add(this.bosque); this.carteles = []; this.dib = [];
     const tactil = window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
     for (const o of this.T) {
       const A: any = o.A = arbol(o.d, this.E), G: any = new THREE.LOD(); G.addLevel(this.malla(A, 1, 1, 1), 0); G.addLevel(this.malla(A, 3, 3, 2.4), tactil ? 7 : 13);
@@ -120,7 +137,7 @@ export class moEffectBosque3d extends MO.moEffect {
     }
     this.construidos++;
   }
-  private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug } : {}; }
+  private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug, dibujo: p.dibujo } : {}; }
   private fondo() {
     const s: number[] = [], e: number[] = [], r = azar(7);
     for (let i = 0; i < 9000; i++) { const a = i * 2.39996, d = 42 * Math.sqrt(i / 9000); s.push(Math.cos(a) * d, .05 * Math.sin(d * 2 + a), Math.sin(a) * d); }
@@ -152,7 +169,7 @@ export class moEffectBosque3d extends MO.moEffect {
     this.caminar(dt); this.camara(w / h);
     const ver = this.num("etiquetas", 1) > .5;
     for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max; if (s.visible) { const k = u.alto * Math.max(1, d / 6); s.scale.set(k * u.ar, k, 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
-    this.ordenarCarteles(w, h); this.injertar(dt, now);
+    this.ordenarCarteles(w, h); this.injertar(dt, now); this.dibujar(dt, now);
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();
@@ -215,8 +232,44 @@ export class moEffectBosque3d extends MO.moEffect {
     v.luz = Math.min(1, v.luz + dt * .8); v.malla.material.uniforms.luz.value = v.luz; v.malla.quaternion.copy(this.cam.quaternion);
     // cercanía ⇒ generaciones vivas: lejos la recuerda en grueso, cerca se subdivide
     const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)); v.gen += (g - v.gen) * (1 - Math.exp(-dt * 1.4)); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.foco.value = this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan(this.cam.fov * Math.PI / 360);
-    if (o.cuadro != v.cuadro && o.lienzo.width == v.w && o.lienzo.height == v.h) { v.cuadro = o.cuadro; v.malla.material.uniforms.map.value.needsUpdate = true; }
+    if (o.cuadro != v.cuadro && o.lienzo.width == v.w && o.lienzo.height == v.h) { v.cuadro = o.cuadro; v.malla.material.uniforms.map.value.needsUpdate = true; this.medirBrillo(v, o.lienzo, now); }
   }
+  /** espectro del dibujo de una pieza: `url_dibujo` del .json con {id}, del mismo servidor; sin viñeta o si falla = espiral */
+  private espectroDe(x: any): any {
+    const E = this.espectros, gen = E[""] || (E[""] = espiral()), u = "" + ((this.datos && this.datos.url_dibujo) || ""); if (!x.dibujo || !u) return gen;
+    const id = "" + x.id; if (E[id] !== undefined) return E[id]; E[id] = null; let f: URL; try { f = new URL(u.replace(/\{id\}/g, encodeURIComponent(id)), window.location.href); } catch (e) { return E[id] = gen; }
+    if (f.origin != window.location.origin) return E[id] = gen;
+    fetch(moCacheBust(f.href), { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((j) => { E[id] = espectro(j) || gen; }).catch((e) => { E[id] = gen; console.warn("bosque3d: sin dibujo de la pieza " + id + ": " + e); });
+    return null;
+  }
+  /** la viñeta de cada pieza cercana, dibujada en la punta de su rama: lejos pocos armónicos (un gesto), cerca todos. Con la obra viva encendida se apaga según la LUZ de la obra: si es oscura o casi vacía, el dibujo queda */
+  private dibujar(dt: number, now: number) {
+    if (now - this.dibT > 400) {
+      this.dibT = now; const di = new THREE.Vector3(), v = new THREE.Vector3(), L: any[] = []; this.cam.getWorldDirection(di);
+      if (this.num("dibujos", 1) > .5) for (const s of this.carteles) { const a = s.userData.accion; if (!a || !a.punta) continue; v.copy(a.punta).sub(this.pos); const l = v.length(); if (l < 14 && v.dot(di) > -.5) L.push({ a, l }); }
+      L.sort((a, b) => a.l - b.l); const Q = L.slice(0, 8).map((x) => x.a);
+      for (const o of this.dib) o.va = Q.indexOf(o.a) >= 0; for (const a of Q) if (!this.dib.some((o) => o.a == a)) this.dib.push({ a, va: true, luz: 0, h: 0, l: null });
+    }
+    let fft2 = 2; const w = this.viva, tint = this.un.tinte.value;
+    for (const o of this.dib.slice()) {
+      const e = o.e || (o.e = this.espectroDe(o.a.ficha)); if (!e) { if (!o.va) this.dib.splice(this.dib.indexOf(o), 1); continue; }
+      const d = o.a.punta.distanceTo(this.pos), m = Math.max(.12, Math.min(1, 1 - (d - 2.8) / 11)), h = Math.pow(e.N / 2 - 1, m);
+      if (!o.l) { const g = this.geo({ position: [new Float32Array(e.N * 3), 3], c: [e.C, 3], salto: [e.S, 1] }); o.l = new THREE.LineLoop(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { t: this.un.t, luz: { value: 0 }, ver: { value: 0 } }, vertexShader: VD, fragmentShader: FH })); o.l.frustumCulled = false; o.l.renderOrder = 6; o.l.position.copy(o.a.punta); this.bosque.add(o.l); }
+      if (fft2 > 0 && Math.abs(Math.log(h / (o.h || 1e-6))) > .03) {
+        fft2--; o.h = h; const A = new Float64Array(e.N), B = new Float64Array(e.N), P = o.l.geometry.attributes.position; for (let f = 0; f <= Math.min(e.N / 2 - 1, Math.ceil(h)); f++) { const g = (f <= h ? 1 : 1 - (f - h)) / e.N; for (const i of f ? [f, e.N - f] : [0]) { A[i] = e.A[i] * g; B[i] = e.B[i] * g; } }
+        fft(A, B, true); for (let i = 0; i < e.N; i++) { P.array[i * 3] = A[i]; P.array[i * 3 + 1] = B[i]; } P.needsUpdate = true;
+      }
+      const obra = w && w.a == o.a && w.malla ? w.luz * Math.max(0, Math.min(1, ((w.brillo || 0) - 5) / 25)) : 0, meta = o.va ? (1 - .92 * obra) * Math.min(1, (14 - d) / 4) : 0;
+      o.luz += (Math.max(0, meta) - o.luz) * (1 - Math.exp(-dt * 2.2)); const U = o.l.material.uniforms; U.luz.value = o.luz * .8 * tint.x; U.ver.value = Math.max(0, Math.min(1, (m - .35) * 2.2)); o.l.quaternion.copy(this.cam.quaternion);
+      if (!o.va && o.luz < .01) { this.bosque.remove(o.l); o.l.geometry.dispose(); o.l.material.dispose(); this.dib.splice(this.dib.indexOf(o), 1); }
+    }
+  }
+  /** brillo medio (0–255) de la obra viva, una vez por segundo */
+  private medirBrillo(v: any, c: any, now: number) {
+    if (now - (v.brilloT || 0) < 1000) return; v.brilloT = now; const k = this.medidor || (this.medidor = document.createElement("canvas")); k.width = 16; k.height = 8; const x = k.getContext("2d", { willReadFrequently: true } as any) as any; x.fillStyle = "#000"; x.fillRect(0, 0, 16, 8);
+    try { x.drawImage(c, 0, 0, 16, 8); const d = x.getImageData(0, 0, 16, 8).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3; v.brillo = s / 128; } catch (e) { v.brillo = 255; }
+  }
+  private medidor: any = null;
   /** clic: la MISMA obra crece desde su rama hasta ocupar la pantalla; el bosque descansa y se vuelve al mismo lugar */
   private verObra(a: any) {
     this.cerrar(); this.viaje = null; this.tecla = {}; if (!this.viva || this.viva.a != a) this.prender(a); const v = this.viva; if (!v || v.abierta) return;
@@ -292,7 +345,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"]];
+    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
