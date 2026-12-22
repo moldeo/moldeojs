@@ -1,3 +1,4 @@
+import { moSalidaVR } from "../mo-salida-vr";
 import {
   Component, OnInit, OnChanges, ElementRef, Input, Output, EventEmitter,
   SimpleChange, SimpleChanges,
@@ -237,7 +238,8 @@ export class MoldeojsViewComponent implements OnInit {
             RenderMan.m_Renderer.clear();
             if (this.salida) { this.salida.lienzo = this.rendererElement; this.test = this.testmax; (window as any).moSalidaBosque = this.salida; }
             else this.test = 0;
-            this.animate();
+            if (moSalidaVR.pedida()) { this.test = this.testmax; this.vr = (window as any).moSalidaVR = new moSalidaVR(RenderMan, this.hostElement.nativeElement); RenderMan.m_Renderer.setAnimationLoop(() => this.cuadro()); }
+            else this.animate();
           }
         }
       }
@@ -278,9 +280,16 @@ export class MoldeojsViewComponent implements OnInit {
    */
   private salida: any = (() => { try { return new URLSearchParams(window.location.search).get("salida") == "bosque" ? { lienzo: null, cuadro: 0, ritmo: 24, t: 0 } : null; } catch (e) { return null; } })();
 
+  /** con `?salida=vr` el ritmo lo da three (en el casco, la sesión WebXR): ver mo-salida-vr.ts */
+  private vr: moSalidaVR = null;
+
   public animate() {
     //console.log("animate");
     window.requestAnimationFrame(_=>this.animate() );
+    this.cuadro();
+  }
+
+  private cuadro() {
 
     if (this.salida) {
       const o = this.salida, n = performance.now(); if (!(o.ritmo > 0)) return;
@@ -312,6 +321,7 @@ export class MoldeojsViewComponent implements OnInit {
         this.MoldeoCS.m_Console.Draw(undefined);
         this.MoldeoCS.m_Console.Update();
       }
+      if (this.vr) this.vr.dibujar();
     }
   }
 
