@@ -937,13 +937,13 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
 
   /** E13 v2 (3c): enciende la luz dibujada más cercana a (x, y) — px de la ventana del player — si está a menos de
-   *  `radio` px: destella y queda dorada. Devuelve si encendió alguna. Sólo con lista `puntos` (las luces de un dibujo). */
-  public encenderCerca(x: number, y: number, radio = 70): boolean {
+   *  `radio` px: destella y queda dorada. Devuelve si encendió alguna (`probar`: sólo dice si hay una a tiro). Sólo con lista `puntos` (las luces de un dibujo). */
+  public encenderCerca(x: number, y: number, radio = 70, probar = false): boolean {
     if (!this.luz || !this.pts || !this.pts.visible || !(this.U.uList.value > 0.5) || this.U.uAlpha.value <= 0) return false;
     const b = this.R.domElement.getBoundingClientRect(); x -= b.left; y -= b.top;
     let k = -1, best = radio;
     for (const it of this.pfLuces().items) { const d = Math.hypot(it.x - x, it.y - y); if (d <= best) { best = d; k = it.k; } }
-    if (k < 0) return false;
+    if (k < 0 || probar) return k >= 0;
     this.luz[k] = 2.6; this.luzAttr.needsUpdate = true;
     return true;
   }

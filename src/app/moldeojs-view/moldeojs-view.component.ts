@@ -179,8 +179,8 @@ export class MoldeojsViewComponent implements OnInit {
                   return p;
                 };
                 /* E13 v2 (3c): la página pide encender la luz más cercana a un punto (px de esta ventana); true si había una */
-                (window as any).moEncender = (x: number, y: number, radio?: number): boolean => {
-                  return ((this.MoldeoCS.m_Console as any).m_MoldeoObjects || []).some((e: any) => e && e.encenderCerca && e.encenderCerca(x, y, radio));
+                (window as any).moEncender = (x: number, y: number, radio?: number, probar?: boolean): boolean => {
+                  return ((this.MoldeoCS.m_Console as any).m_MoldeoObjects || []).some((e: any) => e && e.encenderCerca && e.encenderCerca(x, y, radio, probar));
                 };
                 this.Resize( window.innerWidth, window.innerHeight-this.marge);
               }
