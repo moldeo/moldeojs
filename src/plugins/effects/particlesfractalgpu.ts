@@ -66,6 +66,7 @@ import { moVisDe } from "../../app/mo-visual";
  *   sin efecto. Motor CPU: el relieve se suma en JS leyendo los píxeles de la imagen (canvas, una vez por imagen).
  *   texture_memoria (TEXTURE) + escala_memoria (0..1, 22-dic): MEMORIA ESCALAR, ver MEMO. Puntos, líneas y tela; sólo motor GPU.
  *     `video_memoria` (TXT) = .mp4/.webm del proyecto, en bucle y sin sonido; mientras carga se ve `texture_memoria`.
+ *     También una textura en vivo con nombre: `LIVEIN0` = la cámara (la abre el efecto `camera`), `MPPERSONA0` = la persona recortada (recurso `mediapipe`).
  *     Si la imagen se mueve (video, canvas) se reescribe en cada cuadro (memoria-viva.ts) y `recuerdo_grueso` / `recuerdo_fino` (segundos, 0 = sólo
  *     el presente) dicen cuánto tarda en olvidar la primera y la última generación.
  *   reposo (0..1, 18-nov): resorte de cada célula hacia su LUGAR DE GRILLA ((i+½)/N − ½, (j+½)/N − ½, 0) — 12 %·reposo por
@@ -1073,7 +1074,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const P: any = this.m_Config.m_ParamsByName[n];
     let txt = ""; try { txt = ("" + P.m_Values[Math.max(0, P.GetIndexValue())].m_List[0].m_Text).trim(); } catch (e) {}
     if (!txt || txt == "default") return null;
-    try { const t: any = this.m_Config.Texture(n), tx = t && t._texture, im = tx && tx.image; return im && (im.width || 0) > 0 ? tx : null; } catch (e) { return null; }
+    try { const t: any = this.m_Config.Texture(n), tx = t && t._texture, im = tx && tx.image; return im && (im.videoWidth || im.width || 0) > 0 && (im.tagName != "VIDEO" || im.readyState >= 2) ? tx : null; } catch (e) { return null; }
   }
   /** píxeles de una textura (para el motor CPU y las mediciones): canal rojo 0..1, con el flipY de three (v=0 abajo) */
   private pix = new WeakMap<any, { w: number, h: number, d: Uint8ClampedArray }>();
