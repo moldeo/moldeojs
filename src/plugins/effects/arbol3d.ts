@@ -593,10 +593,36 @@ export class moEffectArbol3d extends MO.moEffect {
     this.drawT = now;
     this.bind(R);
     const rs: MO.moVector2 = new MO.moVector2(); R.getSize(rs);
+    const vr = (window as any).moSalidaVR; if (vr && vr.presente()) { this.enVR(vr, dt); this.EndDraw(); return; }
+    if (this.sala) this.salirVR();
     this.orbita(rs.width, rs.height, dt, now);
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();
+  }
+
+  private sala: any = null;   // sólo dentro del casco: el piso y dónde está parado quien mira
+  /** En VR (`?salida=vr`, mo-salida-vr.ts): el árbol delante de quien mira, de 1,4 m de alto y centrado casi a la altura de los ojos; se camina alrededor. No gira solo.
+   *  Palanca: a los lados lo gira, adelante / atrás acerca y aleja; la derecha también lo gira de a 30°. Gatillo = volver a tenerlo de frente. */
+  private enVR(vr: any, dt: number) {
+    let q = this.sala; const m = vr.mando(), k = 1.4 / Math.max(1, this.altoTotal), lejos = 1.9;
+    if (!q) {
+      const piso = new THREE.Mesh(new THREE.CircleBufferGeometry(3.5, 64), new THREE.MeshBasicMaterial({ color: 0xc4b9a3 })); piso.rotation.x = -Math.PI / 2; this.Scene.add(piso);
+      q = this.sala = { piso, x: 0, z: 0, giro: 0, n: 0, sesion: vr.sesion }; this.Scene.background = new THREE.Color(0xd6cdbb);   // el papel del cartagrama, más bajo: en el casco un fondo casi blanco encandila
+      this.vYaw = this.vPitch = 0; this.drag = this.pinch = null;
+    }
+    if (q.sesion != vr.sesion) { q.sesion = vr.sesion; q.n = 0; }
+    const en = () => [q.x + m.x * Math.cos(q.giro) + m.z * Math.sin(q.giro), q.z + m.z * Math.cos(q.giro) - m.x * Math.sin(q.giro)];
+    if (q.n++ < 5 || m.gatillo >= 0) { q.giro = -m.mira; q.x = q.z = 0; const [x, z] = en(); q.x = -x; q.z = lejos - z; }   // los primeros cuadros el casco puede no saber todavía dónde está
+    const [x, z] = en(), d = Math.max(.01, Math.hypot(x, z)), a = Math.max(Math.min(0, d - 4), Math.min(Math.max(0, d - .6), Math.max(-1, Math.min(1, m.avanza)) * dt)); q.x -= x / d * a; q.z -= z / d * a;
+    this.yaw += m.lado * 1.6 * dt - m.giro;
+    this.raiz.scale.setScalar(k); this.raiz.position.set(0, 1.25, 0); this.raiz.rotation.set(0, this.yaw, 0);
+    for (const i of [0, 1]) vr.largo(i, .001, false);   // acá no hay nada que apuntar
+    vr.espacio(this.Scene, q.x, q.z, q.giro, 1.6);
+  }
+  private salirVR() {
+    this.Scene.remove(this.sala.piso); this.sala.piso.geometry.dispose(); this.sala.piso.material.dispose(); this.sala = null; this.Scene.background = null;
+    this.raiz.scale.setScalar(1); this.raiz.position.set(0, 0, 0);
   }
 
   private orbita(w: number, h: number, dt: number, now: number) {
