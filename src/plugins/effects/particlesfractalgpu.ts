@@ -1,6 +1,7 @@
 import * as MO from "moldeojs";
 import * as THREE from "three";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
+import { Oido } from "./oido";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter";
 import { STLExporter } from "three/examples/jsm/exporters/STLExporter";
@@ -67,6 +68,8 @@ import { moVisDe } from "../../app/mo-visual";
  *   texture_memoria (TEXTURE) + escala_memoria (0..1, 22-dic): MEMORIA ESCALAR, ver MEMO. Puntos, líneas y tela; sólo motor GPU.
  *     `video_memoria` (TXT) = .mp4/.webm del proyecto, en bucle y sin sonido; mientras carga se ve `texture_memoria`.
  *     También una textura en vivo con nombre: `LIVEIN0` = la cámara (la abre el efecto `camera`), `MPPERSONA0` = la persona recortada (recurso `mediapipe`).
+ *     `sonido_memoria` (TXT) = archivo de sonido del proyecto o `microfono` (oido.ts): cada OCTAVA mueve una ESCALA, los graves las manchas grandes y los
+ *     agudos el detalle; en silencio queda el promedio. `sonido_escala` 0..1 = cuánto manda, `sonido_ganancia` = dB. Empieza con el primer toque.
  *     `memoria_espejo` 1 = como en un espejo; `memoria_ajuste` 0 = estirar al cuadrado, 1 = cubrir (recorta al centro, no deforma).
  *     Si la imagen se mueve (video, canvas) se reescribe en cada cuadro (memoria-viva.ts) y `recuerdo_grueso` / `recuerdo_fino` (segundos, 0 = sólo
  *     el presente) dicen cuánto tarda en olvidar la primera y la última generación.
@@ -198,15 +201,16 @@ void main() {
  *  generación `uMemG` (fraccional: la última entra de a poco). Con todas, la imagen es exacta; con pocas, la misma en grueso; volver
  *  atrás no borra nada. Es ESCALA (desde qué distancia se mira lo mismo), no dimensión. Escritura: pfMemoria(). */
 export const MEMO = `
-uniform sampler2D tMemo; uniform float uMemG, uMemN; varying vec3 vMem;
+uniform sampler2D tMemo; uniform float uMemG, uMemN, uMemA[8]; varying vec3 vMem;   // uMemA[k] = cuánto se CALLA la escala k (0 = nada: lo que queda si nadie lo escribe)
 vec3 memo(vec2 uv) {
   vec2 c = floor(uv * uMemN); vec3 m = texture2D(tMemo, vec2(0.5 / uMemN)).rgb; float w = uMemN;
   for (int k = 0; k < 8; k++) {
     if (w < 1.5) break;
     float g = float(2 * k + 1), h = w * 0.5; vec2 b = floor(c / w) * w;
     float sx = c.x - b.x < h ? 1.0 : -1.0, sy = c.y - b.y < h ? 1.0 : -1.0;
-    m += clamp(uMemG - g + 1.0, 0.0, 1.0) * sx * texture2D(tMemo, (b + vec2(h, 0.0) + 0.5) / uMemN).rgb;
-    m += clamp(uMemG - g, 0.0, 1.0) * sy * texture2D(tMemo, (vec2(b.x + (sx > 0.0 ? 0.0 : h), b.y + h) + 0.5) / uMemN).rgb;
+    float s = 1.0 - uMemA[k];
+    m += s * clamp(uMemG - g + 1.0, 0.0, 1.0) * sx * texture2D(tMemo, (b + vec2(h, 0.0) + 0.5) / uMemN).rgb;
+    m += s * clamp(uMemG - g, 0.0, 1.0) * sy * texture2D(tMemo, (vec2(b.x + (sx > 0.0 ? 0.0 : h), b.y + h) + 0.5) / uMemN).rgb;
     w = h;
   }
   return m;
@@ -590,7 +594,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       uDisp: { value: 0.25 }, uSize: { value: 4 }, uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 1 },
       tAlt: { value: null }, uAltAmp: { value: 0 }, tMed: { value: null }, uMedAmt: { value: 0 },
       tTgt: { value: gpu ? this.tgtTex : null }, uList: { value: 0 },
-      uAltR: { value: 1 }, uAltG: { value: 0 }, tMemo: { value: null }, uMemG: { value: -1 }, uMemN: { value: N },
+      uAltR: { value: 1 }, uAltG: { value: 0 }, tMemo: { value: null }, uMemG: { value: -1 }, uMemN: { value: N }, uMemA: { value: [0, 0, 0, 0, 0, 0, 0, 0] },
       uLuz: { value: new THREE.Vector3(0.35, 0.55, 0.75) }, uLuzMundo: { value: 0 }, uAmb: { value: 0.3 }, uSpec: { value: 0 }, uShin: { value: 32 }, uRim: { value: 0.35 }, uTit: { value: 0 }, uTPh: { value: 0 }, uGlow: { value: 0 },
     };
     const lU = Object.assign({}, this.U, { uAlpha: { value: 1 } });
@@ -1031,6 +1035,19 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** textura de un param TEXTURE, o null si no está en el .cfg / vale "default" / la imagen no cargó */
   /** memoria escalar: `texture_memoria` se escribe una vez por imagen y grilla; `escala_memoria` 0..1 = cuántas generaciones se leen */
   private memoIm: any = null; private memoMk = ""; private memoN = 0; private memoTex: any = null;
+  private carpeta(): string { try { return (new URLSearchParams(window.location.search).get("mol") || "").replace(/[^\/]*$/, ""); } catch (e) { return ""; } }
+  private oido: Oido | null = null; private oidoDe = ""; private callado = [0, 0, 0, 0, 0, 0, 0, 0];
+  /** cuánto se calla cada escala según el sonido (todo 0 si la obra no declara sonido) */
+  private escuchar(): number[] {
+    let n = ""; if (this.has("sonido_memoria")) try { n = ("" + this.m_Config.Text("sonido_memoria")).trim(); } catch (e) {}
+    if (n == "default") n = "";
+    if (n != this.oidoDe) { if (this.oido) this.oido.dispose(); this.oidoDe = n; this.oido = n ? new Oido(n, this.carpeta(), (t) => console.warn("particlesfractal: " + t)) : null; }
+    const C = this.callado; if (!this.oido) { C.fill(0); return C; }
+    this.oido.pausa(this.num("alpha", 1) <= 0); const L = this.oido.oir(this.num("sonido_ganancia", 0)), a = Math.max(0, Math.min(1, this.num("sonido_escala", 1)));
+    // sin sonido posible (negado, no abre) la imagen queda entera: la obra no se apaga
+    for (let k = 0; k < 8; k++) C[k] = this.oido.estado == "negado" || this.oido.estado == "error" ? 0 : a * (1 - L[k]);
+    return C;
+  }
   /** la textura del video de `video_memoria`, o null si no hay, todavía no cargó o falló (avisa una vez) */
   private vid: any = null; private vidTx: any = null; private vidDe = "";
   private videoMemoria(): any {
@@ -1039,9 +1056,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (n != this.vidDe) {
       if (this.vid) { this.vid.pause(); this.vid.removeAttribute("src"); this.vid.load(); this.vidTx.dispose(); this.vid = this.vidTx = null; }
       this.vidDe = n; if (!n) return null;
-      let base = ""; try { base = (new URLSearchParams(window.location.search).get("mol") || "").replace(/[^\/]*$/, ""); } catch (e) {}
       const v: any = this.vid = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto"; v.crossOrigin = "anonymous"; v.setAttribute("playsinline", "");
-      v.onerror = () => { if (this.vid === v) console.warn("particlesfractal: no pude abrir el video " + n); }; v.src = moCacheBust(/^(https?:)?\//.test(n) ? n : base + n);
+      v.onerror = () => { if (this.vid === v) console.warn("particlesfractal: no pude abrir el video " + n); }; v.src = moCacheBust(/^(https?:)?\//.test(n) ? n : this.carpeta() + n);
       this.vidTx = new THREE.VideoTexture(v); this.vidTx.minFilter = this.vidTx.magFilter = THREE.LinearFilter; this.vidTx.generateMipmaps = false;
     }
     if (!this.vid) return null;
@@ -1057,7 +1073,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       const R: any = this.RM.m_Renderer, now = performance.now(); if (!this.memoViva) { this.memoViva = MemoriaViva.crear(R, N); this.memoNo = !this.memoViva; }
       if (this.memoViva) this.memoViva.escribir(R, tx, Math.min(.1, (now - this.memoT) / 1000), this.num("recuerdo_grueso", 0), this.num("recuerdo_fino", 0), marco); this.memoT = now;
     }
-    const viva = this.memoViva ? this.memoViva.tex : null;
+    const viva = this.memoViva ? this.memoViva.tex : null, callar = this.escuchar();
     if (tx) {
       if (!viva && (this.memoIm !== tx.image || this.memoN != N || this.memoMk != mk)) {
         this.memoIm = tx.image; this.memoN = N; this.memoMk = mk; if (this.memoTex) { this.memoTex.dispose(); this.memoTex = null; }
@@ -1070,7 +1086,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       }
       if ((viva || this.memoTex) && this.modo == "gpu") g = Math.max(0, Math.min(1, this.num("escala_memoria", 1))) * this.K;
     }
-    for (const q of [U, lU, this.tMat.uniforms]) if (q.uMemG) { q.tMemo.value = viva || this.memoTex; q.uMemG.value = g; q.uMemN.value = N; }
+    for (const q of [U, lU, this.tMat.uniforms]) if (q.uMemG) { q.tMemo.value = viva || this.memoTex; q.uMemG.value = g; q.uMemN.value = N; if (q.uMemA) q.uMemA.value = callar; }
   }
   private texParam(n: string): any {
     if (!this.has(n)) return null;
@@ -1445,7 +1461,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       // 3D (18-nov)
       ["angulo_z", "90"], ["orbita", "0"],
       // tela (18-nov): opacidad de la malla (× alpha)
-      ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"], ["escala_memoria", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["memoria_espejo", "0"], ["memoria_ajuste", "0"],
+      ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"], ["escala_memoria", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["memoria_espejo", "0"], ["memoria_ajuste", "0"], ["sonido_escala", "1"], ["sonido_ganancia", "0"],
       // malla para impresión / baldosas (8-dic): teselacion = sub-celdas por lado (interpola vértices y muestrea el relieve),
       // tiles_x × tiles_y = baldosas, tiles_gap = separación para VER el corte (altitude_amp = escala del relieve en z)
       ["teselacion", "1"], ["tiles_x", "1"], ["tiles_y", "1"], ["tiles_gap", "0"],
@@ -1461,6 +1477,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
+    p_configdefinition.Add("sonido_memoria", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     p_configdefinition.Add("video_memoria", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
   }
