@@ -12,6 +12,7 @@ import { arbol, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
  * árbol = proyecto · rama = pieza · raíz = tarea · hilo rosa = colaborador (corto si todavía no aceptó) · sin piezas = brote.
  * PARÁMETROS: `tronco` proporción del tronco (alto desnudo y grosor; 1 = primer dibujo) · `apertura` de las ramas · `torsion` ·
  *   `hilos` por pieza · `savia` velocidad de la luz que sube · `bruma` · `etiquetas` · `velocidad` al caminar · `altura_ojos` · `giro` automático.
+ * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. Es una escena en perspectiva (base para VR).
  */
 export enum moBosque3dParamIndex { B3_INLET = 0, B3_OUTLET, B3_SCRIPT, B3_ALPHA, B3_COLOR, B3_SYNC, B3_PHASE, B3_BLENDING, B3_FIRST_CUSTOM }
@@ -30,7 +31,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private cam: any; private bosque: any; private T: any[] = []; private carteles: any[] = [];
   private un: any = { t: { value: 0 }, px: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
   private clave = ""; private armado = 0; private lastT = 0; private drawT = 0; private bound = false;
-  private tecla: any = {}; private dedos: any = {};
+  private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private tam = { w: 1, h: 1 };
 
   constructor() { super(); this.SetName("bosque3d"); }
 
@@ -84,14 +85,14 @@ export class moEffectBosque3d extends MO.moEffect {
     o.add(new THREE.Points(this.geo({ position: [Q, 3], c: [KQ, 3], f: [FQ, 1] }), this.mat(VP, FP, Math.sqrt(g))));
     return o;
   }
-  private cartel(texto: string, color: string, alto: number, x: number, y: number, z: number, max: number) {
+  private cartel(texto: string, color: string, alto: number, x: number, y: number, z: number, max: number, accion: any = null) {
     if (!texto) return;
     const fs = 44, pad = 12, cv = document.createElement("canvas"), cx = cv.getContext("2d"), font = "600 " + fs + "px system-ui, 'DejaVu Sans', sans-serif";
     cx.font = font; const w = Math.ceil(cx.measureText(texto).width) + pad * 2, h = fs + pad * 2; cv.width = w; cv.height = h;
     cx.font = font; cx.textBaseline = "middle"; cx.lineWidth = 9; cx.strokeStyle = "rgba(4,7,11,.9)"; cx.strokeText(texto, pad, h / 2); cx.fillStyle = color; cx.fillText(texto, pad, h / 2);
     const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
     const sp: any = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
-    sp.scale.set(alto * w / h, alto, 1); sp.position.set(x, y, z); sp.renderOrder = 10; sp.userData = { max, alto, ar: w / h }; this.bosque.add(sp); this.carteles.push(sp);
+    sp.scale.set(alto * w / h, alto, 1); sp.position.set(x, y, z); sp.renderOrder = 10; sp.userData = { max, alto, ar: w / h, accion, texto, caja: null }; this.bosque.add(sp); this.carteles.push(sp);
   }
   private limpiar(o: any) {
     o.traverse((c: any) => { if (c.geometry && !c.isSprite) c.geometry.dispose(); if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); } });
@@ -105,11 +106,11 @@ export class moEffectBosque3d extends MO.moEffect {
       G.position.set(o.x, 0, o.z); this.bosque.add(G);
       for (const h of A.trepadoras) {
         const inv = h.estado == "invited", n = h.pts.length, l = new THREE.Line(this.geo({ position: [h.pts, 3] }), new THREE.LineBasicMaterial({ color: 0xff7fb4, transparent: true, depthWrite: false, opacity: inv ? .55 : .95 }));
-        l.position.copy(G.position); this.bosque.add(l); this.cartel(h.n, "#f3a6c8", .13, o.x + h.pts[n - 3], h.pts[n - 2], o.z + h.pts[n - 1], 5);
+        l.position.copy(G.position); this.bosque.add(l); this.cartel(h.n, "#f3a6c8", .13, o.x + h.pts[n - 3], h.pts[n - 2], o.z + h.pts[n - 1], 5, { ir: o });
       }
-      this.cartel(o.d.nombre, "#f1fbf8", .2, o.x, A.alto + (A.brote ? .35 : 1.9), o.z, 60);
-      for (const x of A.ramas) this.cartel(x.n, "#d6efe9", .14, o.x + x.punta[0], x.punta[1] + .5, o.z + x.punta[2], 7);
-      if (o.d.raices.length) for (const x of A.raices) this.cartel(x.n.length > 38 ? x.n.slice(0, 36).trim() + "…" : x.n, "#e9b888", .12, o.x + x.punta[0], Math.max(.12, x.punta[1]), o.z + x.punta[2], 5.5);
+      this.cartel(o.d.nombre, "#f1fbf8", .2, o.x, A.alto + (A.brote ? .35 : 1.9), o.z, 60, { ir: o });
+      for (const x of A.ramas) this.cartel(x.n, "#d6efe9", .14, o.x + x.punta[0], x.punta[1] + .5, o.z + x.punta[2], 7, { ficha: x, de: o.d });
+      if (o.d.raices.length) for (const x of A.raices) this.cartel(x.n.length > 38 ? x.n.slice(0, 36).trim() + "…" : x.n, "#e9b888", .12, o.x + x.punta[0], Math.max(.12, x.punta[1]), o.z + x.punta[2], 5.5, { ficha: x, de: o.d, raiz: true });
     }
     this.construidos++;
   }
@@ -143,9 +144,40 @@ export class moEffectBosque3d extends MO.moEffect {
     this.caminar(dt); this.camara(w / h);
     const ver = this.num("etiquetas", 1) > .5;
     for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max; if (s.visible) { const k = u.alto * Math.max(1, d / 6); s.scale.set(k * u.ar, k, 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
+    this.ordenarCarteles(w, h);
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();
+  }
+  /** caja en pantalla de cada nombre visible; si dos se pisan queda el más cercano */
+  private ordenarCarteles(w: number, h: number) {
+    this.tam = { w, h }; const v = new THREE.Vector3(), foco = h / 2 / Math.tan(this.cam.fov * Math.PI / 360), puestos: any[] = [];
+    const vis = this.carteles.filter((s) => { s.userData.caja = null; return s.visible; }).map((s) => ({ s, d: s.position.distanceTo(this.pos) })).sort((a, b) => a.d - b.d);
+    for (const { s } of vis) {
+      v.copy(s.position).applyMatrix4(this.cam.matrixWorldInverse); const z = -v.z; if (z < .2) { s.visible = false; continue; }
+      const c = { x: w / 2 + v.x / z * foco, y: h / 2 - v.y / z * foco, a: s.scale.x / 2 * foco / z, b: s.scale.y / 2 * foco / z };
+      if (puestos.some((o) => Math.abs(o.x - c.x) < o.a + c.a && Math.abs(o.y - c.y) < (o.b + c.b) * .8)) s.visible = false; else { puestos.push(c); s.userData.caja = c; }
+    }
+  }
+  /** clic o toque sin arrastrar (coordenadas del lienzo) */
+  private tocar(x: number, y: number) {
+    const s = this.carteles.find((c) => { const k = c.visible && c.userData.caja; return k && Math.abs(k.x - x) < k.a + 6 && Math.abs(k.y - y) < Math.max(k.b, 14) + 4; });
+    if (!s || !s.userData.accion) { this.cerrar(); return; }
+    const a = s.userData.accion; if (a.ir) this.ir(a.ir); else this.abrir(a);
+  }
+  public ir(o: any) { const k = o.A.brote ? 1.7 : 5.2, dx = this.pos.x - o.x, dz = this.pos.z - o.z, l = Math.hypot(dx, dz) || 1; this.viaje = { x: o.x + dx / l * k, z: o.z + dz / l * k, o }; }
+  private cerrar() { if (this.panel) { this.panel.remove(); this.panel = null; } }
+  private abrir(a: any) {
+    this.cerrar(); const x = a.ficha, p = document.createElement("div"), add = (t: string, txt: string, css = "") => { const e = document.createElement(t); e.textContent = txt; e.style.cssText = css; p.appendChild(e); return e as any; };
+    const fecha = (f: string) => { const d = new Date(f + "T12:00"); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }); };
+    p.setAttribute("role", "dialog"); p.id = "bosque3d-ficha"; p.style.cssText = "position:fixed;right:20px;top:20px;width:min(330px,calc(100vw - 40px));box-sizing:border-box;background:#0b151b;color:#d6efe9;border-radius:12px;padding:18px 20px 20px;font:400 14px/1.45 system-ui,sans-serif;z-index:50";
+    const c = add("button", "×", "position:absolute;right:8px;top:8px;width:36px;height:36px;background:none;border:0;color:inherit;font-size:20px;cursor:pointer"); c.setAttribute("aria-label", "Cerrar"); c.onclick = () => this.cerrar();
+    add("h2", x.n, "margin:0 28px 6px 0;font-size:21px;line-height:1.2;font-weight:650;color:#f1fbf8"); add("p", (a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "margin:4px 0;color:#a9c6c2");
+    if (!a.raiz) {
+      if (fecha(x.c)) add("p", "Creada el " + fecha(x.c), "margin:4px 0;color:#a9c6c2"); if (x.w != x.c && fecha(x.w)) add("p", "Último cambio: " + fecha(x.w), "margin:4px 0;color:#a9c6c2");
+      const u = "" + ((this.datos && this.datos.url_pieza) || ""); if (/^(https:\/\/|\/[^\/])/.test(u)) { const l = add("a", "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u.replace("{id}", encodeURIComponent(x.id)); l.target = "_blank"; l.rel = "noopener"; }
+    }
+    document.body.appendChild(p); this.panel = p;
   }
   private camara(aspect: number) {
     if (!this.cam) this.cam = new THREE.PerspectiveCamera(60, aspect, .05, 160);
@@ -157,6 +189,11 @@ export class moEffectBosque3d extends MO.moEffect {
     this.yaw += (((k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0)) * 1.5 + this.num("giro", 0)) * dt;
     const v = this.num("velocidad", 3.2) * dt, p = this.pos; p.y = this.num("altura_ojos", 1.6);
     p.x += (-Math.sin(this.yaw) * av + Math.cos(this.yaw) * la) * v; p.z += (-Math.cos(this.yaw) * av - Math.sin(this.yaw) * la) * v;
+    if (av || la) this.viaje = null;
+    if (this.viaje) {
+      const t = this.viaje, q = 1 - Math.exp(-dt * 1.8), o = t.o, g = Math.atan2(p.x - o.x, p.z - o.z) - this.yaw; p.x += (t.x - p.x) * q; p.z += (t.z - p.z) * q;
+      this.yaw += Math.atan2(Math.sin(g), Math.cos(g)) * Math.min(1, q * 1.6); this.pitch += ((o.A.brote ? -.5 : .22) - this.pitch) * q; if (Math.hypot(t.x - p.x, t.z - p.z) < .03) this.viaje = null;
+    }
     for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
     const r = Math.hypot(p.x, p.z); if (r > 34) { p.x *= 34 / r; p.z *= 34 / r; }
   }
@@ -170,12 +207,12 @@ export class moEffectBosque3d extends MO.moEffect {
     if (this.bound) return; this.bound = true;
     try { (R.domElement as HTMLElement).style.touchAction = "none"; } catch (x) {}
     const escribe = (e: any) => { const t = e.target; return !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); };
-    window.addEventListener("keydown", (e: KeyboardEvent) => { if (performance.now() - this.drawT > 500 || escribe(e) || e.ctrlKey || e.metaKey || e.altKey) return; const te = (window as any).moTouchEdit; if (te && te.enabled) return; if (/^(Key[WASD]|Arrow)/.test(e.code)) { this.tecla[e.code] = 1; e.preventDefault(); } });
+    window.addEventListener("keydown", (e: KeyboardEvent) => { if (performance.now() - this.drawT > 500 || escribe(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key == "Escape") this.cerrar(); const te = (window as any).moTouchEdit; if (te && te.enabled) return; if (/^(Key[WASD]|Arrow)/.test(e.code)) { this.tecla[e.code] = 1; e.preventDefault(); } });
     window.addEventListener("keyup", (e: KeyboardEvent) => { this.tecla[e.code] = 0; });
     window.addEventListener("blur", () => { this.tecla = {}; this.dedos = {}; });
-    window.addEventListener("pointerdown", (e: PointerEvent) => { if (this.activo(e) && e.button <= 0) this.dedos[e.pointerId] = { x: e.clientX, y: e.clientY }; });
-    window.addEventListener("pointermove", (e: PointerEvent) => { const d = this.dedos[e.pointerId]; if (!d) return; this.yaw += (e.clientX - d.x) * .004; this.pitch = Math.max(-1, Math.min(1.35, this.pitch + (e.clientY - d.y) * .004)); d.x = e.clientX; d.y = e.clientY; });
-    const up = (e: PointerEvent) => { delete this.dedos[e.pointerId]; }; window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    window.addEventListener("pointerdown", (e: PointerEvent) => { if (!this.activo(e) || e.button > 0) return; this.dedos[e.pointerId] = { x: e.clientX, y: e.clientY }; this.toque = Object.keys(this.dedos).length == 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+    window.addEventListener("pointermove", (e: PointerEvent) => { const d = this.dedos[e.pointerId]; if (!d) return; if (this.toque && Math.hypot(e.clientX - this.toque.x, e.clientY - this.toque.y) > 7) { this.toque = null; this.viaje = null; } if (this.toque) return; this.yaw += (e.clientX - d.x) * .004; this.pitch = Math.max(-1, Math.min(1.35, this.pitch + (e.clientY - d.y) * .004)); d.x = e.clientX; d.y = e.clientY; });
+    const up = (e: PointerEvent) => { const q = this.toque; if (q && q.id == e.pointerId && e.type == "pointerup" && performance.now() - q.t < 600) { const b = (R.domElement as HTMLElement).getBoundingClientRect(); this.tocar((e.clientX - b.left) / b.width * this.tam.w, (e.clientY - b.top) / b.height * this.tam.h); } this.toque = null; delete this.dedos[e.pointerId]; }; window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   }
   /** para el test headless */
   public estado(): any { return { url: this.datosUrl, error: this.error, arboles: this.T.length, hilos: this.T.reduce((s, o) => s + (o.A ? o.A.hilos.length : 0), 0), carteles: this.carteles.length, construidos: this.construidos, tronco: this.E.tronco, x: this.pos.x, z: this.pos.z }; }
