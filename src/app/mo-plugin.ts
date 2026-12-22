@@ -137,6 +137,10 @@ import { moEffectArbol3d, moEffectArbolCarta } from "../plugins/effects/arbol3d"
 PluginsDefinitions.push( new moPluginDefinition( "arbol3d", "/plugins/effects/arbol3d.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectArbol3d ) );
 PluginsDefinitions.push( new moPluginDefinition( "arbol_carta", "/plugins/effects/arbol3d.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectArbolCarta ) );
 
+/// Effect Bosque3d: «Entrar al Forest», los proyectos de un autor como bosque caminable (FCA 22-dic-2026) ==========
+import { moEffectBosque3d } from "../plugins/effects/bosque3d";
+PluginsDefinitions.push( new moPluginDefinition( "bosque3d", "/plugins/effects/bosque3d.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectBosque3d ) );
+
 /// Effect Sound ====================================================================
 import { moEffectSound } from "../plugins/effects/sound";
 PluginsDefinitions.push( new moPluginDefinition(
