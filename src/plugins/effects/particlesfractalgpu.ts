@@ -65,7 +65,8 @@ import { moVisDe } from "../../app/mo-visual";
  *   relieve era `medium.z` fijo sobre la esfera). texture_medium (TEXTURE) ⇒ tiñe el color (× rgb). "default" o sin cargar =
  *   sin efecto. Motor CPU: el relieve se suma en JS leyendo los píxeles de la imagen (canvas, una vez por imagen).
  *   texture_memoria (TEXTURE) + escala_memoria (0..1, 22-dic): MEMORIA ESCALAR, ver MEMO. Puntos, líneas y tela; sólo motor GPU.
- *     Si la textura se mueve (video, canvas) se reescribe en cada cuadro (memoria-viva.ts) y `recuerdo_grueso` / `recuerdo_fino` (segundos, 0 = sólo
+ *     `video_memoria` (TXT) = .mp4/.webm del proyecto, en bucle y sin sonido; mientras carga se ve `texture_memoria`.
+ *     Si la imagen se mueve (video, canvas) se reescribe en cada cuadro (memoria-viva.ts) y `recuerdo_grueso` / `recuerdo_fino` (segundos, 0 = sólo
  *     el presente) dicen cuánto tarda en olvidar la primera y la última generación.
  *   reposo (0..1, 18-nov): resorte de cada célula hacia su LUGAR DE GRILLA ((i+½)/N − ½, (j+½)/N − ½, 0) — 12 %·reposo por
  *   paso, después de la dinámica. 0 = la dinámica del original; 1 (con randomvelocity 0) = «tela que se extiende»: la hija
@@ -1028,9 +1029,26 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** textura de un param TEXTURE, o null si no está en el .cfg / vale "default" / la imagen no cargó */
   /** memoria escalar: `texture_memoria` se escribe una vez por imagen y grilla; `escala_memoria` 0..1 = cuántas generaciones se leen */
   private memoIm: any = null; private memoN = 0; private memoTex: any = null;
+  /** la textura del video de `video_memoria`, o null si no hay, todavía no cargó o falló (avisa una vez) */
+  private vid: any = null; private vidTx: any = null; private vidDe = "";
+  private videoMemoria(): any {
+    let n = ""; if (this.has("video_memoria")) try { n = ("" + this.m_Config.Text("video_memoria")).trim(); } catch (e) {}
+    if (n == "default") n = "";
+    if (n != this.vidDe) {
+      if (this.vid) { this.vid.pause(); this.vid.removeAttribute("src"); this.vid.load(); this.vidTx.dispose(); this.vid = this.vidTx = null; }
+      this.vidDe = n; if (!n) return null;
+      let base = ""; try { base = (new URLSearchParams(window.location.search).get("mol") || "").replace(/[^\/]*$/, ""); } catch (e) {}
+      const v: any = this.vid = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto"; v.crossOrigin = "anonymous"; v.setAttribute("playsinline", "");
+      v.onerror = () => { if (this.vid === v) console.warn("particlesfractal: no pude abrir el video " + n); }; v.src = moCacheBust(/^(https?:)?\//.test(n) ? n : base + n);
+      this.vidTx = new THREE.VideoTexture(v); this.vidTx.minFilter = this.vidTx.magFilter = THREE.LinearFilter; this.vidTx.generateMipmaps = false;
+    }
+    if (!this.vid) return null;
+    if (this.num("alpha", 1) <= 0) { if (!this.vid.paused) this.vid.pause(); } else if (this.vid.paused) { const q = this.vid.play(); if (q && q.catch) q.catch(() => {}); }
+    return this.vid.readyState >= 2 && this.vid.videoWidth ? this.vidTx : null;
+  }
   private memoViva: MemoriaViva | null = null; private memoNo = false; private memoT = 0;
   private recordar(U: any, lU: any) {
-    const tx = this.texParam("texture_memoria"), N = this.N, mueve = !!tx && /^(VIDEO|CANVAS)$/.test(tx.image.tagName || "") && this.modo == "gpu" && !this.memoNo; let g = -1;
+    const tx = this.videoMemoria() || this.texParam("texture_memoria"), N = this.N, mueve = !!tx && /^(VIDEO|CANVAS)$/.test(tx.image.tagName || "") && this.modo == "gpu" && !this.memoNo; let g = -1;
     if (this.memoViva && (!mueve || this.memoViva.N != N)) { this.memoViva.dispose(); this.memoViva = null; }
     if (mueve) {
       const R: any = this.RM.m_Renderer, now = performance.now(); if (!this.memoViva) { this.memoViva = MemoriaViva.crear(R, N); this.memoNo = !this.memoViva; }
@@ -1439,6 +1457,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
+    p_configdefinition.Add("video_memoria", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
   }
 }
