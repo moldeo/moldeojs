@@ -25,7 +25,7 @@ export class moSalidaVR {
     // r110 sólo enlaza los controles que ya existen cuando se abre la sesión
     for (let i = 0; i < 2; i++) {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0, 0, -1]), 3));
-      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .6, depthTest: false })), c = this.R.vr.getController(i); l.frustumCulled = false; l.scale.z = 3; c.add(l); this.rig.add(c); this.manos.push({ c, l });
+      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .6, depthTest: false })), c = this.R.vr.getController(i); l.frustumCulled = false; l.renderOrder = 21; l.scale.z = 3; c.add(l); this.rig.add(c); this.manos.push({ c, l });
     }
     this.q = new URLSearchParams(window.location.search);
     const b = this.boton = document.createElement("button"); b.className = "mo-vr"; b.type = "button";
