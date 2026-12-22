@@ -190,13 +190,13 @@ const DRAW_VS = `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt; uniform sampler2D tTgt;
 uniform float uAltR, uAltG; float ALT(vec2 uv) { vec4 a = texture2D(tAlt, uv); return a.r * uAltR + a.g * uAltG; }
 uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uSize, uAltAmp, uList, uTit, uTPh;
-attribute vec2 aRef; attribute vec2 aCell; attribute vec2 aCloud; attribute float aPhase;
+attribute vec2 aRef; attribute vec2 aCell; attribute vec2 aCloud; attribute float aPhase; attribute float aLuz;
 #ifdef PF_CPU
 attribute vec4 aMot;
 #endif
-varying float vAlive; varying vec2 vMuv; varying float vB;
+varying float vAlive; varying vec2 vMuv; varying float vB; varying float vL;
 void main() {
-  vMuv = aRef;
+  vMuv = aRef; vL = aLuz;                                           // luz encendida por quien mira (0 = como siempre)
   float w = 0.5 + 0.5 * sin(uTPh + aPhase);                         // titila: fase propia por célula (aPhase)
   vB = 1.0 - uTit + uTit * w;
 #ifdef PF_CPU
@@ -209,15 +209,16 @@ void main() {
   vec3 p = vec3(uPos, 0.0) + mix(vec3(aCloud * uDisp, 0.0), tree, uForma) * uEsc;
   vAlive = alive;
   gl_Position = alive > 0.5 ? projectionMatrix * modelViewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-  gl_PointSize = uSize * (1.0 - 0.35 * uTit + 0.35 * uTit * w);
+  gl_PointSize = uSize * mix(1.0 - 0.35 * uTit + 0.35 * uTit * w, 1.0, min(vL, 1.0)) * (1.0 + 0.8 * vL);
 }`;
 
 const DRAW_FS = `
 uniform vec3 uColor; uniform float uAlpha, uMedAmt, uGlow; uniform sampler2D tMed;
-varying float vAlive; varying vec2 vMuv; varying float vB;
+varying float vAlive; varying vec2 vMuv; varying float vB; varying float vL;
 void main() {
   if (vAlive < 0.5) discard;
   vec3 col = uColor * mix(vec3(1.0), texture2D(tMed, vMuv).rgb, uMedAmt); float a = uAlpha * vB;
+  if (vL > 0.0) { float l = min(vL, 1.0); col = mix(col, vec3(1.0, 0.74, 0.22), l); a = mix(a, 1.0, l); }   // encendida: dorada y sin titilar
 #ifdef PF_POINTS
   vec2 c = gl_PointCoord - 0.5; float r = 2.0 * length(c); if (r > 1.0) discard;
   if (uGlow > 0.0) {                                                  // sprite de luz: núcleo blanco + halo que se apaga suave
@@ -371,6 +372,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
   private U: any = {};
   /** lista `puntos`: orden de nacimiento, rango por célula, fase de titila, lugar (x, y sin aspecto, 0, 1 visible · 0.5 oculto) */
   private orden: number[] = []; private rango: Int32Array; private fase: Float32Array;
+  /** encendido por célula (atributo aLuz): 0 como siempre · 1 encendida · >1 destello */
+  private luz: Float32Array = null; private luzAttr: any = null;
   private tgt: Float32Array; private tgtTex: any = null; private tgtKey = ""; private lista: { pts: number[][], semilla: number[] } = null;
   private listaUrl = ""; private listaN = 0; private tph = 0;
 
@@ -557,6 +560,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     pg.setAttribute("aCell", new THREE.BufferAttribute(pRef, 2));
     pg.setAttribute("aCloud", new THREE.BufferAttribute(pCl, 2));
     pg.setAttribute("aPhase", new THREE.BufferAttribute(pPh, 1));
+    this.luz = new Float32Array(N2); this.luzAttr = new THREE.BufferAttribute(this.luz, 1); pg.setAttribute("aLuz", this.luzAttr);
     if (!gpu) pg.setAttribute("aMot", new THREE.BufferAttribute(new Float32Array(N2 * 4), 4));
 
     const L = (N2 - 1) * 2;
@@ -932,6 +936,23 @@ export class moEffectParticlesFractal extends MO.moEffect {
     this.U.uList.value = 1;
   }
 
+  /** E13 v2 (3c): enciende la luz dibujada más cercana a (x, y) — px de la ventana del player — si está a menos de
+   *  `radio` px: destella y queda dorada. Devuelve si encendió alguna. Sólo con lista `puntos` (las luces de un dibujo). */
+  public encenderCerca(x: number, y: number, radio = 70): boolean {
+    if (!this.luz || !this.pts || !this.pts.visible || !(this.U.uList.value > 0.5) || this.U.uAlpha.value <= 0) return false;
+    const b = this.R.domElement.getBoundingClientRect(); x -= b.left; y -= b.top;
+    let k = -1, best = radio;
+    for (const it of this.pfLuces().items) { const d = Math.hypot(it.x - x, it.y - y); if (d <= best) { best = d; k = it.k; } }
+    if (k < 0) return false;
+    this.luz[k] = 2.6; this.luzAttr.needsUpdate = true;
+    return true;
+  }
+  /** el destello baja hasta 1 (encendida) en ~1,5 s de reloj, también en pausa: lo pidió quien toca */
+  private apagarDestello(dt: number) {
+    if (!this.luz) return;
+    for (let k = 0; k < this.luz.length; k++) if (this.luz[k] > 1) { this.luz[k] = Math.max(1, 1 + (this.luz[k] - 1) * Math.exp(-dt * 2.2) - 0.002); this.luzAttr.needsUpdate = true; }
+  }
+
   private step(reset = false) {
     if (this.modo == "gpu") this.gpuStep(reset); else this.cpuStep(reset);
     if (reset) { this.pasos = 0; this.historia = []; return; }
@@ -1093,7 +1114,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (tr != "stop") this.held = false;
     if (this.needReset) { this.needReset = false; this.step(true); this.step(); this.acc = 0; }
     const now = performance.now(), dt = this.lastT ? Math.min(0.25, (now - this.lastT) / 1000) : 1 / 60;
-    this.lastT = now;
+    this.lastT = now; this.apagarDestello(dt);
     if (tr == "play") { this.acc += dt * 60 * this.P.crece; this.tph += dt * this.P.titVel; }
     let n = Math.floor(this.acc); this.acc -= n; n = Math.min(n, 4);
     for (let i = 0; i < n; i++) this.step();
