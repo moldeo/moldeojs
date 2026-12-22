@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { moCacheBust } from "../../app/mo-cache-bust";
 import { arbol, colonia, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
 import { pfGenealogia } from "./particlesfractalgpu";
+import { dibujoDe } from "./bosque3d-dibujo";
 
 /**
  * bosque3d — «Entrar al Forest» (FCA 22-dic-2026): los proyectos de un autor como un bosque que se camina en primera persona.
@@ -13,7 +14,7 @@ import { pfGenealogia } from "./particlesfractalgpu";
  * árbol = proyecto · rama = pieza · raíz = tarea · hilo rosa = colaborador (corto si todavía no aceptó) · sin piezas = brote.
  * PARÁMETROS: `tronco` proporción del tronco (alto desnudo y grosor; 1 = primer dibujo) · `apertura` de las ramas · `torsion` ·
  *   `hilos` por pieza · `savia` velocidad de la luz que sube · `bruma` · `etiquetas` · `velocidad` al caminar · `altura_ojos` · `giro` automático.
- * DIBUJOS: la viñeta de cada pieza hecha línea en la punta de su rama (`url_dibujo` del .json con {id}, y `dibujo: true` en la pieza); sin viñeta = espiral. `dibujos` 0 los apaga; `obras_vivas` 0 apaga las obras.
+ * DIBUJOS: la viñeta de cada pieza hecha línea en la punta de su rama (`vineta` = url de su imagen: la dibuja el navegador; o ya hecha: `url_dibujo` con {id} + `dibujo: true`); sin imagen = espiral. `dibujos` 0 los apaga; `obras_vivas` 0 apaga las obras.
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. Es una escena en perspectiva (base para VR).
  */
@@ -142,7 +143,7 @@ export class moEffectBosque3d extends MO.moEffect {
     }
     this.construidos++;
   }
-  private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug, dibujo: p.dibujo } : {}; }
+  private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug, dibujo: p.dibujo, vineta: p.vineta } : {}; }
   private fondo() {
     const s: number[] = [], e: number[] = [], r = azar(7);
     for (let i = 0; i < 9000; i++) { const a = i * 2.39996, d = 42 * Math.sqrt(i / 9000); s.push(Math.cos(a) * d, .05 * Math.sin(d * 2 + a), Math.sin(a) * d); }
@@ -239,13 +240,24 @@ export class moEffectBosque3d extends MO.moEffect {
     const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)); v.gen += (g - v.gen) * (1 - Math.exp(-dt * 1.4)); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.foco.value = this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan(this.cam.fov * Math.PI / 360);
     if (o.cuadro != v.cuadro && o.lienzo.width == v.w && o.lienzo.height == v.h) { v.cuadro = o.cuadro; v.malla.material.uniforms.map.value.needsUpdate = true; this.medirBrillo(v, o.lienzo, now); }
   }
-  /** espectro del dibujo de una pieza: `url_dibujo` del .json con {id}, del mismo servidor; sin viñeta o si falla = espiral */
+  /** espectro del dibujo de una pieza: de su `vineta` (url de la imagen; la dibuja este navegador) o ya hecho (`dibujo: true` + `url_dibujo` con {id}). Sólo del mismo servidor. Sin imagen o si falla = espiral; null = todavía no está */
   private espectroDe(x: any): any {
-    const E = this.espectros, gen = E[""] || (E[""] = espiral()), u = "" + ((this.datos && this.datos.url_dibujo) || ""); if (!x.dibujo || !u) return gen;
-    const id = "" + x.id; if (E[id] !== undefined) return E[id]; E[id] = null; let f: URL; try { f = new URL(u.replace(/\{id\}/g, encodeURIComponent(id)), window.location.href); } catch (e) { return E[id] = gen; }
+    const E = this.espectros, gen = E[""] || (E[""] = espiral()), hecho = x.dibujo && this.datos && this.datos.url_dibujo ? ("" + this.datos.url_dibujo).replace(/\{id\}/g, encodeURIComponent("" + x.id)) : "", u = x.vineta || hecho; if (!u) return gen;
+    const id = "" + x.id; if (E[id] !== undefined) return E[id]; E[id] = null; let f: URL; try { f = new URL(u, window.location.href); } catch (e) { return E[id] = gen; }
     if (f.origin != window.location.origin) return E[id] = gen;
-    fetch(moCacheBust(f.href), { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((j) => { E[id] = espectro(j) || gen; }).catch((e) => { E[id] = gen; console.warn("bosque3d: sin dibujo de la pieza " + id + ": " + e); });
+    const pide = x.vineta ? this.dibujarVineta(f.href) : fetch(moCacheBust(f.href), { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+    pide.then((j: any) => { E[id] = (j && espectro(j)) || gen; }).catch((e: any) => { E[id] = gen; console.warn("bosque3d: sin dibujo de la pieza " + id + ": " + e); });
     return null;
+  }
+  private taller: any = null; private encargos: any = {}; private nEncargo = 0; public dibujadas: number[] = [];
+  /** imagen → dibujo, en un worker para que el bosque no se trabe (si no se puede, acá mismo) */
+  private dibujarVineta(url: string): Promise<any> {
+    return new Promise<any>((si, no) => { const im = new Image(); im.onload = () => si(im); im.onerror = () => no(new Error("no se pudo leer la viñeta")); im.src = url; }).then((im: any) => {
+      const k = 480 / Math.max(im.naturalWidth, im.naturalHeight), w = Math.max(16, Math.round(im.naturalWidth * k)), h = Math.max(16, Math.round(im.naturalHeight * k)), c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data;
+      if (this.taller === null) { try { const b = URL.createObjectURL(new Blob(["var f=" + dibujoDe.toString() + ";onmessage=function(e){var m=e.data,t=performance.now(),r=null,x='';try{r=f(m.d,m.w,m.h)}catch(z){x=''+z}postMessage({n:m.n,r:r,x:x,ms:performance.now()-t})}"], { type: "text/javascript" })), t = this.taller = new Worker(b); t.onmessage = (e: any) => { const q = this.encargos[e.data.n]; delete this.encargos[e.data.n]; if (!q) return; this.dibujadas.push(Math.round(e.data.ms)); if (e.data.x) { console.warn("bosque3d: el worker no pudo dibujar (" + e.data.x + "); sigo en la página"); q.aca(); } else q.si(e.data.r); }; t.onerror = () => { this.taller = false; const Q = this.encargos; this.encargos = {}; for (const n of Object.keys(Q)) Q[n].aca(); }; } catch (e) { this.taller = false; } }
+      if (!this.taller) return dibujoDe(d, w, h);
+      return new Promise<any>((si, no) => { const n = ++this.nEncargo; this.encargos[n] = { si, no, aca: () => { try { si(dibujoDe(d, w, h)); } catch (e) { no(e); } } }; this.taller.postMessage({ n, d, w, h }); });
+    });
   }
   /** la viñeta de cada pieza cercana, dibujada en la punta de su rama: lejos pocos armónicos (un gesto), cerca todos. Con la obra viva encendida se apaga según la LUZ de la obra: si es oscura o casi vacía, el dibujo queda */
   private dibujar(dt: number, now: number) {
