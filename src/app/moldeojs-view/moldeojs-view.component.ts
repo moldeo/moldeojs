@@ -171,6 +171,17 @@ export class MoldeojsViewComponent implements OnInit {
                 this.loaded.emit('effects_started');
                 if (this.MoldeoCS.m_Console.Script && this.MoldeoCS.m_Console.Script.AfterInit) this.MoldeoCS.m_Console.Script.AfterInit();
                 visual.arrancar(this.MoldeoCS.m_Console);
+                /* E13: pausa desde la página que nos embebe (mismo host): moPausa(true|false) congela el reloj del proyecto,
+                   las partículas y la interpolación del visual; devuelve si quedó en pausa */
+                (window as any).moPausa = (p: boolean) => {
+                  (window as any).moTransport = p ? "pause" : "play";
+                  if (p) this.pause(); else this.play();
+                  return p;
+                };
+                /* E13 v2 (3c): la página pide encender la luz más cercana a un punto (px de esta ventana); true si había una */
+                (window as any).moEncender = (x: number, y: number, radio?: number, probar?: boolean): boolean => {
+                  return ((this.MoldeoCS.m_Console as any).m_MoldeoObjects || []).some((e: any) => e && e.encenderCerca && e.encenderCerca(x, y, radio, probar));
+                };
                 this.Resize( window.innerWidth, window.innerHeight-this.marge);
               }
             } );

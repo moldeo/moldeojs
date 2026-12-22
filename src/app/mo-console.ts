@@ -1320,7 +1320,9 @@ export class moConsole extends moMoldeoObject {
 
   ConsolePlay() : void {
 
-    if (this.m_ConsoleState.tempo.State()!=moTimerState.MO_TIMERSTATE_PLAYING) {
+    if (this.m_ConsoleState.tempo.State()==moTimerState.MO_TIMERSTATE_PAUSED) {
+      this.m_ConsoleState.tempo.Continue();    // sigue donde estaba (Start volvería a 0)
+    } else if (this.m_ConsoleState.tempo.State()!=moTimerState.MO_TIMERSTATE_PLAYING) {
       this.m_ConsoleState.tempo.Start();
     }
 
@@ -1340,6 +1342,7 @@ export class moConsole extends moMoldeoObject {
 
   ConsolePause() : void {
     moPauseTimer();
+    this.m_ConsoleState.tempo.Pause();   // el reloj que se copia a cada efecto sincronizado: sin esto `seconds` seguía andando
     /*
     if (m_ConsoleState.m_Mode==MO_CONSOLE_MODE_RECORD_SESSION) {
       if (m_pResourceManager==NULL) return;

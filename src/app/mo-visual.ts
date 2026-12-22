@@ -19,7 +19,7 @@
  *     por_defecto true                                  hijo que `auto` elige si ninguno cumple su `cuando` (no se hereda)
  * - Selección (URL del player): `?visual=<ruta>` | `auto` (hora local + luna real; puede cambiar de escena) |
  *   `auto_tema` (se queda en la escena que eligió el host —p. ej. Folio claro/oscuro— y elige la hoja) · `ahora=<ISO local>` simula
- *   la fecha/hora · `hacia=<ruta>&dur=<s>` interpola desde `visual` hasta ésa · `window.moVisual.ir(ruta, s)` desde JS.
+ *   la fecha/hora · `hacia=<ruta>[,<ruta>…]&dur=<s>[,<s>…]` interpola desde `visual` hasta cada una, en orden (repetir la actual = esperar) · `window.moVisual.ir(ruta, s)` desde JS.
  * - SIN `?visual=` no se pide visual.json y el player hace exactamente lo de siempre (ningún otro proyecto cambia).
  * - Las capas propias del visual (sombra, velo) vienen con alfa 0 en su .cfg: sin visual no se ven; con visual su alfa lo fija el nodo.
  * - El visual NO pisa parámetros del .cfg: es un multiplicador por capa (rgb·a + dx/dy) encima de lo que el .cfg evalúa
@@ -203,6 +203,13 @@ export function moVisMezclar(A: { [k: string]: moVisCapa }, B: { [k: string]: mo
   return out;
 }
 
+/** `hacia=a,b&dur=3,6` ⇒ [{a,3},{b,6}]; si faltan duraciones vale la última dada (o 8) */
+export function moVisGuion(hacia: string, dur: string): { ruta: string, seg: number }[] {
+  const ds = ("" + (dur || "")).split(",").filter((x) => x.trim() != "").map((x) => num(x, 8));
+  return ("" + (hacia || "")).split(",").map((x) => x.trim()).filter((x) => x != "")
+    .map((ruta, i) => ({ ruta, seg: ds.length ? ds[Math.min(i, ds.length - 1)] : 8 }));
+}
+
 function archivo(u: string): string { return ("" + u).split("?")[0].split("/").pop(); }
 
 /**
@@ -269,8 +276,9 @@ export class moVisual {
     (window as any).moVisual = this;
     this.avisar(n);
     console.log("moVisual:", this.pedido, "⇒", this.ruta, "· cadena", n._cadena.join(" › "), "· hora", this.ctx.hora.toFixed(2), "· luna", this.ctx.luna.toFixed(2));
-    const hacia = this.q.get("hacia");
-    if (hacia) setTimeout(() => this.ir(hacia, num(this.q.get("dur"), 8)), 600);
+    const guion = moVisGuion(this.q.get("hacia"), this.q.get("dur"));
+    const seguir = () => { const g = guion.shift(); if (g) this.ir(g.ruta, g.seg, seguir); };
+    if (guion.length) setTimeout(seguir, 600);
   }
 
   etiquetas(): string[] { return this.fxs.map((fx: any) => "" + fx.GetLabelName()); }
@@ -281,21 +289,25 @@ export class moVisual {
   }
 
   /** pasar a otro nodo interpolando `seg` segundos (misma escena); otra escena ⇒ recarga allá */
-  ir(ruta: string, seg: number = 3) {
+  ir(ruta: string, seg: number = 3, alLlegar?: () => void) {
     if (!this.arbol) return;
     const destino = this.elegir(moVisNorm(ruta) == "auto" ? "auto" : ruta);
     const n = moVisResolver(this.arbol, destino);
     if (n.escena && archivo(n.escena) != archivo(this.mol)) { this.ruta = destino; this.saltar(n.escena, destino); return; }
     const A = this.actual, B = moVisCompilar(n, this.etiquetas());
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dur = reduce ? 0 : Math.max(0, seg) * 1000, t0 = performance.now(), id = ++this.anim;
+    const dur = reduce ? 0 : Math.max(0, seg) * 1000, id = ++this.anim;
+    let ms = 0, antes = performance.now();                       // tiempo ANDADO: en pausa (moTransport) no corre
     this.ruta = destino;
     const paso = () => {
       if (id != this.anim) return;
-      const t = dur ? (performance.now() - t0) / dur : 1;
+      const ya = performance.now();
+      if (((window as any).moTransport || "play") == "play") ms += ya - antes;
+      antes = ya;
+      const t = dur ? ms / dur : 1;
       const e = t >= 1 ? 1 : t * t * (3 - 2 * t);
       this.poner(moVisMezclar(A, B, e));
-      if (t < 1) requestAnimationFrame(paso); else { this.poner(B); this.avisar(n); }
+      if (t < 1) requestAnimationFrame(paso); else { this.poner(B); this.avisar(n); if (alLlegar) alLlegar(); }
     };
     paso();
   }
