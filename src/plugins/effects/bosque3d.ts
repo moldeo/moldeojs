@@ -17,12 +17,12 @@ import { dibujoDe } from "./bosque3d-dibujo";
  *   `hilos` por pieza · `savia` velocidad de la luz que sube · `bruma` · `etiquetas` · `velocidad` al caminar · `altura_ojos` · `giro` automático.
  * DIBUJOS: la viñeta de cada pieza hecha línea en la punta de su rama (`vineta` = url de su imagen: la dibuja el navegador; o ya hecha: `url_dibujo` con {id} + `dibujo: true`); sin imagen = espiral. `dibujos` 0 los apaga; `obras_vivas` 0 apaga las obras.
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
- * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. Es una escena en perspectiva (base para VR).
+ * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. En VR (`?salida=vr`): se está adentro, a escala real (mo-salida-vr.ts).
  */
 export enum moBosque3dParamIndex { B3_INLET = 0, B3_OUTLET, B3_SCRIPT, B3_ALPHA, B3_COLOR, B3_SYNC, B3_PHASE, B3_BLENDING, B3_FIRST_CUSTOM }
 
 const BR = `uniform float niebla;float bruma(float z){return exp(-max(0.,z-6.)*niebla);}`;
-const VH = `attribute vec3 c;attribute float u,f;uniform float t,g;uniform vec3 tinte;varying vec3 v;${BR}void main(){float s=fract(u*.9-t*.06+f);float p=smoothstep(.93,1.,s);float b=mix(.10,.032,smoothstep(.04,.24,u))+.075*smoothstep(.56,.82,u);vec4 m=modelViewMatrix*vec4(position,1.);v=c*tinte*(b+p*mix(.5,.22,step(.2,u)*step(u,.58)))*g*bruma(-m.z);gl_Position=projectionMatrix*m;}`;
+const VH = `attribute vec3 c;attribute float u,f;uniform float t,g,fino;uniform vec3 tinte;varying vec3 v;${BR}void main(){float s=fract(u*.9-t*.06+f);float p=smoothstep(.93,1.,s);float b=mix(.10,.032,smoothstep(.04,.24,u))+.075*smoothstep(.56,.82,u);vec4 m=modelViewMatrix*vec4(position,1.);v=c*tinte*(b+p*mix(.5,.22,step(.2,u)*step(u,.58)))*g*fino*bruma(-m.z);gl_Position=projectionMatrix*m;}`;
 const FH = `varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}`;
 const VP = `attribute vec3 c;attribute float f;uniform float t,px,g,w;uniform vec3 tinte;varying vec3 v;${BR}void main(){vec3 p=position+w*.03*vec3(sin(t*17.+f*90.),.4*sin(t*21.+f*70.),cos(t*19.+f*60.))+.03*vec3(sin(t*.8+f*40.),cos(t*.7+f*31.),sin(t*.6+f*23.));vec4 m=modelViewMatrix*vec4(p,1.);v=c*tinte*(.42+.3*sin(t*(1.3+w*11.)+f*50.))*g*bruma(-m.z);gl_PointSize=min(px*26.,px*(1.+fract(f*7.)*2.2)*30./-m.z);gl_Position=projectionMatrix*m;}`;
 const FP = `varying vec3 v;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(v*pow(max(0.,1.-r),1.8),1.);}`;
@@ -55,7 +55,7 @@ export class moEffectBosque3d extends MO.moEffect {
   public datos: any = null; public datosUrl: string = null; public error = ""; public construidos = 0;
   public yaw = 0; public pitch = 0.1; public pos = new THREE.Vector3(0, 1.6, 19); public E: any = Object.assign({}, ESPECIE);
   private cam: any; private bosque: any; private T: any[] = []; private carteles: any[] = [];
-  private un: any = { t: { value: 0 }, px: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
+  private un: any = { t: { value: 0 }, px: { value: 1 }, fino: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
   private clave = ""; private armado = 0; private lastT = 0; private drawT = 0; private bound = false;
   private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private viva: any = null; private dib: any[] = []; private espectros: any = {}; private dibT = 0; private elegidaT = 0; private soySalida = /[?&]salida=bosque/.test(window.location.search); private tam = { w: 1, h: 1 };
 
@@ -174,11 +174,20 @@ export class moEffectBosque3d extends MO.moEffect {
     this.Scene.visible = a > .001;
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
-    this.un.px.value = R.getPixelRatio() * h / 900;
+    this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
     this.caminar(dt); this.camara(w / h);
+    // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
+    const vr = (window as any).moSalidaVR, enVR = !!vr && vr.presente(), pie = enVR ? this.pos.clone() : null;
+    if (enVR) {
+      if (this.viva) this.apagar(); this.cerrar();   // la obra viva y la ficha son HTML: dentro del casco no se ven
+      const q = vr.espacio(this.Scene, pie.x, pie.z, this.yaw, pie.y); this.un.px.value = q.px / 900; this.un.fino.value = Math.max(.25, Math.min(1.5, q.px / 900));   // hilos de 1 pixel: con menos pixels por ojo se amontonan y se queman
+     
+      q.matriz.decompose(this.cam.position, this.cam.quaternion, new THREE.Vector3()); this.cam.fov = 100; this.cam.aspect = 1; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.pos.copy(this.cam.position);
+    }
     const ver = this.num("etiquetas", 1) > .5;
     for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max; if (s.visible) { const k = u.alto * Math.max(1, d / 6); s.scale.set(k * u.ar, k, 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
-    this.ordenarCarteles(w, h); this.injertar(dt, now); this.dibujar(dt, now);
+    this.ordenarCarteles(w, h); if (!enVR) this.injertar(dt, now); this.dibujar(dt, now);
+    if (enVR) { this.pos.copy(pie); this.EndDraw(); return; }
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();

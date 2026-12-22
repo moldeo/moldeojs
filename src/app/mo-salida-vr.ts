@@ -4,19 +4,22 @@ import * as THREE from "three";
  * SALIDA «VR» (FCA 22-dic-2026): con `?salida=vr` CUALQUIER .mol, sin tocarlo, se ve en un casco (WebXR). Modo SUPERFICIE: el cuadro que el
  * motor ya dibuja en su textura (moRenderManager.m_RendererTarget) va sobre una superficie delante de quien mira, una vez por ojo.
  *   vr_forma = curva (default) | plana | domo · vr_distancia = metros (2.5) · vr_escala = tamaño (1; en el domo, 1 = 180°)
+ * Modo ESPACIO: un efecto con escena propia en metros (bosque3d) la entrega en cada Draw con `espacio(...)`: se dibuja directo al casco, una vez por
+ * ojo, y quien mira está ADENTRO. Mientras un efecto la entrega, la superficie no se muestra (los demás efectos del .mol no se ven en el casco).
  * Gatillo del control = volver a centrar la obra donde se está mirando. Sin `?salida=vr` este archivo no hace nada.
  * three r110: el administrador se llama `renderer.vr`, y con `enabled` cambia la cámara de TODO render ⇒ se prende sólo para el último paso.
  */
 export class moSalidaVR {
   sesion: any = null; error = ""; cuadros = 0;
   private R: any; private escena = new THREE.Scene(); private camara = new THREE.PerspectiveCamera(70, 1, .05, 1000);
-  private malla: THREE.Mesh = null; private aspecto = 0; private centrar = false; private boton: HTMLButtonElement; private q: URLSearchParams;
+  private camara2 = new THREE.PerspectiveCamera(70, 1, .05, 1000); private malla: THREE.Mesh = null; private aspecto = 0; private centrar = false; private boton: HTMLButtonElement; private q: URLSearchParams;
+  private piso = true; private rig = new THREE.Group(); private lugar: any = null;
   private es = /^es/i.test(navigator.language || "");
 
   static pedida(): boolean { try { return new URLSearchParams(window.location.search).get("salida") == "vr"; } catch (e) { return false; } }
 
   constructor(private RM: any, donde: HTMLElement) {
-    this.R = RM.m_Renderer; this.q = new URLSearchParams(window.location.search);
+    this.R = RM.m_Renderer; this.rig.add(this.camara2); this.q = new URLSearchParams(window.location.search);
     const b = this.boton = document.createElement("button"); b.className = "mo-vr"; b.type = "button";
     b.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;min-height:44px;padding:10px 22px;border:1px solid rgba(255,255,255,.6);border-radius:24px;background:rgba(0,0,0,.65);color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer";
     b.onclick = () => this.entrar(); donde.appendChild(b); this.ofrecer();
@@ -33,13 +36,14 @@ export class moSalidaVR {
 
   entrar() {
     if (this.sesion) return; this.error = ""; this.boton.disabled = true;
-    // "local" es el espacio que toda sesión inmersiva trae; la obra se pone a la altura de la mirada, así que no hace falta el piso
-    (navigator as any).xr.requestSession("immersive-vr").then((s: any) => {
+    // con piso (local-floor) la altura es la real de quien mira; si el casco no lo da, "local" (la cabeza es el origen) y la altura la pone el efecto
+    (navigator as any).xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }).then((s: any) => {
       this.sesion = s; this.centrar = true; this.boton.style.display = "none";
       s.addEventListener("select", () => this.centrar = true);
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
       s.addEventListener("end", () => { this.sesion = null; this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
-      this.R.vr.setReferenceSpaceType("local"); this.R.vr.setSession(s);
+      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); };
+      s.requestReferenceSpace("local-floor").then(() => seguir(true), () => seguir(false));
     }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); this.decir("No se pudo entrar en VR · reintentar", "Could not enter VR · retry", true); });
   }
 
@@ -61,16 +65,31 @@ export class moSalidaVR {
     this.aspecto = aspecto;
   }
 
+  presente(): boolean { return !!this.sesion && this.R.vr.isPresenting(); }
+
+  /** Un efecto entrega su escena (metros, piso en y = 0) y dónde está parado quien mira: x, z, giro, y la altura de ojos si el casco no da el piso.
+   *  Devuelve la cabeza en ese mundo y `px` = alto de un ojo en pixels, llevado a una cámara de 60° (para el tamaño de los puntos). */
+  espacio(escena: any, x: number, z: number, giro: number, ojos: number): { matriz: THREE.Matrix4, px: number } {
+    this.rig.position.set(x, this.piso ? 0 : ojos, z); this.rig.rotation.set(0, giro, 0); this.rig.updateMatrixWorld(true);
+    const c = this.R.vr.getCamera(this.camara2), o = c.cameras[0]; this.lugar = escena;
+    return { matriz: c.matrixWorld, px: o.viewport.w * o.projectionMatrix.elements[5] * Math.tan(Math.PI / 6) };
+  }
+
   /** después de moConsole.Draw: el mismo cuadro, ahora para los dos ojos */
   dibujar() {
-    const R = this.R; if (!this.sesion || !R.vr.isPresenting()) return;
+    const R = this.R; if (!this.presente()) return;
+    const L = this.lugar; this.lugar = null; if (L) { this.pasar(L, this.camara2); return; }
     const t = this.RM.m_RendererTarget, a = t.width / t.height; if (!this.malla || Math.abs(a - this.aspecto) > .001) this.armar(a);
     const m = this.malla.material as THREE.MeshBasicMaterial; if (m.map != t.texture) { m.map = t.texture; m.needsUpdate = true; }
     if (this.centrar) {
       const c = R.vr.getCamera(this.camara), d = new THREE.Vector3(); this.malla.position.setFromMatrixPosition(c.matrixWorld);
       d.set(0, 0, -1).transformDirection(c.matrixWorld); this.malla.rotation.set(0, Math.atan2(-d.x, -d.z), 0); this.centrar = false;
     }
-    R.setRenderTarget(null); R.setClearColor(0x000000, 1); R.clear(); R.vr.enabled = true;
-    try { R.render(this.escena, this.camara); this.cuadros++; } finally { R.vr.enabled = false; R.setClearColor(0x000000, 0); }
+    this.pasar(this.escena, this.camara);
+  }
+
+  private pasar(escena: any, camara: any) {
+    const R = this.R; R.setRenderTarget(null); R.setClearColor(0x000000, 1); R.clear(); R.vr.enabled = true;
+    try { R.render(escena, camara); this.cuadros++; } finally { R.vr.enabled = false; R.setClearColor(0x000000, 0); }
   }
 }
