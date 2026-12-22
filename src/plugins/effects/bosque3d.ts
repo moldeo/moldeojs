@@ -2,7 +2,8 @@ import * as MO from "moldeojs";
 import * as THREE from "three";
 import { moCacheBust } from "../../app/mo-cache-bust";
 import { arbol, colonia, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
-import { pfGenealogia } from "./particlesfractalgpu";
+import { MEMO, pfGenealogia } from "./particlesfractalgpu";
+import { MemoriaViva } from "./memoria-viva";
 import { dibujoDe } from "./bosque3d-dibujo";
 
 /**
@@ -214,7 +215,7 @@ export class moEffectBosque3d extends MO.moEffect {
     f.onload = () => { try { f.contentWindow.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); }); } catch (e) {} };
   }
   private chica(v: any) { v.f.style.width = v.w + "px"; v.f.style.height = v.h + "px"; }
-  private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); }
+  private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.memo && v.memo.dispose(); v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); }
   /** qué obra vive: la de la pieza más cercana que se está mirando (una sola a la vez, para no fundir la máquina) */
   private injertar(dt: number, now: number) {
     if (now - this.elegidaT > 400 && !(this.viva && this.viva.abierta)) {
@@ -225,12 +226,12 @@ export class moEffectBosque3d extends MO.moEffect {
     const v = this.viva; if (!v) return; let o: any = null; try { o = v.f.contentWindow.moSalidaBosque; } catch (e) {}
     if (!o || !o.lienzo || o.cuadro < 3) return;
     if (!v.malla) {
-      const x = new THREE.CanvasTexture(o.lienzo); x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.generateMipmaps = true;
-      // la obra se ve A TRAVÉS de la genealogía de Partículas Fractales: cada célula es una partícula que sale de su madre y lleva la imagen promediada a la escala de su generación
-      const N = 128, G = pfGenealogia(N), P: number[] = [], M: number[] = [], B: number[] = []; v.K = G.K;
+      const x = new THREE.CanvasTexture(o.lienzo); x.magFilter = THREE.LinearFilter;
+      // la obra se ve A TRAVÉS de la genealogía de Partículas Fractales: cada célula es una partícula que sale de su madre y lleva la imagen a la escala de su generación, leída de la MEMORIA ESCALAR por su linaje (sin memoria en vivo en la placa: promediada con mipmaps)
+      const N = 128, G = pfGenealogia(N), P: number[] = [], M: number[] = [], B: number[] = []; v.K = G.K; v.memo = MemoriaViva.crear(this.RM.m_Renderer, N); x.generateMipmaps = !v.memo; x.minFilter = v.memo ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
       for (let k = 0; k < N * N; k++) { P.push((k % N + .5) / N, (Math.floor(k / N) + .5) / N, 0); M.push((G.fi[k] + .5) / N, (G.fj[k] + .5) / N); B.push(Math.max(0, G.gb[k])); }
-      v.malla = new THREE.Points(this.geo({ position: [P, 3], madre: [M, 2], nace: [B, 1] }), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: x }, luz: { value: 0 }, gen: { value: 0 }, foco: { value: 1 }, t: this.un.t },
-        vertexShader: "uniform sampler2D map;uniform float luz,gen,foco,t;attribute vec2 madre;attribute float nace;varying vec4 c;void main(){float viva=clamp(gen-nace+1.,0.,1.);vec2 q=mix(madre,position.xy,viva*viva*(3.-2.*viva));float lado=pow(2.,gen*.5);q=min(vec2(1.),q+.5/lado-.0039);vec3 k=texture2DLod(map,q,max(0.,9.-gen*.5)).rgb;vec3 fo=texture2DLod(map,vec2(.5),9.).rgb;float cl=smoothstep(.5,.72,dot(fo,vec3(.3,.59,.11)));vec3 ti=k/max(.05,max(k.r,max(k.g,k.b)));ti=mix(vec3(dot(ti,vec3(.333))),ti,2.2);k=mix(k,clamp(ti,0.,1.5)*smoothstep(.03,.28,distance(k,mix(fo,vec3(1.),.35))),cl);float l=dot(k,vec3(.3,.59,.11));vec2 e=(q-.5)*2.;float r=length(e),b=1.-smoothstep(.62,1.,r);vec3 p=vec3((q-.5)*vec2(1.5,.86),(l-.3)*.28*b);p.xy+=.012*vec2(sin(t+q.y*21.),cos(t*.8+q.x*17.));vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(foco*1.12/lado/-m.z,1.,90.);c=vec4(k*b*luz*(viva>0.?1.:0.)*.8,1.);if(viva<=0.||b<=0.)gl_Position=vec4(2.,2.,2.,1.);}",
+      v.malla = new THREE.Points(this.geo({ position: [P, 3], madre: [M, 2], nace: [B, 1] }), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: x }, luz: { value: 0 }, gen: { value: 0 }, foco: { value: 1 }, t: this.un.t, tMemo: { value: null }, uMemG: { value: 0 }, uMemN: { value: N } }, defines: v.memo ? { MEMORIA: 1 } : {},
+        vertexShader: "#ifdef MEMORIA\n" + MEMO + "\n#endif\nuniform sampler2D map;uniform float luz,gen,foco,t;attribute vec2 madre;attribute float nace;varying vec4 c;void main(){float viva=clamp(gen-nace+1.,0.,1.);vec2 q=mix(madre,position.xy,viva*viva*(3.-2.*viva));float lado=pow(2.,gen*.5);q=min(vec2(1.),q+.5/lado-.0039);\n#ifdef MEMORIA\nvec3 k=clamp(memo(position.xy),0.,1.),fo=texture2D(tMemo,vec2(.5/uMemN)).rgb;\n#else\nvec3 k=texture2DLod(map,q,max(0.,9.-gen*.5)).rgb,fo=texture2DLod(map,vec2(.5),9.).rgb;\n#endif\nfloat cl=smoothstep(.5,.72,dot(fo,vec3(.3,.59,.11)));vec3 ti=k/max(.05,max(k.r,max(k.g,k.b)));ti=mix(vec3(dot(ti,vec3(.333))),ti,2.2);k=mix(k,clamp(ti,0.,1.5)*smoothstep(.03,.28,distance(k,mix(fo,vec3(1.),.35))),cl);float l=dot(k,vec3(.3,.59,.11));vec2 e=(q-.5)*2.;float r=length(e),b=1.-smoothstep(.62,1.,r);vec3 p=vec3((q-.5)*vec2(1.5,.86),(l-.3)*.28*b);p.xy+=.012*vec2(sin(t+q.y*21.),cos(t*.8+q.x*17.));vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(foco*1.12/lado/-m.z,1.,90.);c=vec4(k*b*luz*(viva>0.?1.:0.)*.8,1.);if(viva<=0.||b<=0.)gl_Position=vec4(2.,2.,2.,1.);}",
         fragmentShader: "varying vec4 c;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c.rgb*(1.-smoothstep(.35,1.,r)),1.);}" }));
       v.malla.frustumCulled = false; v.gen = 0;
       v.malla.position.copy(v.a.punta); v.malla.renderOrder = 5; this.bosque.add(v.malla);
@@ -238,7 +239,12 @@ export class moEffectBosque3d extends MO.moEffect {
     v.luz = Math.min(1, v.luz + dt * .8); v.malla.material.uniforms.luz.value = v.luz; v.malla.quaternion.copy(this.cam.quaternion);
     // cercanía ⇒ generaciones vivas: lejos la recuerda en grueso, cerca se subdivide
     const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)); v.gen += (g - v.gen) * (1 - Math.exp(-dt * 1.4)); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.foco.value = this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan(this.cam.fov * Math.PI / 360);
-    if (o.cuadro != v.cuadro && o.lienzo.width == v.w && o.lienzo.height == v.h) { v.cuadro = o.cuadro; v.malla.material.uniforms.map.value.needsUpdate = true; this.medirBrillo(v, o.lienzo, now); }
+    if (o.cuadro != v.cuadro && o.lienzo.width == v.w && o.lienzo.height == v.h) { v.cuadro = o.cuadro; v.malla.material.uniforms.map.value.needsUpdate = true; this.medirBrillo(v, o.lienzo, now); v.escribir = true; }
+    if (v.memo) {
+      const gr = this.num("recuerdo_grueso", 0), fi = this.num("recuerdo_fino", 0);
+      if (v.escribir || gr > 0 || fi > 0) { v.memo.escribir(this.RM.m_Renderer, U.map.value, dt, gr, fi); v.escribir = false; }
+      U.tMemo.value = v.memo.tex; U.uMemG.value = v.gen;
+    }
   }
   /** espectro del dibujo de una pieza: de su `vineta` (url de la imagen; la dibuja este navegador) o ya hecho (`dibujo: true` + `url_dibujo` con {id}). Sólo del mismo servidor. Sin imagen o si falla = espiral; null = todavía no está */
   private espectroDe(x: any): any {
@@ -378,7 +384,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"]];
+    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
