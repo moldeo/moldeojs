@@ -5,6 +5,7 @@ import { moAbstract } from "./mo-abstract";
 import { moResource } from "./mo-resource";
 import { moTexture, moTextureAnimated, moTextureType } from "./mo-texture";
 import { moResourceManager } from "./mo-resource-manager";
+import { moEnRama } from "./mo-rama";
 
 export enum moLiveSystemType {
 	LST_VIDEOCAMERA=0,
@@ -337,9 +338,39 @@ export class moLiveSystem extends moAbstract {
     return super.Init();
   }
 
+  /** Bosque (22-dic-2026): lo que se va a pedir cuando la obra se abra; el vigía sólo existe dentro del bosque */
+  m_Pedido : any = null;
+  m_Flujo : any = null;
+  m_Vigia : any = null;
+
+  /** en la rama se suelta la cámara (y se borra el último cuadro); al abrir la obra se vuelve a pedir */
+  VigilarRama( constraints : any ) : void {
+    if (this.m_Vigia || !/[?&]salida=bosque/.test(window.location.search)) return;
+    this.m_Pedido = JSON.parse(JSON.stringify(constraints));
+    this.m_Vigia = setInterval(() => {
+      const rama = moEnRama();
+      if (rama && this.m_Flujo) {
+        this.m_Flujo.getTracks().forEach(t => t.stop());
+        this.m_Flujo = null;
+        this.video.srcObject = null;
+        this.video_ready = false;
+        this.canvas.width = this.canvas.width;
+      } else if (!rama && !this.m_Flujo && this.m_Pedido && !this.m_Abriendo) {
+        this.getMedia(JSON.parse(JSON.stringify(this.m_Pedido)));
+      }
+      if (rama) this.m_Abriendo = false;      // cada apertura es un pedido nuevo; dentro de una, no se insiste si dijo que no
+    }, 250);
+  }
+  m_Abriendo : boolean = false;
+
   getMedia( constraints : any ) : void {
     var _self = this;
+    this.VigilarRama(constraints);
+    if (moEnRama()) return;
+    this.m_Abriendo = true;
     _self.n.mediaDevices.getUserMedia(constraints).then(function(stream) {
+        if (moEnRama()) { stream.getTracks().forEach(t => t.stop()); return; }
+        _self.m_Flujo = stream;
         //console.log("getUserMedia",constraints);
         //alert( JSON.stringify(constraints) );
 
@@ -376,6 +407,8 @@ export class moLiveSystem extends moAbstract {
         if (window["moldeodebug"]) alert(err);
         if (window["moldeodebug"]) alert(JSON.stringify(constraints));
         if (window["moldeodebug"]) alert(JSON.stringify(_self.n.mediaDevices.getSupportedConstraints()));
+        // dijo que no ⇒ no se vuelve a preguntar con otras condiciones (los reintentos son para cámaras que no dan lo pedido)
+        if (err && err.name == "NotAllowedError") { console.warn("moLiveSystem: cámara no permitida", err); return; }
         const facing : string = _self.m_CaptureDevice.m_FacingMode || "user";
         var constraints_base : any = { audio: false, video: { facingMode: facing, width: { min: 320, max: 640}}};
         var constraints_sure : any = { audio: false, video: { facingMode: facing }};

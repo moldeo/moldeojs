@@ -1,4 +1,5 @@
 import { moCacheBust } from "../../app/mo-cache-bust";
+import { moEnRama } from "../../app/mo-rama";
 
 /**
  * EL OÍDO (FCA, 22-dic-2026): escucha un sonido del proyecto o el micrófono y dice, por octava, cuánto suena (0..1). La octava k está centrada en
@@ -13,10 +14,8 @@ export class Oido {
   readonly nivel = [0, 0, 0, 0, 0, 0, 0, 0];
   constructor(public fuente: string, base: string, private avisa: (e: string) => void) {
     this.url = this.mic ? "" : moCacheBust(/^(https?:)?\//.test(fuente) ? fuente : base + fuente);
-    if (this.enRama()) this.estado = "lejos"; else this.pedir();
+    if (moEnRama()) this.estado = "lejos"; else this.pedir();
   }
-  /** en la rama = dentro del iframe del bosque y todavía (o de nuevo) cerrada: el bosque le pone aria-hidden */
-  private enRama(): boolean { if (!/[?&]salida=bosque/.test(window.location.search)) return false; try { const f = window.frameElement; return !!f && f.hasAttribute("aria-hidden"); } catch (e) { return false; } }
   /** espera un toque, con el cartel que lo dice */
   private pedir() {
     this.estado = "esperando"; this.noPedir(); for (const e of ["pointerup", "keydown"]) window.addEventListener(e, this.gesto);
@@ -31,7 +30,7 @@ export class Oido {
   }
   private vez = 0;
   private ronda() {
-    const r = this.enRama();
+    const r = moEnRama();
     if (r && this.estado != "lejos") { this.noPedir(); if (this.mic || !this.el || this.estado != "escuchando") this.soltar(); else this.el.pause(); this.estado = "lejos"; }
     else if (!r && this.estado == "lejos") { if (this.el) { this.estado = "escuchando"; this.pausa(false); } else this.pedir(); }
   }
