@@ -63,6 +63,7 @@ import { moVisDe } from "../../app/mo-visual";
  *   relieve ⇒ el sombreado lo muestra aun de frente). altitude_amp (default 0 = sin relieve) no existe en el original (allí el
  *   relieve era `medium.z` fijo sobre la esfera). texture_medium (TEXTURE) ⇒ tiñe el color (× rgb). "default" o sin cargar =
  *   sin efecto. Motor CPU: el relieve se suma en JS leyendo los píxeles de la imagen (canvas, una vez por imagen).
+ *   texture_memoria (TEXTURE) + escala_memoria (0..1, 22-dic): MEMORIA ESCALAR, ver MEMO. Puntos, líneas y tela; sólo motor GPU.
  *   reposo (0..1, 18-nov): resorte de cada célula hacia su LUGAR DE GRILLA ((i+½)/N − ½, (j+½)/N − ½, 0) — 12 %·reposo por
  *   paso, después de la dinámica. 0 = la dinámica del original; 1 (con randomvelocity 0) = «tela que se extiende»: la hija
  *   nace en la posición del padre (como siempre) y se DESLIZA a su lugar; lo que avanza con las generaciones es qué celdas
@@ -186,7 +187,45 @@ void main() {
   gl_FragColor = outp(m.xyz, m.w, hd.x, hd.y);
 }`;
 
-const DRAW_VS = `
+/** MEMORIA ESCALAR (FCA, 22-dic-2026): la imagen guardada EN la genealogía. La semilla guarda el promedio de todo; cada célula, al nacer,
+ *  guarda un solo dato por color: en qué difiere su mitad del territorio de la de su madre. Leer = recorrer el linaje sumando hasta la
+ *  generación `uMemG` (fraccional: la última entra de a poco). Con todas, la imagen es exacta; con pocas, la misma en grueso; volver
+ *  atrás no borra nada. Es ESCALA (desde qué distancia se mira lo mismo), no dimensión. Escritura: pfMemoria(). */
+const MEMO = `
+uniform sampler2D tMemo; uniform float uMemG, uMemN; varying vec3 vMem;
+vec3 memo(vec2 uv) {
+  vec2 c = floor(uv * uMemN); vec3 m = texture2D(tMemo, vec2(0.5 / uMemN)).rgb; float w = uMemN;
+  for (int k = 0; k < 8; k++) {
+    if (w < 1.5) break;
+    float g = float(2 * k + 1), h = w * 0.5; vec2 b = floor(c / w) * w;
+    float sx = c.x - b.x < h ? 1.0 : -1.0, sy = c.y - b.y < h ? 1.0 : -1.0;
+    m += clamp(uMemG - g + 1.0, 0.0, 1.0) * sx * texture2D(tMemo, (b + vec2(h, 0.0) + 0.5) / uMemN).rgb;
+    m += clamp(uMemG - g, 0.0, 1.0) * sy * texture2D(tMemo, (vec2(b.x + (sx > 0.0 ? 0.0 : h), b.y + h) + 0.5) / uMemN).rgb;
+    w = h;
+  }
+  return m;
+}
+`;
+/** escribe la memoria: `px` = N×N×RGBA 0..255 con la fila 0 ABAJO. Devuelve N×N×4 floats: la diferencia va en la celda de la hija que nace */
+export function pfMemoria(px: ArrayLike<number>, N: number): Float32Array {
+  const M = new Float32Array(N * N * 4); let w = N, h = N, a = new Float64Array(N * N * 3);
+  for (let k = 0; k < N * N; k++) for (let c = 0; c < 3; c++) a[k * 3 + c] = px[k * 4 + c] / 255;
+  while (w > 1) {
+    const sx = N / w, sy = N / h, h2 = h / 2, b = new Float64Array(w * h2 * 3);      // generación par: mitades en j
+    for (let j = 0; j < h2; j++) for (let i = 0; i < w; i++) for (let c = 0; c < 3; c++) {
+      const p = a[(2 * j * w + i) * 3 + c], q = a[((2 * j + 1) * w + i) * 3 + c]; b[(j * w + i) * 3 + c] = (p + q) / 2; M[((2 * j + 1) * sy * N + i * sx) * 4 + c] = (p - q) / 2;
+    }
+    const w2 = w / 2; a = new Float64Array(w2 * h2 * 3);                              // generación impar: mitades en i
+    for (let j = 0; j < h2; j++) for (let i = 0; i < w2; i++) for (let c = 0; c < 3; c++) {
+      const p = b[(j * w + 2 * i) * 3 + c], q = b[(j * w + 2 * i + 1) * 3 + c]; a[(j * w2 + i) * 3 + c] = (p + q) / 2; M[(j * 2 * sy * N + (2 * i + 1) * sx) * 4 + c] = (p - q) / 2;
+    }
+    w = w2; h = h2;
+  }
+  for (let c = 0; c < 3; c++) M[c] = a[c];
+  return M;
+}
+
+const DRAW_VS = MEMO + `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt; uniform sampler2D tTgt;
 uniform float uAltR, uAltG; float ALT(vec2 uv) { vec4 a = texture2D(tAlt, uv); return a.r * uAltR + a.g * uAltG; }
 uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uSize, uAltAmp, uList, uTit, uTPh;
@@ -196,7 +235,7 @@ attribute vec4 aMot;
 #endif
 varying float vAlive; varying vec2 vMuv; varying float vB;
 void main() {
-  vMuv = aRef;
+  vMuv = aRef; vMem = uMemG < 0.0 ? vec3(1.0) : memo(aRef);
   float w = 0.5 + 0.5 * sin(uTPh + aPhase);                         // titila: fase propia por célula (aPhase)
   vB = 1.0 - uTit + uTit * w;
 #ifdef PF_CPU
@@ -214,10 +253,10 @@ void main() {
 
 const DRAW_FS = `
 uniform vec3 uColor; uniform float uAlpha, uMedAmt, uGlow; uniform sampler2D tMed;
-varying float vAlive; varying vec2 vMuv; varying float vB;
+varying float vAlive; varying vec2 vMuv; varying float vB; varying vec3 vMem;
 void main() {
   if (vAlive < 0.5) discard;
-  vec3 col = uColor * mix(vec3(1.0), texture2D(tMed, vMuv).rgb, uMedAmt); float a = uAlpha * vB;
+  vec3 col = uColor * vMem * mix(vec3(1.0), texture2D(tMed, vMuv).rgb, uMedAmt); float a = uAlpha * vB;
 #ifdef PF_POINTS
   vec2 c = gl_PointCoord - 0.5; float r = 2.0 * length(c); if (r > 1.0) discard;
   if (uGlow > 0.0) {                                                  // sprite de luz: núcleo blanco + halo que se apaga suave
@@ -233,7 +272,7 @@ void main() {
  *  aLvl = (paso u, paso v, generación G de la retícula). Sólo se dibuja la retícula G = min(generación de la semilla, K): las
  *  otras colapsan a un punto fuera de pantalla (triángulos degenerados). Normal = cruz de las diferencias con los vecinos de
  *  retícula (i±sx, j±sy) leídas de la MISMA textura de posición. Un vértice no vivo ⇒ vAlive < 1 en el triángulo ⇒ discard. */
-const TELA_VS = `
+const TELA_VS = MEMO + `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt;
 uniform float uAltR, uAltG; float ALT(vec2 uv) { vec4 a = texture2D(tAlt, uv); return a.r * uAltR + a.g * uAltG; }
 uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uGen, uK, uN, uAltAmp, uHideK;
@@ -244,7 +283,7 @@ attribute vec4 aMot; attribute vec3 aNrm;
 varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv; varying vec3 vNw;
 vec3 P(vec2 uv) { return texture2D(tMotion, uv).xyz + vec3(0.0, 0.0, uAltAmp * ALT(uv)); }  // + relieve
 void main() {
-  vMuv = aCell;
+  vMuv = aCell; vMem = uMemG < 0.0 ? vec3(1.0) : memo(aCell);
 #ifdef PF_CPU
   float gen = uGen; vec3 tree = aMot.xyz; float alive = aMot.w; vec3 n = aNrm;
 #else
@@ -273,9 +312,15 @@ const TELA_FS = `
 uniform vec3 uColor; uniform float uAlpha, uMedAmt; uniform sampler2D tMed;
 uniform vec3 uLuz; uniform float uLuzMundo, uAmb, uSpec, uShin, uRim;
 varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv; varying vec3 vNw;
+#ifdef PF_MEMO
+varying vec3 vMem;
+#endif
 void main() {
   if (vAlive < 0.999) discard;
   vec3 base = uColor * mix(vec3(1.0), texture2D(tMed, vMuv).rgb, uMedAmt);   // texture_medium tiñe
+#ifdef PF_MEMO
+  base *= vMem;
+#endif
   vec3 n = normalize(vN), v = normalize(vV);
   float sgn = dot(n, v) < 0.0 ? -1.0 : 1.0;                          // doble cara: la cara que mira a la cámara
   n *= sgn;
@@ -477,6 +522,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     for (const rt of this.stateRT.concat(this.motionRT, this.headRT)) rt.dispose();
     this.stateRT = []; this.motionRT = []; this.headRT = [];
     if (this.geneTex) this.geneTex.dispose();
+    if (this.memoTex) { this.memoTex.dispose(); this.memoTex = null; } this.memoIm = null;
     if (this.tgtTex) { this.tgtTex.dispose(); this.tgtTex = null; }
     for (const o of [this.pts, this.lines, this.tela, this.tese]) if (o) { o.geometry.dispose(); o.material.dispose(); }
     this.pts = this.lines = this.tela = this.tese = null; this.teseT = 0;
@@ -538,7 +584,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       uDisp: { value: 0.25 }, uSize: { value: 4 }, uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 1 },
       tAlt: { value: null }, uAltAmp: { value: 0 }, tMed: { value: null }, uMedAmt: { value: 0 },
       tTgt: { value: gpu ? this.tgtTex : null }, uList: { value: 0 },
-      uAltR: { value: 1 }, uAltG: { value: 0 },
+      uAltR: { value: 1 }, uAltG: { value: 0 }, tMemo: { value: null }, uMemG: { value: -1 }, uMemN: { value: N },
       uLuz: { value: new THREE.Vector3(0.35, 0.55, 0.75) }, uLuzMundo: { value: 0 }, uAmb: { value: 0.3 }, uSpec: { value: 0 }, uShin: { value: 32 }, uRim: { value: 0.35 }, uTit: { value: 0 }, uTPh: { value: 0 }, uGlow: { value: 0 },
     };
     const lU = Object.assign({}, this.U, { uAlpha: { value: 1 } });
@@ -604,7 +650,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (!gpu) { tg.setAttribute("aMot", new THREE.BufferAttribute(new Float32Array(TV * 4), 4)); tg.setAttribute("aNrm", new THREE.BufferAttribute(new Float32Array(TV * 3), 3)); }
     tg.setIndex(new THREE.BufferAttribute(TV > 65535 ? Uint32Array.from(tIdx) : Uint16Array.from(tIdx), 1));
     const tU = Object.assign({}, this.U, { uAlpha: { value: 0.55 }, uGen: { value: 0 }, uK: { value: this.K }, uN: { value: N }, uHideK: { value: 0 } });
-    this.tMat = new THREE.ShaderMaterial({ vertexShader: TELA_VS, fragmentShader: TELA_FS, uniforms: tU, defines: Object.assign({}, defs),
+    this.tMat = new THREE.ShaderMaterial({ vertexShader: TELA_VS, fragmentShader: TELA_FS, uniforms: tU, defines: Object.assign({ PF_MEMO: 1 }, defs),
       transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide });
     this.tela = new THREE.Mesh(tg, this.tMat); this.tela.frustumCulled = false;
 
@@ -977,6 +1023,23 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
 
   /** textura de un param TEXTURE, o null si no está en el .cfg / vale "default" / la imagen no cargó */
+  /** memoria escalar: `texture_memoria` se escribe una vez por imagen y grilla; `escala_memoria` 0..1 = cuántas generaciones se leen */
+  private memoIm: any = null; private memoN = 0; private memoTex: any = null;
+  private recordar(U: any, lU: any) {
+    const tx = this.texParam("texture_memoria"), N = this.N; let g = -1;
+    if (tx) {
+      if (this.memoIm !== tx.image || this.memoN != N) {
+        this.memoIm = tx.image; this.memoN = N; if (this.memoTex) { this.memoTex.dispose(); this.memoTex = null; }
+        try {
+          const cv = document.createElement("canvas"); cv.width = cv.height = N; const x = cv.getContext("2d"); if (tx.flipY !== false) { x.translate(0, N); x.scale(1, -1); }
+          x.imageSmoothingQuality = "high"; x.drawImage(tx.image, 0, 0, N, N);
+          const t = new THREE.DataTexture(pfMemoria(x.getImageData(0, 0, N, N).data, N), N, N, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; this.memoTex = t;
+        } catch (e) { console.warn("particlesfractal: no pude escribir la memoria", e); }
+      }
+      if (this.memoTex && this.modo == "gpu") g = Math.max(0, Math.min(1, this.num("escala_memoria", 1))) * this.K;
+    }
+    for (const q of [U, lU, this.tMat.uniforms]) if (q.uMemG) { q.tMemo.value = this.memoTex; q.uMemG.value = g; q.uMemN.value = N; }
+  }
   private texParam(n: string): any {
     if (!this.has(n)) return null;
     const P: any = this.m_Config.m_ParamsByName[n];
@@ -1043,7 +1106,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       puntos: !!(this.pts && this.pts.visible), geometry_mode: this.geomMode(),
       tela: Object.assign({ visible: !!(this.tela && this.tela.visible) }, this.telaStats(st)),
       reposo: { valor: r(this.P.repo || 0), dMedio: vivas ? r(dS / vivas) : 0, dMax: r(dM), celda: r(1 / this.N) },
-      medio: { altitud: !!this.altTx, altitude_amp: r(this.P.altAmp || 0), medium: !!(this.U.tMed && this.U.tMed.value) },
+      medio: { altitud: !!this.altTx, altitude_amp: r(this.P.altAmp || 0), medium: !!(this.U.tMed && this.U.tMed.value), memoria: this.U && this.U.uMemG ? r(this.U.uMemG.value) : -1 },
       orbita: { activa: !!this.P.orbita, yaw: r(this.yaw), pitch: r(this.pitch), zoom: r(this.zoom), pan: [r(this.panX), r(this.panY)], angulo_z: r((this.P.angZ || 0) * 180 / Math.PI) } };
   }
 
@@ -1115,6 +1178,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const altTx = this.texParam("texture_altitude"), medTx = this.texParam("texture_medium");
     this.altTx = altTx; U.tAlt.value = altTx; U.uAltAmp.value = altTx ? this.P.altAmp : 0;
     U.tMed.value = medTx; U.uMedAmt.value = medTx ? 1 : 0;
+    this.recordar(U, lU);
     if (this.num("altitude_rg", 0) > 0.5) { U.uAltR.value = 65280 / 65535; U.uAltG.value = 255 / 65535; } else { U.uAltR.value = 1; U.uAltG.value = 0; }
     { const az = this.num("luz_azimut", 57.5) * Math.PI / 180, al = this.num("luz_altura", 49) * Math.PI / 180;
       U.uLuz.value.set(Math.cos(al) * Math.cos(az), Math.cos(al) * Math.sin(az), Math.sin(al));
@@ -1349,7 +1413,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       // 3D (18-nov)
       ["angulo_z", "90"], ["orbita", "0"],
       // tela (18-nov): opacidad de la malla (× alpha)
-      ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"],
+      ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"], ["escala_memoria", "1"],
       // malla para impresión / baldosas (8-dic): teselacion = sub-celdas por lado (interpola vértices y muestrea el relieve),
       // tiles_x × tiles_y = baldosas, tiles_gap = separación para VER el corte (altitude_amp = escala del relieve en z)
       ["teselacion", "1"], ["tiles_x", "1"], ["tiles_y", "1"], ["tiles_gap", "0"],
@@ -1362,7 +1426,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["texture_altitude", "texture_medium"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
+    for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
