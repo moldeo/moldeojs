@@ -171,6 +171,13 @@ export class MoldeojsViewComponent implements OnInit {
                 this.loaded.emit('effects_started');
                 if (this.MoldeoCS.m_Console.Script && this.MoldeoCS.m_Console.Script.AfterInit) this.MoldeoCS.m_Console.Script.AfterInit();
                 visual.arrancar(this.MoldeoCS.m_Console);
+                /* E13: pausa desde la página que nos embebe (mismo host): moPausa(true|false) congela el reloj del proyecto,
+                   las partículas y la interpolación del visual; devuelve si quedó en pausa */
+                (window as any).moPausa = (p: boolean) => {
+                  (window as any).moTransport = p ? "pause" : "play";
+                  if (p) this.pause(); else this.play();
+                  return p;
+                };
                 this.Resize( window.innerWidth, window.innerHeight-this.marge);
               }
             } );

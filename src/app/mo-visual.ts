@@ -296,11 +296,15 @@ export class moVisual {
     if (n.escena && archivo(n.escena) != archivo(this.mol)) { this.ruta = destino; this.saltar(n.escena, destino); return; }
     const A = this.actual, B = moVisCompilar(n, this.etiquetas());
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dur = reduce ? 0 : Math.max(0, seg) * 1000, t0 = performance.now(), id = ++this.anim;
+    const dur = reduce ? 0 : Math.max(0, seg) * 1000, id = ++this.anim;
+    let ms = 0, antes = performance.now();                       // tiempo ANDADO: en pausa (moTransport) no corre
     this.ruta = destino;
     const paso = () => {
       if (id != this.anim) return;
-      const t = dur ? (performance.now() - t0) / dur : 1;
+      const ya = performance.now();
+      if (((window as any).moTransport || "play") == "play") ms += ya - antes;
+      antes = ya;
+      const t = dur ? ms / dur : 1;
       const e = t >= 1 ? 1 : t * t * (3 - 2 * t);
       this.poner(moVisMezclar(A, B, e));
       if (t < 1) requestAnimationFrame(paso); else { this.poner(B); this.avisar(n); if (alLlegar) alLlegar(); }
