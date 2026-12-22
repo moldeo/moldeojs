@@ -32,11 +32,16 @@ function fft(re: Float64Array, im: Float64Array, inv: boolean) {
   for (let l = 2; l <= n; l <<= 1) { const a = 2 * Math.PI / l * (inv ? 1 : -1), c = Math.cos(a), s = Math.sin(a), m = l >> 1;
     for (let i = 0; i < n; i += l) { let u = 1, v = 0; for (let j = 0; j < m; j++) { const p = i + j, q = p + m, x = re[q] * u - im[q] * v, y = re[q] * v + im[q] * u; re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y; const w = u * c - v * s; v = u * s + v * c; u = w; } } }
 }
+/** el recorrido con sólo los primeros `h` armónicos: [x, y] (y hacia arriba) */
+function sumar(e: any, h: number): Float64Array[] {
+  const A = new Float64Array(e.N), B = new Float64Array(e.N), M = e.N / 2 - 1; for (let f = 0; f <= Math.min(M, Math.ceil(h)); f++) { const g = (f <= h ? 1 : 1 - (f - h)) / e.N; for (const i of f ? [f, e.N - f] : [0]) { A[i] = e.A[i] * g; B[i] = e.B[i] * g; } }
+  fft(A, B, true); return [A, B];
+}
 /** el DIBUJO de una pieza: su viñeta hecha un solo recorrido cerrado { w, h, p: [x,y…], s: "0/1" salto entre trazos, c: colores }. Se guarda su espectro: dibujarlo es sumar armónicos */
 function espectro(D: any): any {
   const N = D.p.length / 2; if (!(N >= 64) || N & (N - 1)) return null; const A = new Float64Array(N), B = new Float64Array(N), C = new Float32Array(N * 3), S = new Float32Array(N), k = 1.5 / Math.max(D.w, D.h * 1.5), nc = D.c.length / 3;
   for (let i = 0; i < N; i++) { A[i] = (D.p[2 * i] - D.w / 2) * k; B[i] = (D.h / 2 - D.p[2 * i + 1]) * k; S[i] = D.s[i] == "1" ? 1 : 0; const j = Math.floor(i / N * nc) * 3, m = Math.max(D.c[j], D.c[j + 1], D.c[j + 2], 1), e = Math.min(3, 235 / m) / 255; for (let q = 0; q < 3; q++) C[i * 3 + q] = Math.min(1, D.c[j + q] * e); }
-  fft(A, B, false); return { N, A, B, C, S };
+  fft(A, B, false); return { N, A, B, C, S, w: D.w * k, h: D.h * k };
 }
 /** pieza sin viñeta: un final en espiral (va hacia el centro y vuelve por el mismo camino) */
 function espiral(): any { const N = 512, p: number[] = []; for (let i = 0; i < N; i++) { const u = 1 - Math.abs(2 * i / N - 1), a = u * 6.283 * 2.6, l = 46 * (1 - u * .94); p.push(150 + l * Math.cos(a), 100 + l * Math.sin(a)); } return espectro({ w: 300, h: 200, p, s: "", c: [150, 235, 210] }); }
@@ -256,8 +261,7 @@ export class moEffectBosque3d extends MO.moEffect {
       const d = o.a.punta.distanceTo(this.pos), m = Math.max(.12, Math.min(1, 1 - (d - 2.8) / 11)), h = Math.pow(e.N / 2 - 1, m);
       if (!o.l) { const g = this.geo({ position: [new Float32Array(e.N * 3), 3], c: [e.C, 3], salto: [e.S, 1] }); o.l = new THREE.LineLoop(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { t: this.un.t, luz: { value: 0 }, ver: { value: 0 } }, vertexShader: VD, fragmentShader: FH })); o.l.frustumCulled = false; o.l.renderOrder = 6; o.l.position.copy(o.a.punta); this.bosque.add(o.l); }
       if (fft2 > 0 && Math.abs(Math.log(h / (o.h || 1e-6))) > .03) {
-        fft2--; o.h = h; const A = new Float64Array(e.N), B = new Float64Array(e.N), P = o.l.geometry.attributes.position; for (let f = 0; f <= Math.min(e.N / 2 - 1, Math.ceil(h)); f++) { const g = (f <= h ? 1 : 1 - (f - h)) / e.N; for (const i of f ? [f, e.N - f] : [0]) { A[i] = e.A[i] * g; B[i] = e.B[i] * g; } }
-        fft(A, B, true); for (let i = 0; i < e.N; i++) { P.array[i * 3] = A[i]; P.array[i * 3 + 1] = B[i]; } P.needsUpdate = true;
+        fft2--; o.h = h; const [A, B] = sumar(e, h), P = o.l.geometry.attributes.position; for (let i = 0; i < e.N; i++) { P.array[i * 3] = A[i]; P.array[i * 3 + 1] = B[i]; } P.needsUpdate = true;
       }
       const obra = w && w.a == o.a && w.malla ? w.luz * Math.max(0, Math.min(1, ((w.brillo || 0) - 5) / 25)) : 0, meta = o.va ? (1 - .92 * obra) * Math.min(1, (14 - d) / 4) : 0;
       o.luz += (Math.max(0, meta) - o.luz) * (1 - Math.exp(-dt * 2.2)); const U = o.l.material.uniforms; U.luz.value = o.luz * .8 * tint.x; U.ver.value = Math.max(0, Math.min(1, (m - .35) * 2.2)); o.l.quaternion.copy(this.cam.quaternion);
@@ -280,11 +284,28 @@ export class moEffectBosque3d extends MO.moEffect {
     const w = document.createElement("button"); w.textContent = "← Volver al bosque"; w.style.cssText = est; w.onclick = () => this.cerrarObra(); b.appendChild(w);
     const u = this.urlPieza(a.ficha); if (u) { const l = document.createElement("a"); l.textContent = "Abrir en el Studio"; l.href = u; l.target = "_blank"; l.rel = "noopener"; l.style.cssText = est; b.appendChild(l); }
     v.barra = b; d.insertBefore(b, null); d.setAttribute("role", "dialog"); d.setAttribute("aria-label", a.ficha.n);
-    d.style.transition = "none"; d.style.clipPath = "circle(0% at " + px + "% " + py + "%)"; d.style.opacity = "1"; d.style.pointerEvents = "auto"; d.getBoundingClientRect();
+    d.style.transition = "none"; d.style.clipPath = "circle(0% at " + px + "% " + py + "%)"; v.f.style.opacity = "1"; d.style.opacity = "1"; d.style.pointerEvents = "auto"; d.getBoundingClientRect();
     d.style.transition = "clip-path " + v.ms + "ms cubic-bezier(.3,0,.2,1)"; d.style.clipPath = "circle(150% at " + px + "% " + py + "%)"; w.focus({ preventScroll: true });
+    const e = this.espectroDe(a.ficha); if (v.ms && e && e != this.espectros[""]) this.madurar(v, e, q);
+  }
+  /** al abrir: el dibujo crece desde su rama, va sumando armónicos hasta estar entero y se funde en la obra. Si la obra todavía carga, la espera (hasta 6 s) */
+  private madurar(v: any, e: any, q: any) {
+    const c = document.createElement("canvas"), x = c.getContext("2d"), r = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth, H = window.innerHeight, M = e.N / 2 - 1, C = 16;
+    c.width = W * r; c.height = H * r; c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"; v.d.insertBefore(c, v.barra); v.d.style.transition = "none"; v.d.style.clipPath = "none"; v.d.style.background = "transparent"; v.f.style.opacity = "0"; v.t = Infinity;
+    const o = this.dib.find((k) => k.a == v.a), h0 = Math.max(2, (o && o.h) || 2), s0 = H / 2 / Math.tan(this.cam.fov * Math.PI / 360) / v.a.punta.distanceTo(this.pos), s1 = Math.min(W / e.w, H / e.h), cx = (q.x + 1) / 2 * W, cy = (1 - q.y) / 2 * H;
+    const su = (a: number, b: number, n: number) => { const k = Math.max(0, Math.min(1, (n - a) / (b - a))); return k * k * (3 - 2 * k); }; let u = 0, t = performance.now(), espera = 0;
+    v.madura = () => { v.madura = null; c.remove(); v.f.style.opacity = "1"; v.d.style.background = "#04070b"; v.d.style.clipPath = "circle(150% at " + v.px + "% " + v.py + "%)"; v.d.getBoundingClientRect(); v.d.style.transition = "clip-path " + v.ms + "ms cubic-bezier(.3,0,.2,1)"; v.t = performance.now(); };
+    const paso = () => {
+      if (!v.madura || this.viva != v) return; const n = performance.now(), dt = Math.min(60, n - t); t = n; let lista = false; try { lista = v.f.contentWindow.moSalidaBosque.cuadro >= 3; } catch (z) {}
+      if (u >= .56 && !lista && espera < 6000) espera += dt; else u += dt / 2000; if (u >= 1) { v.madura(); return; }
+      const g = su(0, .5, u), k = s0 * Math.pow(s1 / s0, g), X = cx + (W / 2 - cx) * g, Y = cy + (H / 2 - cy) * g, [A, B] = sumar(e, h0 * Math.pow(M / h0, su(0, .55, u))), ap = 1 - su(.68, 1, u);
+      v.d.style.background = "rgba(4,7,11," + su(0, .45, u) + ")"; v.f.style.opacity = "" + su(.56, .86, u); x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, W, H); x.lineWidth = 1 + .8 * g; x.lineJoin = "round";
+      for (let i = 0; i < e.N; i += C) { let salto = 0; for (let j = 0; j < C; j += 4) salto += e.S[i + j]; x.globalAlpha = ap * (1 - salto / 4 * .94); if (x.globalAlpha < .02) continue; x.strokeStyle = "rgb(" + [0, 1, 2].map((z) => Math.round(e.C[i * 3 + z] * 255)).join(",") + ")"; x.beginPath(); for (let j = 0; j <= C; j++) { const m = (i + j) % e.N; x.lineTo(X + A[m] * k, Y - B[m] * k); } x.stroke(); }
+      requestAnimationFrame(paso);
+    }; paso();
   }
   private cerrarObra() {
-    const v = this.viva; if (!v || !v.abierta) return; v.abierta = false; v.d.style.pointerEvents = "none"; v.d.style.clipPath = "circle(0% at " + v.px + "% " + v.py + "%)"; v.d.removeAttribute("role");
+    const v = this.viva; if (!v || !v.abierta) return; if (v.madura) v.madura(); v.abierta = false; v.d.style.pointerEvents = "none"; v.d.style.clipPath = "circle(0% at " + v.px + "% " + v.py + "%)"; v.d.removeAttribute("role");
     v.fin = setTimeout(() => { if (v.abierta) return; if (v.barra) v.barra.remove(); v.d.style.transition = "none"; v.d.style.opacity = "0"; v.d.style.clipPath = "none"; v.f.setAttribute("aria-hidden", "true"); v.f.tabIndex = -1; this.chica(v); try { v.f.contentWindow.moSalidaBosque.ritmo = 24; } catch (e) {} }, v.ms);
     try { window.focus(); if (v.foco) v.foco.focus({ preventScroll: true }); } catch (e) {}
   }
