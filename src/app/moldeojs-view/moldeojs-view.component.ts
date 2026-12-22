@@ -11,6 +11,7 @@ import { faStackOverflow, faGithub, faMedium } from '@fortawesome/free-brands-sv
 
 import { moConsole } from '../mo-console';
 import { moVisual } from '../mo-visual';
+import { moArbolVista } from '../mo-arbol-vista';
 //import { moConsoleState } from '../mo-console-state';
 import { moDisplay } from '../mo-render-manager';
 import { ConsoleService } from "../console.service";
@@ -171,6 +172,7 @@ export class MoldeojsViewComponent implements OnInit {
                 this.loaded.emit('effects_started');
                 if (this.MoldeoCS.m_Console.Script && this.MoldeoCS.m_Console.Script.AfterInit) this.MoldeoCS.m_Console.Script.AfterInit();
                 visual.arrancar(this.MoldeoCS.m_Console);
+                new moArbolVista().arrancar(this.MoldeoCS.m_Console);   /* ?arbol_mol= ; sin él no hace nada */
                 this.Resize( window.innerWidth, window.innerHeight-this.marge);
               }
             } );
