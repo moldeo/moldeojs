@@ -80,6 +80,8 @@ export class moEffectBosque3d extends MO.moEffect {
     try { const q = new URLSearchParams(window.location.search).get("bosque"); if (q) return q; } catch (e) {}
     return this.txt("datos");
   }
+  /** el aviso de index.html mientras baja el player (sólo con ?bosque=) */
+  private entrada(q: string) { const f = (window as any).moEntrada; if (f) f(q); }
   private cargar(url: string) {
     this.datosUrl = url; this.datos = null; this.clave = ""; this.error = "";
     if (!url) { this.error = "sin `datos`"; return; }
@@ -87,8 +89,8 @@ export class moEffectBosque3d extends MO.moEffect {
     const full = /^(https?:)?\/\//.test(url) || url[0] == "/" ? url : base + url;
     fetch(moCacheBust(full), { cache: "no-cache", credentials: "same-origin" })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then((j: any) => { if (this.datosUrl == url) { this.T = sembrar(j); this.datos = j; this.clave = ""; } })
-      .catch((e) => { this.error = "" + e; console.warn("bosque3d: no pude leer `datos` " + full + ": " + e); });
+      .then((j: any) => { if (this.datosUrl == url) { this.T = sembrar(j); this.datos = j; this.clave = ""; if (!this.T.length) this.entrada("vacio"); } })
+      .catch((e) => { this.error = "" + e; this.entrada("error"); console.warn("bosque3d: no pude leer `datos` " + full + ": " + e); });
   }
 
   // ---------------------------------------------------------------- construcción
@@ -165,7 +167,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const lim = (n: string, d: number, a: number, b: number) => Math.round(Math.max(a, Math.min(b, this.num(n, d))) * 50) / 50;
     const f = { tronco: lim("tronco", .7, .2, 1.4), apertura: lim("apertura", 2.9, .5, 6), torsion: lim("torsion", 2.6, -8, 8), hilosPorPieza: Math.round(lim("hilos", 110, 10, 200)) };
     const clave = JSON.stringify(f);
-    if (this.datos && clave != this.clave && now - this.armado > 250) { this.clave = clave; this.armado = now; Object.assign(this.E, f); try { this.construir(); } catch (e) { this.error = "" + e; console.error("bosque3d:", e); } }
+    if (this.datos && clave != this.clave && now - this.armado > 250) { this.clave = clave; this.armado = now; Object.assign(this.E, f); try { this.construir(); if (this.T.length) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
     this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045));
     const a = Math.max(0, this.num("alpha", 1)); let c: any = null; try { c = this.m_Config.EvalColor("color"); } catch (e) {}
     this.un.tinte.value.set(c && c.r >= 0 ? c.r * a : a, c && c.g >= 0 ? c.g * a : a, c && c.b >= 0 ? c.b * a : a);

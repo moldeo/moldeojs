@@ -17,6 +17,27 @@
        http = require("http");
     }
   </script>
+  <script>
+    // «Entrar al Forest»: mientras baja el player (varios MB) la pantalla dice qué pasa. Sólo con ?bosque=; las demás obras no cambian.
+    // bosque3d llama a moEntrada("listo" | "error" | "vacio").
+    (function () {
+      if (!/[?&]bosque=/.test(location.search)) return;
+      var es = /^es/i.test(navigator.language || "es"), d = document.createElement("div"), t = document.createElement("p"), fin = false;
+      var css = document.createElement("style");
+      css.textContent = "#mo-entrada{position:fixed;inset:0;z-index:2147483000;background:#04070b;color:#dff3ee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px;font:500 18px/1.4 system-ui,sans-serif;transition:opacity .9s}#mo-entrada p{margin:0;max-width:26em}#mo-entrada svg path{stroke-dasharray:1;stroke-dashoffset:1;animation:mo-crece 3.2s ease-in-out infinite alternate}@keyframes mo-crece{to{stroke-dashoffset:0}}#mo-entrada a{color:#04070b;background:#7fe0d0;border-radius:22px;padding:11px 20px;text-decoration:none;font-size:16px}@media (prefers-reduced-motion:reduce){#mo-entrada{transition:none}#mo-entrada svg path{animation:none;stroke-dashoffset:0}}";
+      document.head.appendChild(css);
+      d.id = "mo-entrada"; d.setAttribute("role", "status");
+      d.innerHTML = '<svg width="72" height="84" viewBox="0 0 72 84" fill="none" stroke="#7fe0d0" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path pathLength="1" d="M36 82C35 62 37 50 36 34"/><path pathLength="1" d="M36 58C28 50 18 48 10 36"/><path pathLength="1" d="M36 50C45 43 55 42 63 30"/><path pathLength="1" d="M36 40C30 30 25 24 24 10"/><path pathLength="1" d="M36 36C41 27 46 20 48 6"/></svg>';
+      t.textContent = es ? "Entrando al bosque…" : "Entering the forest…"; d.appendChild(t); document.body.appendChild(d);
+      var lento = setTimeout(function () { t.textContent = es ? "Está tardando más de lo normal. Seguimos cargando…" : "This is taking longer than usual. Still loading…"; }, 20000);
+      window.moEntrada = function (q) {
+        if (fin) return; fin = true; clearTimeout(lento);
+        if (q == "listo") { d.style.opacity = "0"; d.style.pointerEvents = "none"; setTimeout(function () { d.remove(); css.remove(); }, 950); return; }
+        d.firstChild.remove(); t.textContent = q == "vacio" ? (es ? "Tu bosque todavía no tiene árboles. Crece uno con cada proyecto." : "Your forest has no trees yet. Each project grows one.") : (es ? "No pudimos cargar tu bosque." : "We couldn't load your forest.");
+        if (q != "vacio") { var a = document.createElement("a"); a.href = location.href; a.textContent = es ? "Probar de nuevo" : "Try again"; d.appendChild(a); }
+      };
+    })();
+  </script>
   <app-root>Loading...</app-root>
 </body>
 </html>
