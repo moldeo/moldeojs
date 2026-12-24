@@ -252,7 +252,7 @@ export class moEffectBosque3d extends MO.moEffect {
       add("p", s.texto, "margin:14px 0 2px;color:#f1fbf8;font-size:15px;overflow-wrap:anywhere;white-space:pre-line"); add("p", [s.q, fecha(s.f), s.donde].filter((x) => x).join(" · "), gris);
       for (const r of s.resp || []) add("p", r.q + ": " + r.texto, "margin:6px 0 6px 14px;overflow-wrap:anywhere"); add("p", s.atendida ? (s.tarea ? "Ya tiene una tarea" : "Respondido") : "Sin responder", "margin:4px 0;color:" + (s.atendida ? "#e8f7c8" : "#ffb3a4"));
     }
-    const pant = !f.o && /^\/[^\/<\\][^<\\]*$/.test(s0.n || ""), u = s0.pieza !== undefined ? this.urlPieza({ id: s0.pieza }) : pant ? s0.n : ""; if (u) { const l = add("a", pant ? "Abrir esa pantalla" : "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u; l.target = "_blank"; l.rel = "noopener"; }
+    const pant = !f.o && /^\/[^\/<\\][^<\\]*$/.test(s0.n || ""), u = s0.pieza !== undefined ? this.urlPieza({ id: s0.pieza }) : pant ? s0.n : /^\/my\/tasks\/\d+$/.test(s0.url || "") ? s0.url : ""; if (u) { const l = add("a", pant ? "Abrir esa pantalla" : s0.url ? "Abrir la tarea" : "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u; l.target = "_blank"; l.rel = "noopener"; }
     document.body.appendChild(p); this.panel = p;
   }
   private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug, dibujo: p.dibujo, vineta: p.vineta } : {}; }
