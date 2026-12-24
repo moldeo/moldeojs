@@ -5,6 +5,7 @@ import { arbol, colonia, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
 import { MEMO, pfGenealogia } from "./particlesfractalgpu";
 import { MemoriaViva } from "./memoria-viva";
 import { dibujoDe } from "./bosque3d-dibujo";
+import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosque3d-senderos";
 
 /**
  * bosque3d — «Entrar al Forest» (FCA 22-dic-2026): los proyectos de un autor como un bosque que se camina en primera persona.
@@ -17,6 +18,8 @@ import { dibujoDe } from "./bosque3d-dibujo";
  *   `hilos` por pieza · `savia` velocidad de la luz que sube · `bruma` · `etiquetas` · `velocidad` al caminar · `altura_ojos` · `giro` automático.
  * DIBUJOS: la viñeta de cada pieza hecha línea en la punta de su rama (`vineta` = url de su imagen: la dibuja el navegador; o ya hecha: `url_dibujo` con {id} + `dibujo: true`); sin imagen = espiral. `dibujos` 0 los apaga; `obras_vivas` 0 apaga las obras.
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
+ * SENDEROS (FCA 24-dic): todos los proyectos están unidos por un rizoma a ras del suelo; lo que pasa entre dos suma en cada tramo del camino. Al caminar se marcan (huella: sólo en este navegador). `senderos` = brillo, 0 los apaga.
+ * MIRADAS: `mirada` 0 = todo · 1 = abeja (el bosque se atenúa y se encienden las flores = comentarios y tareas abiertas: `senales` de cada árbol y `sueltas`). Los botones salen sólo si el .json trae `senales`.
  * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. Es una escena en perspectiva (base para VR).
  */
 export enum moBosque3dParamIndex { B3_INLET = 0, B3_OUTLET, B3_SCRIPT, B3_ALPHA, B3_COLOR, B3_SYNC, B3_PHASE, B3_BLENDING, B3_FIRST_CUSTOM }
@@ -24,6 +27,9 @@ export enum moBosque3dParamIndex { B3_INLET = 0, B3_OUTLET, B3_SCRIPT, B3_ALPHA,
 const BR = `uniform float niebla;float bruma(float z){return exp(-max(0.,z-6.)*niebla);}`;
 const VH = `attribute vec3 c;attribute float u,f;uniform float t,g;uniform vec3 tinte;varying vec3 v;${BR}void main(){float s=fract(u*.9-t*.06+f);float p=smoothstep(.93,1.,s);float b=mix(.10,.032,smoothstep(.04,.24,u))+.075*smoothstep(.56,.82,u);vec4 m=modelViewMatrix*vec4(position,1.);v=c*tinte*(b+p*mix(.5,.22,step(.2,u)*step(u,.58)))*g*bruma(-m.z);gl_Position=projectionMatrix*m;}`;
 const FH = `varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}`;
+const VS = `attribute float u,f;uniform float t,g,m;uniform vec3 c,tinte;varying vec3 v;${BR}void main(){float s=fract(u-t*.05+f);float p=smoothstep(.94,1.,s);vec4 q=modelViewMatrix*vec4(position,1.);v=mix(c,vec3(1.,.95,.6),p*.5)*tinte*(.035+.13*m+p*(.10+.42*m))*g*bruma(-q.z);gl_Position=projectionMatrix*q;}`;
+const VF = `uniform float t,g,f;uniform vec3 c;varying vec3 v;${BR}void main(){vec3 p=position*(1.+.05*sin(t*1.6+f*40.));vec4 q=modelViewMatrix*vec4(p,1.);v=c*g*bruma(-q.z*.6);gl_Position=projectionMatrix*q;}`;
+const VA = `attribute float f;uniform float t,px,g;uniform vec3 c;varying vec3 v;${BR}void main(){float s=fract(t*.10+f);vec3 p=position*(.4+1.5*s)+vec3(.22*sin(t*.7+f*50.),s*1.3,.22*cos(t*.6+f*37.));vec4 q=modelViewMatrix*vec4(p,1.);v=c*g*sin(s*3.1416)*bruma(-q.z*.6);gl_PointSize=min(px*22.,px*70./-q.z);gl_Position=projectionMatrix*q;}`;
 const VP = `attribute vec3 c;attribute float f;uniform float t,px,g,w;uniform vec3 tinte;varying vec3 v;${BR}void main(){vec3 p=position+w*.03*vec3(sin(t*17.+f*90.),.4*sin(t*21.+f*70.),cos(t*19.+f*60.))+.03*vec3(sin(t*.8+f*40.),cos(t*.7+f*31.),sin(t*.6+f*23.));vec4 m=modelViewMatrix*vec4(p,1.);v=c*tinte*(.42+.3*sin(t*(1.3+w*11.)+f*50.))*g*bruma(-m.z);gl_PointSize=min(px*26.,px*(1.+fract(f*7.)*2.2)*30./-m.z);gl_Position=projectionMatrix*m;}`;
 const FP = `varying vec3 v;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(v*pow(max(0.,1.-r),1.8),1.);}`;
 const mezcla = (a: number[], b: number[], t: number) => a.map((x, i) => x + (b[i] - x) * t);
@@ -56,6 +62,7 @@ export class moEffectBosque3d extends MO.moEffect {
   public yaw = 0; public pitch = 0.1; public pos = new THREE.Vector3(0, 1.6, 19); public E: any = Object.assign({}, ESPECIE);
   private cam: any; private bosque: any; private T: any[] = []; private carteles: any[] = [];
   private un: any = { t: { value: 0 }, px: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
+  private sen: any[] = []; private huella: any = null; private flores: any[] = []; private mirada = 0; private miradaPar = 0; private mi = 0; private barra: HTMLElement = null; private lista: HTMLElement = null; private pisada: any = null;
   private clave = ""; private armado = 0; private lastT = 0; private drawT = 0; private bound = false;
   private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private viva: any = null; private dib: any[] = []; private espectros: any = {}; private dibT = 0; private elegidaT = 0; private soySalida = /[?&]salida=bosque/.test(window.location.search); private tam = { w: 1, h: 1 };
 
@@ -89,7 +96,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const full = /^(https?:)?\/\//.test(url) || url[0] == "/" ? url : base + url;
     fetch(moCacheBust(full), { cache: "no-cache", credentials: "same-origin" })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then((j: any) => { if (this.datosUrl == url) { this.T = sembrar(j); this.datos = j; this.clave = ""; if (!this.T.length) this.entrada("vacio"); } })
+      .then((j: any) => { if (this.datosUrl == url) { this.T = sembrar(j); this.datos = j; this.clave = ""; this.huella = new Huella(j.huella); if (!this.T.length) this.entrada("vacio"); } })
       .catch((e) => { this.error = "" + e; this.entrada("error"); console.warn("bosque3d: no pude leer `datos` " + full + ": " + e); });
   }
 
@@ -144,7 +151,109 @@ export class moEffectBosque3d extends MO.moEffect {
       for (const x of A.ramas) this.cartel(x.n, "#d6efe9", .14, o.x + x.punta[0], x.punta[1] + .5, o.z + x.punta[2], 9, { ficha: Object.assign({}, x, this.piezaDe(o.d, x)), de: o.d, punta: new THREE.Vector3(o.x + x.punta[0], x.punta[1], o.z + x.punta[2]) });
       if (o.d.raices.length) for (const x of A.raices) this.cartel(x.n.length > 38 ? x.n.slice(0, 36).trim() + "…" : x.n, "#e9b888", .12, o.x + x.punta[0], Math.max(.12, x.punta[1]), o.z + x.punta[2], 5.5, { ficha: x, de: o.d, raiz: true });
     }
+    this.sembrarSenderos(); this.florecer(); this.botones();
     this.construidos++;
+  }
+  private sembrarSenderos() {
+    this.sen = red(this.T, this.datos.vinculos);
+    for (const e of this.sen) {
+      const A = this.T[e.a], B = this.T[e.b], z = rizoma(A, B, A.d.semilla * 131 + B.d.semilla * 17 + 5, e.principal ? 44 : 16); e.eje = z.eje; e.largo = z.largo; e.caja = [Math.min(A.x, B.x) - 3, Math.max(A.x, B.x) + 3, Math.min(A.z, B.z) - 3, Math.max(A.z, B.z) + 3];
+      const mt = this.mat(VS, FH, 1); mt.uniforms.m = { value: 0 }; mt.uniforms.c = { value: new THREE.Vector3(COLOR_SENDERO[0], COLOR_SENDERO[1], COLOR_SENDERO[2]) };
+      e.malla = new THREE.LineSegments(this.geo({ position: [z.pos, 3], u: [z.u, 1], f: [z.f, 1] }), mt); this.bosque.add(e.malla);
+    }
+  }
+  /** qué tan marcado está un sendero, 0–1: lo que une + lo caminado */
+  private marca(e: any): number { return 1 - Math.exp(-((e.principal ? .35 : .05) + e.base * .30 + (this.huella ? this.huella.de(e.clave) : 0) * .22)); }
+  private andar(dt: number, now: number) {
+    const p = this.pos, br = Math.max(0, this.num("senderos", 1)), q = this.pisada, d = q ? Math.hypot(p.x - q.x, p.z - q.z) : 0;
+    if (!q || d > 3) this.pisada = { x: p.x, z: p.z };
+    else if (d > .25) {
+      this.pisada = { x: p.x, z: p.z }; let m: any = null, md = 1.1;
+      for (const e of this.sen) { if (p.x < e.caja[0] || p.x > e.caja[1] || p.z < e.caja[2] || p.z > e.caja[3]) continue; for (const c of e.eje) { const l = Math.hypot(c[0] - p.x, c[1] - p.z); if (l < md) { md = l; m = e; } } }
+      if (m) this.huella.pisar(m.clave, d / m.largo);
+    }
+    for (const e of this.sen) { const U = e.malla.material.uniforms, k = this.marca(e); U.m.value += (k - U.m.value) * (1 - Math.exp(-dt * 1.5)); U.g.value = br * (e.principal ? 1 : .8) * (1 - .35 * this.mi); e.malla.visible = br > 0; }
+  }
+  // ---------------------------------------------------------------- señales y miradas
+  private florecer() {
+    this.flores = []; const hoy = Date.now();
+    for (const o of this.T) {
+      const G: any = {};
+      for (const s of o.d.senales || []) {
+        const pz = s.pieza !== undefined && o.A.ramas.find((x: any) => x.id == s.pieza), rz = s.raiz !== undefined && o.A.raices.find((x: any) => x.id == s.raiz), e = pz || rz, k = pz ? "p" + s.pieza : rz ? "r" + s.raiz : "x";
+        const y = e ? e.punta : [.5, o.A.brote ? .5 : 1.1, .5]; (G[k] = G[k] || { L: [], x: o.x + y[0], y: pz ? y[1] + .12 : Math.max(.22, y[1]), z: o.z + y[2], tarea: !!rz }).L.push(s);
+      }
+      Object.keys(G).forEach((k, i) => {
+        const q = G[k], L: any[] = q.L, sin = L.filter((s) => !s.atendida).length, hu = Math.min(1, L.reduce((a, s) => a + perfume(s, hoy), 0) / 4), largo = L.reduce((a, s) => a + (s.largo || 60), 0);
+        const tam = (q.tarea ? .13 : .20) + .16 * Math.min(1, Math.log(1 + largo / 60) / 3), c = q.tarea ? [1, .66, .28] : sin ? [1, .38, .30] : [1, .86, .36], u = { c: { value: new THREE.Vector3(c[0], c[1], c[2]) }, f: { value: (o.d.semilla * .37 + i * .29) % 1 } };
+        const mf = this.mat(VF, FH, 0), ma = this.mat(VA, FP, 0); Object.assign(mf.uniforms, u); Object.assign(ma.uniforms, u);
+        const F: any = new THREE.LineSegments(this.geo({ position: [flor(o.d.semilla * 7 + i, q.tarea ? 4 : 5).pos, 3] }), mf), n = Math.round(6 + 34 * hu), r = azar(o.d.semilla + i * 91), P: number[] = [], K: number[] = [];
+        for (let j = 0; j < n; j++) { P.push((r() - .5) * .5, (r() - .5) * .3, (r() - .5) * .5); K.push(r()); }
+        const N: any = new THREE.Points(this.geo({ position: [P, 3], f: [K, 1] }), ma); F.position.set(q.x, q.y, q.z); N.position.copy(F.position); F.scale.setScalar(tam); F.renderOrder = N.renderOrder = 7; F.frustumCulled = N.frustumCulled = false; this.bosque.add(F); this.bosque.add(N);
+        const fl = { o, L, sin, tarea: q.tarea, F, N, hu, punta: F.position }; this.flores.push(fl);
+        this.cartel(this.resumen(fl), sin ? "#ffb3a4" : "#ffe59a", .13, q.x, q.y - tam - .20, q.z, 11, { flor: fl }); this.carteles[this.carteles.length - 1].userData.abeja = true;
+      });
+    }
+  }
+  private resumen(f: any): string { const n = f.L.length; if (!f.tarea && n == 1) return f.sin ? "1 comentario sin responder" : "1 comentario respondido"; return f.tarea ? "tarea: " + (f.L[0].n.length > 30 ? f.L[0].n.slice(0, 28).trim() + "…" : f.L[0].n) : n + (n == 1 ? " comentario" : " comentarios") + (f.sin ? " · " + f.sin + " sin responder" : ""); }
+  private mirar(dt: number) {
+    const q = Math.round(this.num("mirada", 0)); if (q !== this.miradaPar) { this.miradaPar = q; this.ponerMirada(q); }
+    this.mi += (this.mirada - this.mi) * (1 - Math.exp(-dt * 3)); if (Math.abs(this.mirada - this.mi) < .002) this.mi = this.mirada;
+    const a = Math.min(1, Math.max(0, this.num("alpha", 1)));
+    for (const f of this.flores) { const g = (.30 + .70 * this.mi) * a * (f.sin ? 1 + .18 * Math.sin(this.un.t.value * 2.4) : .85); f.F.material.uniforms.g.value = g; f.N.material.uniforms.g.value = g * (.15 + .85 * this.mi) * (.35 + .65 * f.hu); f.F.quaternion.copy(this.cam.quaternion); }
+  }
+  public ponerMirada(m: number) { this.mirada = m > 0 ? 1 : 0; this.cerrar(); this.botones(); }
+  private botones() {
+    if (this.barra) { this.barra.remove(); this.barra = null; } if (this.lista) { this.lista.remove(); this.lista = null; }
+    const D = this.datos; if (!D || this.soySalida || !(D.sueltas || D.arboles.some((a: any) => a.senales))) return;
+    const nuevo = (t: string, css: string, txt = "", de: HTMLElement = null) => { const e: any = document.createElement(t); e.style.cssText = css; if (txt) e.textContent = txt; if (de) de.appendChild(e); return e; };
+    const todas = this.flores.reduce((a, f) => a.concat(f.L.map((s: any) => ({ s, f }))), []).concat((D.sueltas || []).map((s: any) => ({ s, f: null }))), sin = todas.filter((x: any) => !x.s.atendida).length;
+    const b = this.barra = nuevo("div", "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px;z-index:40;font:500 14px/1.2 system-ui,sans-serif"); b.id = "bosque3d-miradas"; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Cómo mirar el bosque");
+    const ico = ["M12 21v-7M12 14c-4 0-6-2.6-6-5.5S8.500 3 12 3s6 2.600 6 5.500S16 14 12 14z", "M9 8.500a3 3 0 0 1 6 0M8.500 9h7v6a3.500 3.500 0 0 1-7 0zM8.500 12h7M8.500 10C6 6.500 3 7.500 3.500 10s3 3 5 2M15.500 10c2.500-3.500 5.500-2.500 5 0s-3 3-5 2"];
+    [["Todo", 0], ["Abeja", 1]].forEach(([t, m]: any) => {
+      const x = nuevo("button", "display:flex;align-items:center;gap:7px;border:0;border-radius:22px;padding:11px 16px;min-height:44px;font:inherit;cursor:pointer;" + (this.mirada == m ? "background:#e8f7c8;color:#10200a" : "background:rgba(11,21,27,.86);color:#eef9f6"), "", b);
+      x.innerHTML = '<span style="display:flex"><svg aria-hidden="true" style="position:static;display:block;width:20px;height:20px;flex:none;margin:0;transform:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + ico[m] + '"/></svg></span>'; nuevo("span", "", t + (m && sin ? " · " + sin : ""), x);
+      x.setAttribute("aria-pressed", "" + (this.mirada == m)); x.title = m ? "Ver comentarios y tareas abiertas" : "Ver todo el bosque"; x.onclick = () => this.ponerMirada(m);
+    });
+    document.body.appendChild(b); if (!this.mirada) return;
+    const chico = window.innerWidth < 640, p = this.lista = nuevo("div", "position:fixed;z-index:39;background:rgba(11,21,27,.92);color:#d6efe9;border-radius:12px;padding:14px 8px 8px;box-sizing:border-box;overflow:auto;font:400 14px/1.4 system-ui,sans-serif;" + (chico ? "left:10px;right:10px;bottom:76px;max-height:34vh" : "left:18px;top:18px;width:310px;max-height:calc(100vh - 110px)"));
+    p.id = "bosque3d-lista"; p.setAttribute("role", "region"); p.setAttribute("aria-label", "Para atender");
+    nuevo("h2", "margin:0 10px 8px;font-size:16px;font-weight:650;color:#f1fbf8", !todas.length ? "No hay nada pendiente" : sin ? "Para atender" : "Todo respondido", p);
+    todas.sort((x: any, y: any) => (x.s.atendida ? 1 : 0) - (y.s.atendida ? 1 : 0) || (x.s.t == "tarea" ? 1 : 0) - (y.s.t == "tarea" ? 1 : 0) || (y.s.u || y.s.f || "").localeCompare(x.s.u || x.s.f || ""));
+    for (const { s, f } of todas.slice(0, 40)) {
+      const x = nuevo("button", "display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;min-height:44px;color:inherit;font:inherit;cursor:pointer", "", p); x.onmouseenter = () => x.style.background = "rgba(255,255,255,.07)"; x.onmouseleave = () => x.style.background = "none";
+      const t = s.t == "tarea" ? s.n : s.texto; nuevo("span", "display:block;color:#f1fbf8", t.length > 84 ? t.slice(0, 82).trim() + "…" : t, x);
+      nuevo("span", "display:block;font-size:12.5px;color:" + (s.atendida ? "#a9c6c2" : "#ffb3a4"), (s.t == "tarea" ? "Tarea" + (s.atendida ? "" : " sin asignar") : s.atendida ? "Respondido" : "Sin responder") + " · " + (f ? (s.t == "tarea" ? f.o.d.nombre : s.n) : "Pantalla " + s.n), x);
+      x.onclick = () => { if (f) this.volar(f); this.hilo(s, f); };
+    }
+    if (this.huella && this.huella.hay()) { const x = nuevo("button", "background:none;border:0;color:#a9c6c2;font:inherit;font-size:12.5px;padding:10px;min-height:44px;cursor:pointer;text-decoration:underline", "Borrar mis huellas", p); x.title = "Los senderos que marcaste al caminar se guardan sólo en este navegador"; x.onclick = () => { this.huella.borrar(); x.remove(); }; }
+    document.body.appendChild(p);
+  }
+  /** ir hasta una flor y mirarla */
+  private volar(f: any) {
+    const o = f.o, q = f.punta, a = Math.atan2(q.x - o.x, q.z - o.z), l = Math.hypot(q.x - o.x, q.z - o.z) + (f.tarea ? 1.6 : 2.6); this.caminoA(o);
+    this.viaje = { x: o.x + Math.sin(a) * l, z: o.z + Math.cos(a) * l, o, alto: q.y, lejos: f.tarea ? 1.6 : 2.6 };
+  }
+  /** pasar de un proyecto a otro marca el sendero que los une */
+  private caminoA(o: any) { let m = -1, md = 7; this.T.forEach((k, i) => { const l = Math.hypot(this.pos.x - k.x, this.pos.z - k.z); if (l < md) { md = l; m = i; } }); const b = this.T.indexOf(o); if (m >= 0 && b >= 0 && m != b) { ruta(this.sen, m, b).forEach((e: any) => this.huella.pisar(e.clave, 1)); this.huella.guardar(); } this.pisada = null; }
+  private hilo(s: any, f: any) {
+    if (window.innerWidth < 640 && this.lista) this.lista.style.display = "none";
+    const F = f ? { L: [s], o: f.o, tarea: f.tarea } : { L: [s], o: null, tarea: false }; this.abrirSenales(F);
+  }
+  private abrirSenales(f: any) {
+    this.cerrar(); const p = document.createElement("div"), add = (t: string, txt: string, css = "") => { const e: any = document.createElement(t); e.textContent = txt; e.style.cssText = css; p.appendChild(e); return e; }, gris = "margin:4px 0;color:#a9c6c2";
+    const fecha = (x: string) => { const d = new Date(x + "T12:00"); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("es", { day: "numeric", month: "long" }); };
+    p.setAttribute("role", "dialog"); p.id = "bosque3d-ficha"; p.style.cssText = "position:fixed;right:20px;top:20px;width:min(340px,calc(100vw - 40px));max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;background:#0b151b;color:#d6efe9;border-radius:12px;padding:18px 20px 20px;font:400 14px/1.45 system-ui,sans-serif;z-index:50";
+    const c = add("button", "×", "position:absolute;right:4px;top:4px;width:44px;height:44px;background:none;border:0;color:inherit;font-size:20px;cursor:pointer"); c.setAttribute("aria-label", "Cerrar"); c.onclick = () => { this.cerrar(); if (this.lista) this.lista.style.display = ""; };
+    const s0 = f.L[0]; add("h2", s0.n, "margin:0 32px 6px 0;font-size:19px;line-height:1.25;font-weight:650;color:#f1fbf8;overflow-wrap:anywhere"); p.setAttribute("aria-label", s0.n);
+    if (f.o) add("p", (f.tarea ? "Tarea de " : "Pieza de ") + f.o.d.nombre, gris);
+    for (const s of f.L) {
+      if (s.t == "tarea") { add("p", (s.atendida ? "Asignada" : "Sin asignar") + (fecha(s.f) ? " · creada el " + fecha(s.f) : ""), gris); continue; }
+      add("p", s.texto, "margin:14px 0 2px;color:#f1fbf8;font-size:15px;overflow-wrap:anywhere;white-space:pre-line"); add("p", [s.q, fecha(s.f), s.donde].filter((x) => x).join(" · "), gris);
+      for (const r of s.resp || []) add("p", r.q + ": " + r.texto, "margin:6px 0 6px 14px;overflow-wrap:anywhere"); add("p", s.atendida ? (s.tarea ? "Ya tiene una tarea" : "Respondido") : "Sin responder", "margin:4px 0;color:" + (s.atendida ? "#e8f7c8" : "#ffb3a4"));
+    }
+    const u = s0.pieza !== undefined ? this.urlPieza({ id: s0.pieza }) : ""; if (u) { const l = add("a", "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u; l.target = "_blank"; l.rel = "noopener"; }
+    document.body.appendChild(p); this.panel = p;
   }
   private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug, dibujo: p.dibujo, vineta: p.vineta } : {}; }
   private fondo() {
@@ -175,9 +284,10 @@ export class moEffectBosque3d extends MO.moEffect {
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
     this.un.px.value = R.getPixelRatio() * h / 900;
-    this.caminar(dt); this.camara(w / h);
+    this.caminar(dt); this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mirar(dt);
+    if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi);
     const ver = this.num("etiquetas", 1) > .5;
-    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max; if (s.visible) { const k = u.alto * Math.max(1, d / 6); s.scale.set(k * u.ar, k, 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
+    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); s.scale.set(k * u.ar, k, 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
     this.ordenarCarteles(w, h); this.injertar(dt, now); this.dibujar(dt, now);
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
@@ -198,7 +308,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const s = this.carteles.find((c) => { const k = c.visible && c.userData.caja; return k && Math.abs(k.x - x) < k.a + 6 && Math.abs(k.y - y) < Math.max(k.b, 14) + 4; });
     if (!s && this.viva && this.viva.malla) { const q = this.viva.a.punta.clone().project(this.cam), k = this.tam.h / 2 / Math.tan(this.cam.fov * Math.PI / 360) / this.viva.a.punta.distanceTo(this.pos); if (q.z < 1 && Math.abs((q.x + 1) / 2 * this.tam.w - x) < .7 * k && Math.abs((1 - q.y) / 2 * this.tam.h - y) < .45 * k) { this.verObra(this.viva.a); return; } }
     if (!s || !s.userData.accion) { this.cerrar(); return; }
-    const a = s.userData.accion; if (a.ir) this.ir(a.ir); else if (!a.raiz && this.urlObra(a.ficha)) this.verObra(a); else this.abrir(a);
+    const a = s.userData.accion; if (a.flor) this.abrirSenales(a.flor); else if (a.ir) { this.caminoA(a.ir); this.ir(a.ir); } else if (!a.raiz && this.urlObra(a.ficha)) this.verObra(a); else this.abrir(a);
   }
   public ir(o: any) { const k = o.A.brote ? 1.7 : 5.2, dx = this.pos.x - o.x, dz = this.pos.z - o.z, l = Math.hypot(dx, dz) || 1; this.viaje = { x: o.x + dx / l * k, z: o.z + dz / l * k, o }; }
   private urlPieza(x: any): string { const u = "" + ((this.datos && this.datos.url_pieza) || ""); return /^(https:\/\/|\/[^\/])/.test(u) ? u.replace("{id}", encodeURIComponent(x.id)) : ""; }
@@ -355,7 +465,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (av || la) this.viaje = null;
     if (this.viaje) {
       const t = this.viaje, q = 1 - Math.exp(-dt * 1.8), o = t.o, g = Math.atan2(p.x - o.x, p.z - o.z) - this.yaw; p.x += (t.x - p.x) * q; p.z += (t.z - p.z) * q;
-      this.yaw += Math.atan2(Math.sin(g), Math.cos(g)) * Math.min(1, q * 1.6); this.pitch += ((o.A.brote ? -.5 : .22) - this.pitch) * q; if (Math.hypot(t.x - p.x, t.z - p.z) < .03) this.viaje = null;
+      this.yaw += Math.atan2(Math.sin(g), Math.cos(g)) * Math.min(1, q * 1.6); this.pitch += ((t.alto !== undefined ? Math.atan2(t.alto - p.y, t.lejos) : o.A.brote ? -.5 : .22) - this.pitch) * q; if (Math.hypot(t.x - p.x, t.z - p.z) < .03) this.viaje = null;
     }
     for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
     const r = Math.hypot(p.x, p.z); if (r > 34) { p.x *= 34 / r; p.z *= 34 / r; }
@@ -379,14 +489,14 @@ export class moEffectBosque3d extends MO.moEffect {
     const up = (e: PointerEvent) => { const q = this.toque; if (q && q.id == e.pointerId && e.type == "pointerup" && performance.now() - q.t < 600) { const b = (R.domElement as HTMLElement).getBoundingClientRect(); this.tocar((e.clientX - b.left) / b.width * this.tam.w, (e.clientY - b.top) / b.height * this.tam.h); } this.toque = null; delete this.dedos[e.pointerId]; }; window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   }
   /** para el test headless */
-  public estado(): any { return { url: this.datosUrl, error: this.error, arboles: this.T.length, hilos: this.T.reduce((s, o) => s + (o.A ? o.A.hilos.length : 0), 0), carteles: this.carteles.length, construidos: this.construidos, viva: this.viva ? this.viva.a.ficha.n + (this.viva.malla ? " (en la rama, generación " + v2(this.viva.gen) + ")" : " (cargando)") : "", tronco: this.E.tronco, x: this.pos.x, z: this.pos.z }; }
+  public estado(): any { return { url: this.datosUrl, error: this.error, arboles: this.T.length, hilos: this.T.reduce((s, o) => s + (o.A ? o.A.hilos.length : 0), 0), carteles: this.carteles.length, senderos: this.sen.length, principales: this.sen.filter((e) => e.principal).length, marcas: this.sen.map((e) => [e.clave, e.principal ? 1 : 0, Number(this.marca(e).toFixed(2))]), flores: this.flores.length, mirada: this.mirada, construidos: this.construidos, viva: this.viva ? this.viva.a.ficha.n + (this.viva.malla ? " (en la rama, generación " + v2(this.viva.gen) + ")" : " (cargando)") : "", tronco: this.E.tronco, x: this.pos.x, z: this.pos.z }; }
 
   Update(p_Event: MO.moEventList): void { super.Update(p_Event); }
   GetDefinition(p_configdefinition?: MO.moConfigDefinition): MO.moConfigDefinition {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"]];
+    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
