@@ -2,6 +2,7 @@ import * as MO from "moldeojs";
 import * as THREE from "three";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
 import { Oido } from "./oido";
+import { Gesto } from "./gesto";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter";
 import { STLExporter } from "three/examples/jsm/exporters/STLExporter";
@@ -70,6 +71,7 @@ import { moVisDe } from "../../app/mo-visual";
  *     También una textura en vivo con nombre: `LIVEIN0` = la cámara (la abre el efecto `camera`), `MPPERSONA0` = la persona recortada (recurso `mediapipe`).
  *     `sonido_memoria` (TXT) = archivo de sonido del proyecto o `microfono` (oido.ts): cada OCTAVA mueve una ESCALA, los graves las manchas grandes y los
  *     agudos el detalle; en silencio queda el promedio. `sonido_escala` 0..1 = cuánto manda, `sonido_ganancia` = dB. Empieza con el primer toque.
+ *     `gesto_memoria` (gesto.ts) = mouse o dedo: donde se queda, la imagen va a lo fino (1) o al promedio (−1); `gesto_radio`, `gesto_demora`, `gesto_recuerdo` (s).
  *     `memoria_espejo` 1 = como en un espejo; `memoria_ajuste` 0 = estirar al cuadrado, 1 = cubrir (recorta al centro, no deforma).
  *     Si la imagen se mueve (video, canvas) se reescribe en cada cuadro (memoria-viva.ts) y `recuerdo_grueso` / `recuerdo_fino` (segundos, 0 = sólo
  *     el presente) dicen cuánto tarda en olvidar la primera y la última generación.
@@ -202,18 +204,27 @@ void main() {
  *  atrás no borra nada. Es ESCALA (desde qué distancia se mira lo mismo), no dimensión. Escritura: pfMemoria(). */
 export const MEMO = `
 uniform sampler2D tMemo; uniform float uMemG, uMemN, uMemA[8]; varying vec3 vMem;   // uMemA[k] = cuánto se CALLA la escala k (0 = nada: lo que queda si nadie lo escribe)
-vec3 memo(vec2 uv) {
+vec3 memoG(vec2 uv, float G) {
   vec2 c = floor(uv * uMemN); vec3 m = texture2D(tMemo, vec2(0.5 / uMemN)).rgb; float w = uMemN;
   for (int k = 0; k < 8; k++) {
     if (w < 1.5) break;
     float g = float(2 * k + 1), h = w * 0.5; vec2 b = floor(c / w) * w;
     float sx = c.x - b.x < h ? 1.0 : -1.0, sy = c.y - b.y < h ? 1.0 : -1.0;
     float s = 1.0 - uMemA[k];
-    m += s * clamp(uMemG - g + 1.0, 0.0, 1.0) * sx * texture2D(tMemo, (b + vec2(h, 0.0) + 0.5) / uMemN).rgb;
-    m += s * clamp(uMemG - g, 0.0, 1.0) * sy * texture2D(tMemo, (vec2(b.x + (sx > 0.0 ? 0.0 : h), b.y + h) + 0.5) / uMemN).rgb;
+    m += s * clamp(G - g + 1.0, 0.0, 1.0) * sx * texture2D(tMemo, (b + vec2(h, 0.0) + 0.5) / uMemN).rgb;
+    m += s * clamp(G - g, 0.0, 1.0) * sy * texture2D(tMemo, (vec2(b.x + (sx > 0.0 ? 0.0 : h), b.y + h) + 0.5) / uMemN).rgb;
     w = h;
   }
   return m;
+}
+vec3 memo(vec2 uv) { return memoG(uv, uMemG); }
+`;
+/** gesto (gesto.ts): donde se toca la PANTALLA, la generación que se lee va hacia la última (uGes > 0) o hacia el promedio (< 0) */
+const GESTO = `
+uniform sampler2D tGes; uniform float uGes, uGesK;
+vec3 memoT(vec2 uv, vec4 clip) {
+  float t = uGes * texture2D(tGes, clip.xy / clip.w * 0.5 + 0.5).r;
+  return memoG(uv, mix(uMemG, t > 0.0 ? uGesK : 0.0, abs(t)));
 }
 `;
 /** escribe la memoria: `px` = N×N×RGBA 0..255 con la fila 0 ABAJO. Devuelve N×N×4 floats: la diferencia va en la celda de la hija que nace */
@@ -235,7 +246,7 @@ export function pfMemoria(px: ArrayLike<number>, N: number): Float32Array {
   return M;
 }
 
-const DRAW_VS = MEMO + `
+const DRAW_VS = MEMO + GESTO + `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt; uniform sampler2D tTgt;
 uniform float uAltR, uAltG; float ALT(vec2 uv) { vec4 a = texture2D(tAlt, uv); return a.r * uAltR + a.g * uAltG; }
 uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uSize, uAltAmp, uList, uTit, uTPh;
@@ -245,7 +256,7 @@ attribute vec4 aMot;
 #endif
 varying float vAlive; varying vec2 vMuv; varying float vB; varying float vL;
 void main() {
-  vMuv = aRef; vMem = uMemG < 0.0 ? vec3(1.0) : memo(aRef);
+  vMuv = aRef; vMem = vec3(1.0);
   vL = aLuz;                                           // luz encendida por quien mira (0 = como siempre)
   float w = 0.5 + 0.5 * sin(uTPh + aPhase);                         // titila: fase propia por célula (aPhase)
   vB = 1.0 - uTit + uTit * w;
@@ -259,6 +270,7 @@ void main() {
   vec3 p = vec3(uPos, 0.0) + mix(vec3(aCloud * uDisp, 0.0), tree, uForma) * uEsc;
   vAlive = alive;
   gl_Position = alive > 0.5 ? projectionMatrix * modelViewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  if (uMemG >= 0.0 && alive > 0.5) vMem = uGes == 0.0 ? memo(aRef) : memoT(aRef, gl_Position);
   gl_PointSize = uSize * mix(1.0 - 0.35 * uTit + 0.35 * uTit * w, 1.0, min(vL, 1.0)) * (1.0 + 0.8 * vL);
 }`;
 
@@ -284,7 +296,7 @@ void main() {
  *  aLvl = (paso u, paso v, generación G de la retícula). Sólo se dibuja la retícula G = min(generación de la semilla, K): las
  *  otras colapsan a un punto fuera de pantalla (triángulos degenerados). Normal = cruz de las diferencias con los vecinos de
  *  retícula (i±sx, j±sy) leídas de la MISMA textura de posición. Un vértice no vivo ⇒ vAlive < 1 en el triángulo ⇒ discard. */
-const TELA_VS = MEMO + `
+const TELA_VS = MEMO + GESTO + `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt;
 uniform float uAltR, uAltG; float ALT(vec2 uv) { vec4 a = texture2D(tAlt, uv); return a.r * uAltR + a.g * uAltG; }
 uniform vec2 uPos; uniform float uEsc, uForma, uDisp, uGen, uK, uN, uAltAmp, uHideK;
@@ -295,7 +307,7 @@ attribute vec4 aMot; attribute vec3 aNrm;
 varying float vAlive; varying vec3 vN; varying vec3 vV; varying vec2 vMuv; varying vec3 vNw;
 vec3 P(vec2 uv) { return texture2D(tMotion, uv).xyz + vec3(0.0, 0.0, uAltAmp * ALT(uv)); }  // + relieve
 void main() {
-  vMuv = aCell; vMem = uMemG < 0.0 ? vec3(1.0) : memo(aCell);
+  vMuv = aCell; vMem = vec3(1.0);
 #ifdef PF_CPU
   float gen = uGen; vec3 tree = aMot.xyz; float alive = aMot.w; vec3 n = aNrm;
 #else
@@ -315,6 +327,7 @@ void main() {
   vV = projectionMatrix[3][3] > 0.5 ? vec3(0.0, 0.0, 1.0) : -mv.xyz;  // ortográfica: mira por −z
   vAlive = alive;
   gl_Position = projectionMatrix * mv;
+  if (uMemG >= 0.0) vMem = uGes == 0.0 ? memo(aCell) : memoT(aCell, gl_Position);
 }`;
 
 /** luz de la tela (8-dic, «para leer la forma»): dirección por luz_azimut/luz_altura; luz_mundo 0 = sigue a la cámara (lo de
@@ -598,7 +611,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       uDisp: { value: 0.25 }, uSize: { value: 4 }, uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 1 },
       tAlt: { value: null }, uAltAmp: { value: 0 }, tMed: { value: null }, uMedAmt: { value: 0 },
       tTgt: { value: gpu ? this.tgtTex : null }, uList: { value: 0 },
-      uAltR: { value: 1 }, uAltG: { value: 0 }, tMemo: { value: null }, uMemG: { value: -1 }, uMemN: { value: N }, uMemA: { value: [0, 0, 0, 0, 0, 0, 0, 0] },
+      uAltR: { value: 1 }, uAltG: { value: 0 }, tMemo: { value: null }, uMemG: { value: -1 }, uMemN: { value: N }, uMemA: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, tGes: { value: null }, uGes: { value: 0 }, uGesK: { value: 0 },
       uLuz: { value: new THREE.Vector3(0.35, 0.55, 0.75) }, uLuzMundo: { value: 0 }, uAmb: { value: 0.3 }, uSpec: { value: 0 }, uShin: { value: 32 }, uRim: { value: 0.35 }, uTit: { value: 0 }, uTPh: { value: 0 }, uGlow: { value: 0 },
     };
     const lU = Object.assign({}, this.U, { uAlpha: { value: 1 } });
@@ -1059,6 +1072,12 @@ export class moEffectParticlesFractal extends MO.moEffect {
   private memoIm: any = null; private memoMk = ""; private memoN = 0; private memoTex: any = null;
   private carpeta(): string { try { return (new URLSearchParams(window.location.search).get("mol") || "").replace(/[^\/]*$/, ""); } catch (e) { return ""; } }
   private oido: Oido | null = null; private oidoDe = ""; private callado = [0, 0, 0, 0, 0, 0, 0, 0];
+  private gesto: Gesto | null = null;
+  /** cuánto manda el gesto (−1..1); sin `gesto_memoria` no se escucha nada */
+  private tocar(): number {
+    const a = Math.max(-1, Math.min(1, this.num("gesto_memoria", 0))); if (!a) { if (this.gesto) { this.gesto.dispose(); this.gesto = null; } return 0; }
+    if (!this.gesto) this.gesto = new Gesto(this.RM.m_Renderer.domElement); this.gesto.paso(this.num("gesto_radio", .15), this.num("gesto_demora", .4), this.num("gesto_recuerdo", 4)); return a;
+  }
   /** cuánto se calla cada escala según el sonido (todo 0 si la obra no declara sonido) */
   private escuchar(): number[] {
     let n = ""; if (this.has("sonido_memoria")) try { n = ("" + this.m_Config.Text("sonido_memoria")).trim(); } catch (e) {}
@@ -1095,7 +1114,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       const R: any = this.RM.m_Renderer, now = performance.now(); if (!this.memoViva) { this.memoViva = MemoriaViva.crear(R, N); this.memoNo = !this.memoViva; }
       if (this.memoViva) this.memoViva.escribir(R, tx, Math.min(.1, (now - this.memoT) / 1000), this.num("recuerdo_grueso", 0), this.num("recuerdo_fino", 0), marco); this.memoT = now;
     }
-    const viva = this.memoViva ? this.memoViva.tex : null, callar = this.escuchar();
+    const viva = this.memoViva ? this.memoViva.tex : null, callar = this.escuchar(), ges = tx ? this.tocar() : 0;
     if (tx) {
       if (!viva && (this.memoIm !== tx.image || this.memoN != N || this.memoMk != mk)) {
         this.memoIm = tx.image; this.memoN = N; this.memoMk = mk; if (this.memoTex) { this.memoTex.dispose(); this.memoTex = null; }
@@ -1108,7 +1127,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       }
       if ((viva || this.memoTex) && this.modo == "gpu") g = Math.max(0, Math.min(1, this.num("escala_memoria", 1))) * this.K;
     }
-    for (const q of [U, lU, this.tMat.uniforms]) if (q.uMemG) { q.tMemo.value = viva || this.memoTex; q.uMemG.value = g; q.uMemN.value = N; if (q.uMemA) q.uMemA.value = callar; }
+    for (const q of [U, lU, this.tMat.uniforms]) if (q.uMemG) { q.tMemo.value = viva || this.memoTex; q.uMemG.value = g; q.uMemN.value = N; if (q.uMemA) q.uMemA.value = callar; if (q.uGes) { q.uGes.value = ges; q.uGesK.value = this.K; q.tGes.value = this.gesto ? this.gesto.tex : null; } }
   }
   private texParam(n: string): any {
     if (!this.has(n)) return null;
@@ -1483,7 +1502,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       // 3D (18-nov)
       ["angulo_z", "90"], ["orbita", "0"],
       // tela (18-nov): opacidad de la malla (× alpha)
-      ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"], ["escala_memoria", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["memoria_espejo", "0"], ["memoria_ajuste", "0"], ["sonido_escala", "1"], ["sonido_ganancia", "0"],
+      ["tela", "0.55"], ["altitude_amp", "0"], ["reposo", "0"], ["escala_memoria", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["memoria_espejo", "0"], ["memoria_ajuste", "0"], ["sonido_escala", "1"], ["sonido_ganancia", "0"], ["gesto_memoria", "0"], ["gesto_radio", "0.15"], ["gesto_demora", "0.4"], ["gesto_recuerdo", "4"],
       // malla para impresión / baldosas (8-dic): teselacion = sub-celdas por lado (interpola vértices y muestrea el relieve),
       // tiles_x × tiles_y = baldosas, tiles_gap = separación para VER el corte (altitude_amp = escala del relieve en z)
       ["teselacion", "1"], ["tiles_x", "1"], ["tiles_y", "1"], ["tiles_gap", "0"],

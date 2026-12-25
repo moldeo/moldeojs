@@ -20,14 +20,14 @@ import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosqu
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * SENDEROS (FCA 24-dic): todos los proyectos están unidos por un rizoma a ras del suelo; lo que pasa entre dos suma en cada tramo del camino. Al caminar se marcan (huella: sólo en este navegador). `senderos` = brillo, 0 los apaga.
  * MIRADAS: `mirada` 0 = todo · 1 = abeja (el bosque se atenúa y se encienden las flores = comentarios y tareas abiertas: `senales` de cada árbol y `sueltas`). Los botones salen sólo si el .json trae `senales`.
- * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. Es una escena en perspectiva (base para VR).
+ * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. En VR (`?salida=vr`): se está adentro, a escala real (mo-salida-vr.ts).
  */
 export enum moBosque3dParamIndex { B3_INLET = 0, B3_OUTLET, B3_SCRIPT, B3_ALPHA, B3_COLOR, B3_SYNC, B3_PHASE, B3_BLENDING, B3_FIRST_CUSTOM }
 
 const BR = `uniform float niebla;float bruma(float z){return exp(-max(0.,z-6.)*niebla);}`;
-const VH = `attribute vec3 c;attribute float u,f;uniform float t,g;uniform vec3 tinte;varying vec3 v;${BR}void main(){float s=fract(u*.9-t*.06+f);float p=smoothstep(.93,1.,s);float b=mix(.10,.032,smoothstep(.04,.24,u))+.075*smoothstep(.56,.82,u);vec4 m=modelViewMatrix*vec4(position,1.);v=c*tinte*(b+p*mix(.5,.22,step(.2,u)*step(u,.58)))*g*bruma(-m.z);gl_Position=projectionMatrix*m;}`;
+const VH = `attribute vec3 c;attribute float u,f;uniform float t,g,fino;uniform vec3 tinte;varying vec3 v;${BR}void main(){float s=fract(u*.9-t*.06+f);float p=smoothstep(.93,1.,s);float b=mix(.10,.032,smoothstep(.04,.24,u))+.075*smoothstep(.56,.82,u);vec4 m=modelViewMatrix*vec4(position,1.);v=c*tinte*(b+p*mix(.5,.22,step(.2,u)*step(u,.58)))*g*fino*bruma(-m.z);gl_Position=projectionMatrix*m;}`;
 const FH = `varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}`;
-const VS = `attribute float u,f;uniform float t,g,m;uniform vec3 c,tinte;varying vec3 v;${BR}void main(){float s=fract(u-t*.05+f);float p=smoothstep(.94,1.,s);vec4 q=modelViewMatrix*vec4(position,1.);v=mix(c,vec3(1.,.95,.6),p*.5)*tinte*(.035+.13*m+p*(.10+.42*m))*g*bruma(-q.z);gl_Position=projectionMatrix*q;}`;
+const VS = `attribute float u,f;uniform float t,g,m,fino;uniform vec3 c,tinte;varying vec3 v;${BR}void main(){float s=fract(u-t*.05+f);float p=smoothstep(.94,1.,s);vec4 q=modelViewMatrix*vec4(position,1.);v=mix(c,vec3(1.,.95,.6),p*.5)*tinte*(.035+.13*m+p*(.10+.42*m))*g*fino*bruma(-q.z);gl_Position=projectionMatrix*q;}`;
 const VF = `uniform float t,g,f;uniform vec3 c;varying vec3 v;${BR}void main(){vec3 p=position*(1.+.05*sin(t*1.6+f*40.));vec4 q=modelViewMatrix*vec4(p,1.);v=c*g*bruma(-q.z*.6);gl_Position=projectionMatrix*q;}`;
 const VA = `attribute float f;uniform float t,px,g;uniform vec3 c;varying vec3 v;${BR}void main(){float s=fract(t*.10+f);vec3 p=position*(.4+1.5*s)+vec3(.22*sin(t*.7+f*50.),s*1.3,.22*cos(t*.6+f*37.));vec4 q=modelViewMatrix*vec4(p,1.);v=c*g*sin(s*3.1416)*bruma(-q.z*.6);gl_PointSize=min(px*22.,px*70./-q.z);gl_Position=projectionMatrix*q;}`;
 const VP = `attribute vec3 c;attribute float f;uniform float t,px,g,w;uniform vec3 tinte;varying vec3 v;${BR}void main(){vec3 p=position+w*.03*vec3(sin(t*17.+f*90.),.4*sin(t*21.+f*70.),cos(t*19.+f*60.))+.03*vec3(sin(t*.8+f*40.),cos(t*.7+f*31.),sin(t*.6+f*23.));vec4 m=modelViewMatrix*vec4(p,1.);v=c*tinte*(.42+.3*sin(t*(1.3+w*11.)+f*50.))*g*bruma(-m.z);gl_PointSize=min(px*26.,px*(1.+fract(f*7.)*2.2)*30./-m.z);gl_Position=projectionMatrix*m;}`;
@@ -61,7 +61,7 @@ export class moEffectBosque3d extends MO.moEffect {
   public datos: any = null; public datosUrl: string = null; public error = ""; public construidos = 0;
   public yaw = 0; public pitch = 0.1; public pos = new THREE.Vector3(0, 1.6, 19); public E: any = Object.assign({}, ESPECIE);
   private cam: any; private bosque: any; private T: any[] = []; private carteles: any[] = [];
-  private un: any = { t: { value: 0 }, px: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
+  private un: any = { t: { value: 0 }, px: { value: 1 }, fino: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
   private sen: any[] = []; private huella: any = null; private flores: any[] = []; private mirada = 0; private miradaPar = 0; private mi = 0; private barra: HTMLElement = null; private lista: HTMLElement = null; private pisada: any = null;
   private clave = ""; private armado = 0; private lastT = 0; private drawT = 0; private bound = false;
   private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private viva: any = null; private dib: any[] = []; private espectros: any = {}; private dibT = 0; private elegidaT = 0; private soySalida = /[?&]salida=bosque/.test(window.location.search); private tam = { w: 1, h: 1 };
@@ -135,7 +135,7 @@ export class moEffectBosque3d extends MO.moEffect {
     o.traverse((c: any) => { if (c.geometry && !c.isSprite) c.geometry.dispose(); if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); } });
   }
   private construir() {
-    this.apagar();
+    this.apagar(); this.cerrar3D();
     if (this.bosque) { this.Scene.remove(this.bosque); this.limpiar(this.bosque); }
     this.bosque = new THREE.Group(); this.Scene.add(this.bosque); this.carteles = []; this.dib = [];
     const tactil = window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
@@ -268,6 +268,7 @@ export class moEffectBosque3d extends MO.moEffect {
   Draw(p_tempo: MO.moTempo, p_parentstate: MO.moEffectState = null): void {
     this.BeginDraw(p_tempo, p_parentstate);
     if (this.RM == undefined) { this.EndDraw(); return; }
+    if (this.viva && this.viva.abierta) try { const o = this.viva.f.contentWindow.moSalidaBosque; if (o && o.ritmo != 60) o.ritmo = 60; } catch (e) {}   // si se abrió antes de cargar, recién ahora se le puede pedir el ritmo pleno
     if (this.viva && this.viva.abierta && performance.now() > this.viva.t) { this.lastT = 0; this.EndDraw(); return; }   // la obra ya tapa todo: el bosque descansa
     const R: any = this.RM.m_Renderer, now = performance.now(), dt = this.lastT ? Math.min(.05, (now - this.lastT) / 1000) : 0; this.lastT = now; this.drawT = now;
     if (!this.Scene) { this.Scene = new MO.moSceneNode(); this.fondo(); }
@@ -283,12 +284,23 @@ export class moEffectBosque3d extends MO.moEffect {
     this.Scene.visible = a > .001;
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
-    this.un.px.value = R.getPixelRatio() * h / 900;
-    this.caminar(dt); this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mirar(dt);
+    this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
+    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (enVR) this.caminarVR(vr, dt); else this.caminar(dt);
+    this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mirar(dt);
     if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi);
+    // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
+    const pie = enVR ? this.pos.clone() : null;
+    if (enVR) {
+      this.cerrar(); this.cerrarObra();   // la ficha y la obra a pantalla completa son HTML: dentro del casco no se ven
+      const q = vr.espacio(this.Scene, pie.x, pie.z, this.yaw, pie.y); this.un.px.value = q.px / 900; this.un.fino.value = Math.max(.25, Math.min(1.5, q.px / 900));   // hilos de 1 pixel: con menos pixels por ojo se amontonan y se queman
+     
+      q.matriz.decompose(this.cam.position, this.cam.quaternion, new THREE.Vector3()); this.cam.fov = 100; this.cam.aspect = 1; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.pos.copy(this.cam.position);
+      this.apuntar(vr);
+    } else if (this.ficha3d || this.apuntado[0] || this.apuntado[1] || this.piezaAp[0] || this.piezaAp[1]) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.cerrar3D(); }
     const ver = this.num("etiquetas", 1) > .5;
-    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); s.scale.set(k * u.ar, k, 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
-    this.ordenarCarteles(w, h); this.injertar(dt, now); this.dibujar(dt, now);
+    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
+    this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
+    if (enVR) { this.pos.copy(pie); this.EndDraw(); return; }
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();
@@ -323,9 +335,12 @@ export class moEffectBosque3d extends MO.moEffect {
     const d = document.createElement("div"), f = document.createElement("iframe");
     d.id = "bosque3d-obra"; d.style.cssText = "position:fixed;inset:0;z-index:60;background:#04070b;opacity:0;visibility:visible;pointer-events:none";
     f.title = a.ficha.n; f.tabIndex = -1; f.setAttribute("aria-hidden", "true"); f.allow = "autoplay; fullscreen; xr-spatial-tracking"; f.style.cssText = "position:absolute;left:0;top:0;border:0"; f.src = u + (u.indexOf("?") < 0 ? "?" : "&") + "salida=bosque";
-    const v: any = this.viva = { a, d, f, w: 512, h: 256, cuadro: -1, luz: 0, malla: null, abierta: false }; this.chica(v); d.appendChild(f); document.body.appendChild(d);
+    const v: any = this.viva = { a, d, f, w: this.ancho(), h: this.ancho() / 2, cuadro: -1, luz: 0, malla: null, abierta: false }; this.chica(v); d.appendChild(f); document.body.appendChild(d);
     f.onload = () => { try { f.contentWindow.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); }); } catch (e) {} };
   }
+  private enVR = false;
+  /** pixels de la obra viva. En el casco nace ya grande: allí el navegador puede no avisarle a la obra que cambió de tamaño */
+  private ancho(): number { return this.enVR ? 1024 : 512; }
   private chica(v: any) { v.f.style.width = v.w + "px"; v.f.style.height = v.h + "px"; }
   private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.memo && v.memo.dispose(); v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); }
   /** qué obra vive: la de la pieza más cercana que se está mirando (una sola a la vez, para no fundir la máquina) */
@@ -333,9 +348,10 @@ export class moEffectBosque3d extends MO.moEffect {
     if (now - this.elegidaT > 400 && !(this.viva && this.viva.abierta)) {
       this.elegidaT = now; let m: any = null, md = 30; const di = new THREE.Vector3(), v = new THREE.Vector3(); this.cam.getWorldDirection(di);
       if (this.num("obras_vivas", 1) > .5 && !this.soySalida) for (const s of this.carteles) { const a = s.userData.accion; if (!a || !a.punta || !a.ficha.mol) continue; v.copy(a.punta).sub(this.pos); const l = v.length(), q = this.viva && this.viva.a == a; if (v.dot(di) / l < (q ? .3 : .6)) continue; const p = l * (1 + 14 * (1 - v.dot(di) / l)) * (q ? .8 : 1); if (p < md && l < 9) { md = p; m = a; } }
+      if (this.ficha3d && this.ficha3d.obra) m = this.ficha3d.a;   // la de la ficha abierta en el casco
       if (this.viva && this.viva.a != m) this.apagar(); if (m && !this.viva && !this.viaje) this.prender(m);
     }
-    const v = this.viva; if (!v) return; let o: any = null; try { o = v.f.contentWindow.moSalidaBosque; } catch (e) {}
+    const v = this.viva; if (!v) return; let o: any = null; try { o = v.f.contentWindow.moSalidaBosque; if (o) { o.guiado = this.enVR; if (this.enVR && o.pedir) o.pedir(); } } catch (e) {}
     if (!o || !o.lienzo || o.cuadro < 3) return;
     if (!v.malla) {
       const x = new THREE.CanvasTexture(o.lienzo); x.magFilter = THREE.LinearFilter;
@@ -350,7 +366,8 @@ export class moEffectBosque3d extends MO.moEffect {
     }
     v.luz = Math.min(1, v.luz + dt * .8); v.malla.material.uniforms.luz.value = v.luz; v.malla.quaternion.copy(this.cam.quaternion);
     // cercanía ⇒ generaciones vivas: lejos la recuerda en grueso, cerca se subdivide
-    const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)); v.gen += (g - v.gen) * (1 - Math.exp(-dt * 1.4)); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.foco.value = this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan(this.cam.fov * Math.PI / 360);
+    const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)); v.gen += (g - v.gen) * (1 - Math.exp(-dt * 1.4)); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.foco.value = this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan((this.enVR ? 60 : this.cam.fov) * Math.PI / 360);
+    if (this.ficha3d && this.ficha3d.a == v.a && this.ficha3d.obra) this.pantalla(o);
     if (o.cuadro != v.cuadro && o.lienzo.width == v.w && o.lienzo.height == v.h) { v.cuadro = o.cuadro; v.malla.material.uniforms.map.value.needsUpdate = true; this.medirBrillo(v, o.lienzo, now); v.escribir = true; }
     if (v.memo) {
       const gr = this.num("recuerdo_grueso", 0), fi = this.num("recuerdo_fino", 0);
@@ -440,9 +457,10 @@ export class moEffectBosque3d extends MO.moEffect {
     try { window.focus(); if (v.foco) v.foco.focus({ preventScroll: true }); } catch (e) {}
   }
   private cerrar() { if (this.panel) { this.panel.remove(); this.panel = null; } }
+  private fecha(f: string): string { const d = new Date(f + "T12:00"); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }); }
   private abrir(a: any) {
     this.cerrar(); const x = a.ficha, p = document.createElement("div"), add = (t: string, txt: string, css = "") => { const e = document.createElement(t); e.textContent = txt; e.style.cssText = css; p.appendChild(e); return e as any; };
-    const fecha = (f: string) => { const d = new Date(f + "T12:00"); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }); };
+    const fecha = this.fecha;
     p.setAttribute("role", "dialog"); p.id = "bosque3d-ficha"; p.style.cssText = "position:fixed;right:20px;top:20px;width:min(330px,calc(100vw - 40px));box-sizing:border-box;background:#0b151b;color:#d6efe9;border-radius:12px;padding:18px 20px 20px;font:400 14px/1.45 system-ui,sans-serif;z-index:50";
     const c = add("button", "×", "position:absolute;right:8px;top:8px;width:36px;height:36px;background:none;border:0;color:inherit;font-size:20px;cursor:pointer"); c.setAttribute("aria-label", "Cerrar"); c.onclick = () => this.cerrar();
     add("h2", x.n, "margin:0 28px 6px 0;font-size:21px;line-height:1.2;font-weight:650;color:#f1fbf8"); add("p", (a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "margin:4px 0;color:#a9c6c2");
@@ -469,6 +487,70 @@ export class moEffectBosque3d extends MO.moEffect {
     }
     for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
     const r = Math.hypot(p.x, p.z); if (r > 34) { p.x *= 34 / r; p.z *= 34 / r; }
+  }
+  private apuntado: any[] = [null, null]; private piezaAp: any[] = [null, null]; private ficha3d: any = null;
+  /** en el casco: palanca = caminar hacia donde se mira, palanca derecha a los lados = girar 30° alrededor de la cabeza, gatillo = saltar al árbol apuntado
+   *  (sin deslizar: marea menos). `pos` es el centro del cuarto; todo se calcula sobre la CABEZA, que puede estar corrida */
+  private caminarVR(vr: any, dt: number) {
+    const m = vr.mando(), p = this.pos, r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
+    this.viaje = null; p.y = this.num("altura_ojos", 1.6);
+    let h = r(this.yaw); if (m.giro) { const n = r(this.yaw + m.giro); p.x += h[0] - n[0]; p.z += h[1] - n[1]; this.yaw += m.giro; h = n; }
+    const a = this.yaw + m.mira, v = Math.min(2, this.num("velocidad", 3.2)) * dt; let x = p.x + h[0], z = p.z + h[1];
+    x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;
+    let o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
+    if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrir3D(f); else if (abierta) this.cerrar3D(); }
+    if (this.ficha3d && this.ficha3d.o.position.distanceTo(this.cam.position) > 3) this.cerrar3D();   // se fue: la ficha no queda colgada en el bosque
+    if (o && o.A && this.huella) this.caminoA(o);
+    if (o && o.A) { const k = o.A.brote ? 1.7 : 3.2, dx = x - o.x, dz = z - o.z, l = Math.hypot(dx, dz) || 1; if (l > k) { x = o.x + dx / l * k; z = o.z + dz / l * k; } }
+    if (m.avanza || m.lado || o) {   // sólo al moverse con el control: el paso de verdad, en el cuarto, no se corrige (marea)
+      for (const t of this.T) { if (!t.A) continue; const dx = x - t.x, dz = z - t.z, l = Math.hypot(dx, dz), q = t.A.radio * 1.8 + .3; if (l < q && l > 0) { x = t.x + dx / l * q; z = t.z + dz / l * q; } }
+      const l = Math.hypot(x, z); if (l > 34) { x *= 34 / l; z *= 34 / l; }
+    }
+    p.x = x - h[0]; p.z = z - h[1];
+  }
+  /** qué árbol señala cada mano: el tronco más cercano al rayo, con un margen de unos 5° */
+  private apuntar(vr: any) {
+    const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null];
+    vr.rayos().forEach((q: any, i: number) => {
+      if (!q) return; let m = .09, lejos = 3, dp = 1e9;
+      for (const s of this.carteles) {   // primero los nombres de piezas y raíces: son más chicos que un tronco
+        const a = s.userData.accion; if (!s.visible || !a || !a.ficha) continue; const l = s.position.distanceTo(q.de); if (l > dp) continue;
+        v.copy(q.hacia).multiplyScalar(l).add(q.de).sub(s.position); if (Math.abs(v.y) < s.scale.y / 2 + l * .025 && Math.hypot(v.x, v.z) < s.scale.x / 2 + l * .015) { dp = l; this.piezaAp[i] = a; }
+      }
+      if (this.piezaAp[i]) { vr.largo(i, dp, true); return; }
+      for (const o of this.T) { if (!o.A) continue; for (let k = 0; k <= 24; k++) { v.set(o.x, o.A.alto * k / 24, o.z).sub(q.de); const l = v.length(), g = v.angleTo(q.hacia); if (g < m) { m = g; this.apuntado[i] = o; lejos = l; } } }
+      vr.largo(i, lejos, !!this.apuntado[i]);
+    });
+  }
+  /** la obra de la ficha abierta, corriendo en una pantalla de 1,3 m encima del texto */
+  private pantalla(o: any) {
+    const f = this.ficha3d; if (!f.p) {
+      const t = new THREE.CanvasTexture(o.lienzo); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; f.pintar(null, "");
+      f.p = new THREE.Mesh(new THREE.PlaneBufferGeometry(1.3, .65), new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.NoBlending, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));   // transparent sólo para el orden: va después del bosque
+      f.p.renderOrder = 20; f.p.frustumCulled = false; f.p.position.copy(f.o.position); f.p.position.y += f.o.scale.y / 2 + .345; f.p.rotation.copy(f.o.rotation); this.Scene.add(f.p); f.cuadro = -1;
+    }
+    if (f.cuadro != o.cuadro) { f.cuadro = o.cuadro; f.p.material.map.needsUpdate = true; }
+  }
+  private cerrar3D() { const f = this.ficha3d; if (!f) return; this.ficha3d = null; if (f.p) { this.Scene.remove(f.p); f.p.geometry.dispose(); f.p.material.map.dispose(); f.p.material.dispose(); } this.Scene.remove(f.o); f.o.geometry.dispose(); f.o.material.map.dispose(); f.o.material.dispose(); }
+  /** la ficha dentro del casco: un panel de 90 cm a 1,4 m, de frente a quien mira y quieto en el mundo. Mismos datos que `abrir`; si la pieza tiene obra .mol se la ve corriendo, y si no la viñeta (del mismo servidor) */
+  private abrir3D(a: any) {
+    this.cerrar3D(); const x = a.ficha, W = 900, m = 48, cv = document.createElement("canvas"), c = cv.getContext("2d"), F = "px system-ui, 'DejaVu Sans', sans-serif";
+    const partir = (t: string, f: string, max: number) => { c.font = f; const R: string[] = []; let l = ""; for (const q of ("" + t).split(/\s+/)) { if (l && c.measureText(l + " " + q).width > W - 2 * m) { R.push(l); l = q; } else l = l ? l + " " + q : q; } R.push(l); if (R.length > max) { R.length = max; R[max - 1] += "…"; } return R; };
+    const T: any[] = [], poner = (t: string, f: string, color: string, alto: number, max = 2) => { if (t) for (const l of partir(t, f, max)) T.push({ l, f, color, alto }); };
+    poner(x.n, "650 54" + F, "#f1fbf8", 66, 3); poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);
+    if (!a.raiz) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); }
+    const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+    const o: any = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); o.renderOrder = 20; o.frustumCulled = false;
+    const obra = !a.raiz && !!this.urlObra(x) && this.num("obras_vivas", 1) > .5, pintar = (im: any, aviso: string) => {
+      const hi = im ? Math.min(560, (W - 2 * m) * im.naturalHeight / im.naturalWidth) : 0, wi = im ? hi * im.naturalWidth / im.naturalHeight : 0; let y = m; cv.width = W; cv.height = Math.ceil(m + (im ? hi + 30 : 0) + T.reduce((s, l) => s + l.alto, 0) + 58 + m * .6);   // el aviso va en el renglón del pie: el panel no cambia de alto
+      c.fillStyle = "#0b151b"; c.fillRect(0, 0, W, cv.height); c.strokeStyle = "#2f5a58"; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, cv.height - 4); c.textBaseline = "top";
+      if (im) { c.drawImage(im, (W - wi) / 2, y, wi, hi); y += hi + 30; } for (const l of T) { c.font = l.f; c.fillStyle = l.color; c.fillText(l.l, m, y); y += l.alto; }
+      c.font = "400 28" + F; c.fillStyle = "#8ff0d8"; c.fillText(aviso + "Gatillo: cerrar", m, y + 18); o.scale.set(.9, .9 * cv.height / W, 1); tex.needsUpdate = true;
+    };
+    pintar(null, obra ? "Cargando la obra… · " : "");
+    const de = this.cam.position, q = a.punta || new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion).add(de), dx = q.x - de.x, dz = q.z - de.z, l = Math.hypot(dx, dz) || 1;
+    o.position.set(de.x + dx / l * 1.4, Math.max(.7, de.y - (obra ? .4 : .05)), de.z + dz / l * 1.4); o.rotation.y = Math.atan2(-dx, -dz); this.Scene.add(o); const f: any = this.ficha3d = { a, o, obra, p: null, pintar, vineta: false }; if (obra) this.elegidaT = 0;
+    if (x.vineta && !obra) { let u: URL; try { u = new URL(x.vineta, window.location.href); } catch (e) { return; } if (u.origin != window.location.origin) return; const im = new Image(); im.onload = () => { if (this.ficha3d == f && im.naturalWidth) { pintar(im, ""); f.vineta = true; } }; im.src = u.href; }
   }
   /** fuera del modo Edit, sobre el lienzo y sólo si se está dibujando */
   private activo(e: any): boolean {
