@@ -21,7 +21,7 @@ export class moSalidaVR {
 
   static pedida(): boolean { try { return new URLSearchParams(window.location.search).get("salida") == "vr"; } catch (e) { return false; } }
 
-  constructor(private RM: any, donde: HTMLElement) {
+  constructor(private RM: any, private donde: HTMLElement) {
     this.R = RM.m_Renderer; this.rig.add(this.camara2);
     // r110 sólo enlaza los controles que ya existen cuando se abre la sesión
     for (let i = 0; i < 2; i++) {
@@ -31,30 +31,52 @@ export class moSalidaVR {
     this.q = new URLSearchParams(window.location.search);
     const b = this.boton = document.createElement("button"); b.className = "mo-vr"; b.type = "button";
     b.style.cssText = "position:fixed;left:50%;" + (this.auto() ? "top:18px" : "bottom:24px") + ";transform:translateX(-50%);z-index:9999;min-height:44px;padding:10px 22px;border:1px solid rgba(255,255,255,.6);border-radius:24px;background:rgba(0,0,0,.65);color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer";
-    b.onclick = () => this.entrar(); donde.appendChild(b); this.ofrecer();
+    b.onclick = () => this.entrar(); donde.appendChild(b); if (this.auto()) this.cartel(donde); this.ofrecer();
   }
 
+  /** el mismo gesto de las galerías VR de Folio: un cartel grande antes de entrar. «Continuar sin VR» lo cierra y queda el botón chico arriba. */
+  private placa: HTMLElement = null; private chico = "";
+  private cartel(donde: HTMLElement) {
+    const d = this.placa = document.createElement("div"), h = document.createElement("h2"), t = document.createElement("p"), s = document.createElement("button"); d.className = "mo-vr-cartel"; this.chico = this.boton.style.cssText;
+    d.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;z-index:9998;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(4,7,11,.82);color:#dff3ee;font:400 16px/1.5 system-ui,sans-serif";
+    h.textContent = this.es ? "Tu Forest está listo para el casco" : "Your Forest is ready for the headset"; h.style.cssText = "margin:0 0 8px;font:700 28px/1.2 system-ui,sans-serif";
+    t.textContent = this.es ? "Tocá el botón para entrar y caminar entre los árboles" : "Press the button to step in and walk among the trees"; t.style.cssText = "margin:0 0 28px;opacity:.8";
+    s.type = "button"; s.textContent = this.es ? "Continuar sin VR" : "Continue without VR"; s.style.cssText = "margin-top:20px;min-height:44px;padding:10px 24px;border:1px solid rgba(255,255,255,.35);border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer";
+    s.onclick = () => this.cerrar(donde);
+    this.boton.style.cssText = "min-height:72px;min-width:320px;padding:18px 48px;border:0;border-radius:14px;background:#7fe0d0;color:#04070b;font:700 22px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 28px rgba(127,224,208,.35)";
+    d.appendChild(h); d.appendChild(t); d.appendChild(this.boton); d.appendChild(s); donde.appendChild(d);
+  }
+  private cerrar(donde: HTMLElement) { if (!this.placa) return; const v = this.boton.style.display; this.boton.style.cssText = this.chico; this.boton.style.display = v; donde.appendChild(this.boton); donde.removeChild(this.placa); this.placa = null; }
+
   private auto(): boolean { return this.q.get("vr_boton") == "auto"; }
-  private decir(es: string, en: string, puede: boolean) { this.boton.textContent = this.es ? es : en; this.boton.disabled = !puede; this.boton.style.display = ""; }
+  private decir(es: string, en: string, puede: boolean) { this.boton.textContent = this.es ? es : en; this.boton.disabled = !puede; this.boton.style.display = ""; if (this.placa) this.placa.style.display = "flex"; }
+
+  /** navegador de un casco: ahí el botón está siempre, conteste lo que conteste isSessionSupported (FCA 25-dic: en el Quest 3 real no aparecía) */
+  private casco = /OculusBrowser|Quest|Pico|Wolvic|\bVR\b/i.test(navigator.userAgent || "");
+  /** sólo en un casco: deja en el registro del server qué contestó y a cuántos cuadros corre. Sin datos de la persona. */
+  private avisar(que: string) { if (this.casco) try { fetch(window.location.pathname + "?mo_vr=" + encodeURIComponent(que.slice(0, 160)), { method: "HEAD", cache: "no-store" }).catch(() => 0); } catch (e) { /* sin aviso */ } }
 
   private ofrecer() {
-    const xr = (navigator as any).xr, no = () => this.auto() ? undefined : this.decir("Este navegador no tiene VR", "VR is not available in this browser", false);
+    const xr = (navigator as any).xr, si = () => this.auto() ? this.decir("Entrar en VR", "Enter VR", true) : this.decir("Ver en VR", "View in VR", true);
+    const no = () => this.auto() ? undefined : this.decir("Este navegador no tiene VR", "VR is not available in this browser", false);
     this.boton.style.display = "none";
-    if (!xr || !xr.isSessionSupported) { no(); return; }
-    xr.isSessionSupported("immersive-vr").then((si: boolean) => si ? this.auto() ? this.decir("Entrar en VR", "Enter VR", true) : this.decir("Ver en VR", "View in VR", true) : no(), no);
+    if (!xr) { this.avisar("sin navigator.xr seguro=" + window.isSecureContext); if (this.casco) this.decir("Este navegador no ofrece VR a esta página", "This browser does not offer VR to this page", false); else no(); return; }
+    if (this.casco) si();
+    if (!xr.isSessionSupported) { this.avisar("sin isSessionSupported"); if (!this.casco) no(); return; }
+    xr.isSessionSupported("immersive-vr").then((ok: boolean) => { this.avisar("soporta=" + ok); if (ok) si(); else if (!this.casco) no(); }, (e: any) => { this.avisar("consulta fallida: " + (e && e.name || e)); if (!this.casco) no(); });
   }
 
   entrar() {
     if (this.sesion) return; this.error = ""; this.boton.disabled = true;
     // con piso (local-floor) la altura es la real de quien mira; si el casco no lo da, "local" (la cabeza es el origen) y la altura la pone el efecto
     (navigator as any).xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }).then((s: any) => {
-      this.sesion = s; this.centrar = true; this.boton.style.display = "none";
+      this.sesion = s; this.centrar = true; this.cerrar(this.donde); this.boton.style.display = "none"; this.avisar("entro"); const c0 = this.cuadros, t0 = Date.now(); setTimeout(() => { if (this.sesion == s) this.avisar("cps=" + ((this.cuadros - c0) / (Date.now() - t0) * 1000).toFixed(1)); }, 15000); this.boton.style.display = "none";
       s.addEventListener("select", (e: any) => { this.centrar = true; this.gatillo = e.inputSource.handedness == "left" ? 1 : 0; });
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
       s.addEventListener("end", () => { this.sesion = null; this.gatillo = -1; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
       const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); };
       s.requestReferenceSpace("local-floor").then(() => seguir(true), () => seguir(false));
-    }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); this.decir("No se pudo entrar en VR · reintentar", "Could not enter VR · retry", true); });
+    }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
   }
 
   private num(n: string, d: number, min: number, max: number): number { const v = parseFloat(this.q.get(n)); return isFinite(v) ? Math.min(max, Math.max(min, v)) : d; }
