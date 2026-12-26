@@ -289,7 +289,7 @@ export class moEffectBosque3d extends MO.moEffect {
     todas.sort((x: any, y: any) => (x.s.atendida ? 1 : 0) - (y.s.atendida ? 1 : 0) || (x.s.t == "tarea" ? 1 : 0) - (y.s.t == "tarea" ? 1 : 0) || (y.s.u || y.s.f || "").localeCompare(x.s.u || x.s.f || ""));
     for (const { s, f } of todas.slice(0, 40)) {
       const x = nuevo("button", "display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;min-height:44px;color:inherit;font:inherit;cursor:pointer", "", p); x.onmouseenter = () => x.style.background = "rgba(255,255,255,.07)"; x.onmouseleave = () => x.style.background = "none";
-      const t = s.t == "tarea" ? s.n : s.texto; nuevo("span", "display:block;color:#f1fbf8", t.length > 84 ? t.slice(0, 82).trim() + "…" : t, x);
+      const t = s.t == "tarea" ? s.n : this.dicho(s); nuevo("span", "display:block;color:#f1fbf8", t.length > 84 ? t.slice(0, 82).trim() + "…" : t, x);
       nuevo("span", "display:block;font-size:12.5px;color:" + (s.atendida ? "#a9c6c2" : "#ffb3a4"), (s.t == "tarea" ? "Tarea" + (s.atendida ? "" : " sin asignar") : s.atendida ? "Respondido" : "Sin responder") + " · " + (f ? (s.t == "tarea" ? f.o.d.nombre : s.n) : "Pantalla " + s.n), x);
       x.onclick = () => { if (f) this.volar(f); this.hilo(s, f); };
     }
@@ -307,6 +307,12 @@ export class moEffectBosque3d extends MO.moEffect {
     if (window.innerWidth < 640 && this.lista) this.lista.style.display = "none";
     const F = f ? { L: [s], o: f.o, tarea: f.tarea } : { L: [s], o: null, tarea: false }; this.abrirSenales(F);
   }
+  /** lo adjunto de un comentario, sólo por la ruta del servidor que vuelve a mirar el permiso */
+  private adjuntos(s: any): any[] { return (s.media || []).filter((m: any) => /^\/moldeo\/editable\/comment\/\d+\/media\/\d+$/.test(m.url || "")); }
+  /** un comentario sin texto (los del casco) se nombra por lo dicho o por lo que trae */
+  private dicho(s: any): string {
+    if (s.texto) return s.texto; const M = this.adjuntos(s), x = M.filter((m) => m.x)[0]; if (x) return x.x; const n: any = { capture: "foto", audio: "audio", video: "video" }, L = M.map((m) => n[m.k]).filter((q, i, a) => q && a.indexOf(q) == i); return L.length ? "Comentario con " + L.join(" y ") : "Comentario sin texto";
+  }
   private abrirSenales(f: any) {
     this.cerrar(); const p = document.createElement("div"), add = (t: string, txt: string, css = "") => { const e: any = document.createElement(t); e.textContent = txt; e.style.cssText = css; p.appendChild(e); return e; }, gris = "margin:4px 0;color:#a9c6c2";
     const fecha = (x: string) => { const d = new Date(x + "T12:00"); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("es", { day: "numeric", month: "long" }); };
@@ -316,8 +322,12 @@ export class moEffectBosque3d extends MO.moEffect {
     if (f.o) add("p", (f.tarea ? "Tarea de " : "Pieza de ") + f.o.d.nombre, gris);
     for (const s of f.L) {
       if (s.t == "tarea") { add("p", (s.atendida ? "Asignada" : "Sin asignar") + (fecha(s.f) ? " · creada el " + fecha(s.f) : ""), gris); continue; }
-      add("p", s.texto, "margin:14px 0 2px;color:#f1fbf8;font-size:15px;overflow-wrap:anywhere;white-space:pre-line"); add("p", [s.q, fecha(s.f), s.donde].filter((x) => x).join(" · "), gris);
-      for (const r of s.resp || []) add("p", r.q + ": " + r.texto, "margin:6px 0 6px 14px;overflow-wrap:anywhere"); add("p", s.atendida ? (s.tarea ? "Ya tiene una tarea" : "Respondido") : "Sin responder", "margin:4px 0;color:" + (s.atendida ? "#e8f7c8" : "#ffb3a4"));
+      const ver = (q: any, borde: string) => { for (const m of this.adjuntos(q)) {
+        if (m.k == "capture") { const l = add("a", "", "display:block;margin:8px 0" + borde), i = document.createElement("img"); l.href = m.url; l.target = "_blank"; l.rel = "noopener"; i.src = m.url; i.alt = "Foto del comentario: abrir más grande"; i.style.cssText = "display:block;width:100%;border-radius:8px"; l.appendChild(i); continue; }
+        const e = add(m.k == "video" ? "video" : "audio", "", "display:block;width:100%;margin:8px 0;border-radius:8px" + borde); e.controls = true; e.preload = m.k == "video" ? "metadata" : "none"; e.setAttribute("playsinline", ""); e.setAttribute("aria-label", (m.k == "video" ? "Video" : "Audio") + " del comentario"); e.src = m.url; if (m.x && q.texto) add("p", "«" + m.x + "»", "margin:4px 0;overflow-wrap:anywhere" + borde);
+      } };
+      add("p", this.dicho(s), "margin:14px 0 2px;color:#f1fbf8;font-size:15px;overflow-wrap:anywhere;white-space:pre-line"); add("p", [s.q, fecha(s.f), s.donde].filter((x) => x).join(" · "), gris); if (s.cita) add("p", s.cita, gris); ver(s, "");
+      for (const r of s.resp || []) { add("p", r.q + ": " + this.dicho(r), "margin:6px 0 6px 14px;overflow-wrap:anywhere"); ver(r, ";margin-left:14px;width:calc(100% - 14px)"); } add("p", s.atendida ? (s.tarea ? "Ya tiene una tarea" : "Respondido") : "Sin responder", "margin:4px 0;color:" + (s.atendida ? "#e8f7c8" : "#ffb3a4"));
     }
     const pant = !f.o && /^\/[^\/<\\][^<\\]*$/.test(s0.n || ""), u = s0.pieza !== undefined ? this.urlPieza({ id: s0.pieza }) : pant ? s0.n : /^\/my\/tasks\/\d+$/.test(s0.url || "") ? s0.url : ""; if (u) { const l = add("a", pant ? "Abrir esa pantalla" : s0.url ? "Abrir la tarea" : "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u; l.target = "_blank"; l.rel = "noopener"; }
     document.body.appendChild(p); this.panel = p;
@@ -633,14 +643,14 @@ export class moEffectBosque3d extends MO.moEffect {
   private cerrar3D() { const f = this.ficha3d; if (!f) return; this.ficha3d = null; if (f.p) { this.Scene.remove(f.p); f.p.geometry.dispose(); f.p.material.map.dispose(); f.p.material.dispose(); } this.Scene.remove(f.o); f.o.geometry.dispose(); f.o.material.map.dispose(); f.o.material.dispose(); }
   /** la ficha dentro del casco: un panel de 90 cm a 1,4 m, de frente a quien mira y quieto en el mundo. Mismos datos que `abrir`; si la pieza tiene obra .mol se la ve corriendo, y si no la viñeta (del mismo servidor) */
   private abrir3D(a: any) {
-    this.cerrar3D(); const S = a.flor, x = S ? { n: S.L[0].n } as any : a.ficha, W = 900, m = 48, cv = document.createElement("canvas"), c = cv.getContext("2d"), F = "px system-ui, 'DejaVu Sans', sans-serif";
+    this.cerrar3D(); const S = a.flor, fo = S ? S.L.slice(-3).map((s: any) => this.adjuntos(s).filter((m) => m.k == "capture")[0]).filter((m: any) => m).pop() : null, x = S ? { n: S.L[0].n, vineta: fo && fo.url } as any : a.ficha, W = 900, m = 48, cv = document.createElement("canvas"), c = cv.getContext("2d"), F = "px system-ui, 'DejaVu Sans', sans-serif";
     const partir = (t: string, f: string, max: number) => { c.font = f; const R: string[] = []; let l = ""; for (const q of ("" + t).split(/\s+/)) { if (l && c.measureText(l + " " + q).width > W - 2 * m) { R.push(l); l = q; } else l = l ? l + " " + q : q; } R.push(l); if (R.length > max) { R.length = max; R[max - 1] += "…"; } return R; };
     const T: any[] = [], poner = (t: string, f: string, color: string, alto: number, max = 2) => { if (t) for (const l of partir(t, f, max)) T.push({ l, f, color, alto }); };
     poner(x.n, "650 54" + F, "#f1fbf8", 66, 3);
     if (S) {   // mirada abeja: lo comentado, con sus respuestas (las 3 últimas conversaciones)
       poner((S.tarea ? "Tarea de " : "Pieza de ") + S.o.d.nombre, "400 34" + F, "#a9c6c2", 52);
       for (const s of S.L.slice(-3)) { if (s.t == "tarea") { poner(s.atendida ? "Asignada" : "Sin asignar", "400 34" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 52); continue; }
-        poner(s.texto || "", "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of (s.resp || []).slice(-2)) poner(q.q + ": " + q.texto, "400 34" + F, "#d6efe9", 46, 4); poner(s.atendida ? "Respondido" : "Sin responder", "600 32" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 60); }
+        poner(this.dicho(s), "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of (s.resp || []).slice(-2)) poner(q.q + ": " + this.dicho(q), "400 34" + F, "#d6efe9", 46, 4); poner(s.atendida ? "Respondido" : "Sin responder", "600 32" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 60); }
     } else poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);
     if (!a.raiz && !S) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); }
     const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
