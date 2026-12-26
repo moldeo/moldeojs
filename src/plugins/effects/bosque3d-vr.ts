@@ -131,6 +131,8 @@ export class BosqueVR {
   private hacer(id: string) {
     this.usado = true; const c = this.com;
     if (id == "codigo") { this.codigo.prendido = !this.codigo.prendido; this.codigo.completo = false; this.B.cerrar3D(); return; }
+    if (id == "otro") { this.B.otroArbol(); return; }
+    if (id == "escanear") { const v = (window as any).moSalidaVR; v.escanear().then(() => { this.aviso = { t: "Leyendo el cuarto…", hasta: performance.now() + 3000 }; }, (e: any) => { console.error("bosque VR:", e); this.aviso = { t: "El casco no abrió el escaneo", hasta: performance.now() + 3500 }; }); return; }
     if (id == "salir") { this.saliendo = performance.now() + 15000; return; } if (id == "quedarme") { this.saliendo = 0; return; }
     if (id == "si-salir") { this.saliendo = 0; const v = (window as any).moSalidaVR; if (v && v.sesion) v.sesion.end().catch((e: any) => console.error("bosque VR:", e)); return; }
     if (id == "todo") this.B.ponerMirada(0); else if (id == "abeja") this.B.ponerMirada(1);
@@ -162,7 +164,7 @@ export class BosqueVR {
   private lugar(p: any, d: any): string {
     let m: any = null, mg = .5, c: any = null, mc = 1e9; const v = new THREE.Vector3();
     for (const o of this.B.T) { if (!o.A) continue; const l = Math.hypot(o.x - p.x, o.z - p.z); if (l < mc) { mc = l; c = o; } v.set(o.x - p.x, 0, o.z - p.z); const g = v.angleTo(new THREE.Vector3(d.x, 0, d.z)) * (1 + l * .02); if (g < mg) { mg = g; m = o; } }
-    const o = m || c; return "Adentro del Forest, con el casco" + (o ? (m ? " · mirando a «" : " · cerca de «") + o.d.nombre + "»" : "") + (this.B.mirada ? " · modo abeja" : "");
+    const o = m || c; return (this.B.plantado ? "En mi cuarto, con el casco" : "Adentro del Forest, con el casco") + (o ? (m ? " · mirando a «" : " · cerca de «") + o.d.nombre + "»" : "") + (this.B.mirada ? " · modo abeja" : "");
   }
   private pintarFoto(c: any) {
     const x = c.t.getContext("2d"); x.drawImage(c.fondo, 0, 0, FW, FH); x.lineJoin = x.lineCap = "round";
@@ -197,7 +199,7 @@ export class BosqueVR {
     const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; if (this.aviso && now > this.aviso.hasta) this.aviso = null; if (this.saliendo && now > this.saliendo) this.saliendo = 0;
     const le = this.aviso ? 1.0 : .48, ba = this.aviso ? .30 : .62; m.position.set(p.x - Math.sin(r) * le, p.y - ba, p.z - Math.cos(r) * le); m.rotation.set(-Math.atan2(ba, le), r, 0, "YXZ");
     const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : [], menu = !this.aviso && !this.saliendo;
-    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }, { id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu) L.push({ id: "salir", t: "Salir" });
+    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }, { id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); } if (menu) L.push({ id: "salir", t: "Salir" });
     if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids);
     if (c) {
       this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
@@ -216,6 +218,7 @@ export class BosqueVR {
     if (this.bosqueAb === k) return; this.bosqueAb = k; for (const b of this.abejas) { this.G.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.molde) { this.molde.hilos.dispose(); this.molde.puntas.dispose(); } if (cu <= 0) { this.molde = null; return; }
     this.molde = abejaFractal(ap, ge); const r = azar(37), Q: any[] = []; for (let i = 0; i < Math.max(1, Math.round(2 * cu)); i++) Q.push({ de: null, rad: 2.4 + r() * 1.6, y: 3.3 + i * .7 });
     for (const o of B.T) { const a = B.flores.filter((f: any) => f.o == o).reduce((s: number, f: any) => s + .4 + 2.2 * f.hu, 0); for (let i = 0; i < Math.min(5, Math.ceil(a * cu)); i++) Q.push({ de: o, rad: .9 + r() * 1.3, y: Math.max(3, o.A.alto * (.7 + .35 * r())) }); }
+    if (B.plantado) for (const q of Q) { q.y = Math.min(q.y, (B.T[0] ? B.T[0].c.techo : 2.4) - .5) - .5 * r(); q.rad *= .5; }   // en el cuarto vuelan debajo del techo
     for (const q of Q.slice(0, 24)) {
       const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, luz: { value: 1 }, px: B.un.px }, mat = (fs: string, es: string) => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: AV.replace("ES", es), fragmentShader: fs });
       const o: any = new THREE.Group(), h = new THREE.LineSegments(this.molde.hilos, mat(AF, ".30+.45*forma")), u = new THREE.Points(this.molde.puntas, mat(AP, "1.1-.45*forma")); h.frustumCulled = u.frustumCulled = false; h.renderOrder = u.renderOrder = 12; o.add(h); o.add(u); this.G.add(o);
@@ -223,7 +226,7 @@ export class BosqueVR {
     }
   }
   private volar(hay: boolean, p: any, d: any, dt: number, now: number) {
-    if (hay) this.enjambre(p); const forma = Math.max(0, Math.min(1, this.B.num("abeja_forma", .5))), aleteo = Math.max(0, this.B.num("abeja_aleteo", 1)), tam = Math.max(.02, this.B.num("abeja_tamano", .42));
+    if (hay) this.enjambre(p); const forma = Math.max(0, Math.min(1, this.B.num("abeja_forma", .5))), aleteo = Math.max(0, this.B.num("abeja_aleteo", 1)), tam = Math.max(.02, this.B.num("abeja_tamano", .42)) * (this.B.plantado ? .5 : 1);
     if (!this.rot && this.abejas.length) { this.rot = new Fila(.45); this.G.add(this.rot.malla); }
     let vista: any = null, mejor = 1; const v = new THREE.Vector3();
     for (const b of this.abejas) {

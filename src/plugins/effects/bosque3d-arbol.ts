@@ -27,7 +27,7 @@ export function azar(s) { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) >
 const mix = (a, b, t) => a + (b - a) * t, suave = t => t * t * (3 - 2 * t);
 // a qué distancia del centro sube el hilo: elige un anillo según su área y se pega a su borde
 function anillo(A, a, b) { const t = Math.sqrt(a), i = A.findIndex(x => t <= x + 1e-9), hi = A[i < 0 ? A.length - 1 : i], lo = i > 0 ? A[i - 1] : 0; return hi - (hi - lo) * 0.45 * b * b; }
-function escalar(A, k) { const e = p => p.map(x => x * k); A.hilos.forEach(h => { for (let i = 0; i < h.pts.length; i++) if (i % 4 < 3) h.pts[i] *= k; });
+export function escalar(A, k) { const e = p => p.map(x => x * k); A.hilos.forEach(h => { for (let i = 0; i < h.pts.length; i++) if (i % 4 < 3) h.pts[i] *= k; });
   A.ramas.forEach(q => { q.punta = e(q.punta); q.L *= k; }); A.raices.forEach(q => { q.punta = e(q.punta); q.L *= k; }); A.trepadoras.forEach(q => q.pts = e(q.pts)); A.alto *= k; A.radio *= k; return A; }
 export function arbol(d, E = ESPECIE) {
   if (!d.piezas.length) {   // proyecto sin piezas todavía = BROTE: el mismo árbol, chiquito y con dos hojas sin nombre
