@@ -1,7 +1,7 @@
 /**
  * EL CUARTO DE VERDAD (FCA 26-dic-2026: «un modo pass-through que tenga en cuenta la geometría en la que estamos […] cada árbol está en un cuarto diferente»).
  * De los planos que el casco ya escaneó (WebXR plane-detection) saca los cuartos: un piso = un cuarto, con el punto más libre para plantar, el alto del techo y el lugar que hay alrededor.
- * Todo queda en el navegador: no se guarda ni se manda la forma de la casa.
+ * Leer no guarda ni manda nada: la forma de la casa sólo se guarda cuando la persona toca «Guardar cuarto», y sólo la abre ella.
  */
 export interface moCuarto { x: number; z: number; techo: number; libre: number; area: number; }
 const adentro = (x: number, z: number, P: number[][]) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) != (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
@@ -22,3 +22,26 @@ export function leerCuartos(planos: any[], quien: number[]): moCuarto[] {
     const t = techos.filter((c) => adentro(m.x, m.z, c.P))[0] || techos[0]; return { x: m.x, z: m.z, libre: m.libre, techo: t ? t.y - f.y : 2.5, area: area(f.P) };
   }).sort((a, b) => b.area - a.area);
 }
+
+/**
+ * CALZAR el cuarto guardado con lo que el casco lee hoy (FCA 26-dic, #178): cada vez que se entra, el casco pone el origen en otro lado.
+ * Prueba los giros y corrimientos que llevan un piso guardado sobre uno leído y se queda con el que hace coincidir más piezas del mismo nombre.
+ * `guardado` y `vivo`: [{ semanticLabel, matrix[16], polygon[[x, z]…] }]. Devuelve la matriz guardado → vivo, o null si no es la misma casa. Lo borrado o movido no molesta: cuentan las paredes y los pisos.
+ */
+export function calzar(guardado: any[], vivo: any[]): { m: number[], bien: number, de: number, error: number } {
+  const mira = (L: any[]) => L.map((p) => { const m = p.matrix, W = p.polygon.map((q: number[]) => [m[0] * q[0] + m[8] * q[1] + m[12], m[1] * q[0] + m[9] * q[1] + m[13], m[2] * q[0] + m[10] * q[1] + m[14]]), c = [0, 1, 2].map((e) => W.reduce((s: number, w: number[]) => s + w[e], 0) / W.length); return { l: p.semanticLabel, W, c, a: area(p.polygon) }; });
+  const G = mira(guardado), V = mira(vivo), fijo = (p: any) => /^(wall|floor|ceiling|door|window)$/.test(p.l), F = G.filter(fijo), lados = (p: any) => p.W.map((w: number[], i: number) => { const n = p.W[(i + 1) % p.W.length], x = n[0] - w[0], z = n[2] - w[2]; return { g: Math.atan2(x, z), l: Math.hypot(x, z) }; }).sort((a: any, b: any) => b.l - a.l).slice(0, 3);
+  let mejor: any = null; if (F.length < 3) return null;
+  const probar = (g: number, s: any, v: any, dx = 0, dy = 0, dz = 0) => {
+    const c = Math.cos(g), n = Math.sin(g), mueve = (q: number[]) => [c * (q[0] - s.c[0]) + n * (q[2] - s.c[2]) + v.c[0] + dx, q[1] - s.c[1] + v.c[1] + dy, -n * (q[0] - s.c[0]) + c * (q[2] - s.c[2]) + v.c[2] + dz]; let bien = 0, e = 0; const D = [0, 0, 0];
+    for (const f of F) { const w = mueve(f.c); let m = .3, k: any = null; for (const x of V) if (x.l == f.l && Math.abs(x.a - f.a) < .15 * Math.max(x.a, f.a) + .05) { const d = Math.hypot(x.c[0] - w[0], x.c[1] - w[1], x.c[2] - w[2]); if (d < m) { m = d; k = x; } } if (k) { bien++; e += m; for (let i = 0; i < 3; i++) D[i] += k.c[i] - w[i]; } }
+    return { g, s, v, dx, dy, dz, bien, e: bien ? e / bien : 9, D: D.map((d) => bien ? d / bien : 0) };
+  };
+  const gana = (q: any) => { if (!mejor || q.bien > mejor.bien || (q.bien == mejor.bien && q.e < mejor.e)) mejor = q; };
+  for (const s of G) if (s.l == "floor") for (const v of V) if (v.l == "floor" && Math.abs(s.a - v.a) < .15 * Math.max(s.a, v.a)) for (const a of lados(s)) for (const b of lados(v)) for (const g of [b.g - a.g, b.g - a.g + Math.PI]) gana(probar(g, s, v));
+  if (!mejor) return null; for (let i = 0; i < 12; i++) { const q = mejor, d = .02 / (1 + i / 3); gana(probar(q.g, q.s, q.v, q.dx + q.D[0], q.dy + q.D[1], q.dz + q.D[2])); for (const x of [-d, d]) gana(probar(mejor.g + x, mejor.s, mejor.v, mejor.dx, mejor.dy, mejor.dz)); }
+  if (mejor.bien < Math.max(3, F.length * .6)) return null; const q = mejor, c = Math.cos(q.g), n = Math.sin(q.g), x = q.s.c, y = q.v.c;
+  return { m: [c, 0, -n, 0, 0, 1, 0, 0, n, 0, c, 0, y[0] + q.dx - c * x[0] - n * x[2], y[1] + q.dy - x[1], y[2] + q.dz + n * x[0] - c * x[2], 1], bien: q.bien, de: F.length, error: q.e };
+}
+/** a · b, matrices de 16 por columnas */
+export function por(a: number[], b: number[]): number[] { const r: number[] = []; for (let c = 0; c < 4; c++) for (let f = 0; f < 4; f++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + f] * b[c * 4 + k]; r.push(+s.toFixed(5)); } return r; }

@@ -112,6 +112,13 @@ export class moEffectBosque3d extends MO.moEffect {
   /** el aviso de index.html mientras baja el player (sólo con ?bosque=) */
   private entrada(q: string) { const f = (window as any).moEntrada; if (f) f(q); }
   private completa(url: string): string { let base = ""; try { base = "" + this.m_pResourceManager.GetDataMan().GetDataPath(); } catch (e) {} return /^(https?:)?\/\//.test(url) || url[0] == "/" ? url : base + url; }
+  /** pestaña vieja: el casco la reabre de memoria con el player anterior. Si el servidor ya tiene otra versión, se entra de nuevo por su dirección (una vez por versión, y nunca con la sesión del casco abierta) */
+  private vieja(j: any): boolean {
+    try {
+      const v = new URLSearchParams(window.location.search).get("v"), k = "moldeo.version", vr = (window as any).moSalidaVR; if (!j || !j.version || !j.url || j.url[0] != "/" || j.url[1] == "/" || !v || v == j.version || vr && vr.presente()) return false;
+      if (sessionStorage.getItem(k) == j.version) return false; sessionStorage.setItem(k, j.version); window.location.replace(j.url); return true;
+    } catch (e) { return false; }
+  }
   private bajar(full: string): Promise<any> { return fetch(moCacheBust(full), { cache: "no-cache", credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); }
   /** volver a preguntar por comentarios y tareas (al mandar uno; al entrar a la abeja, si pasó medio minuto). El bosque no se rearma: cambian sólo las señales */
   private nuevas: any = null; private pedido = 0;
@@ -133,7 +140,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (!url) { this.error = "sin `datos`"; return; }
     const full = this.completa(url);
     this.bajar(full)
-      .then((j: any) => { if (this.datosUrl == url) { this.T = this.todos = sembrar(j); this.plantado = null; this.datos = j; this.clave = ""; this.huella = new Huella(j.huella); if (!this.T.length) this.entrada("vacio"); } })
+      .then((j: any) => { if (this.vieja(j)) return; if (this.datosUrl == url) { this.T = this.todos = sembrar(j); this.plantado = null; this.datos = j; this.clave = ""; this.huella = new Huella(j.huella); if (!this.T.length) this.entrada("vacio"); } })
       .catch((e) => { this.error = "" + e; this.entrada("error"); console.warn("bosque3d: no pude leer `datos` " + full + ": " + e); });
   }
 

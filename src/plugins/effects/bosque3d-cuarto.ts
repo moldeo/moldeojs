@@ -40,11 +40,13 @@ export class EditaCuarto {
   girar() { this.recordar(); const k = this.piezas[this.elegida], M = new THREE.Matrix4().fromArray(k.m), c = this.centro(k).applyMatrix4(M), R = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 12)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)); k.m = R.multiply(M).elements.map((n: number) => +n.toFixed(5)); }
   renombrar() { this.recordar(); const k = this.piezas[this.elegida], j = NOMBRES.map((n) => n[0]).indexOf(k.l); k.l = NOMBRES[(j + 1) % 13][0]; }   // piso y techo no se ofrecen: de ahí sale dónde crece cada árbol
   deshacer() { const a = this.antes.pop(); if (!a) return; this.piezas[a.e] = a.k; this.elegida = a.e; this.moviendo = -1; this.agarre = null; this.cambios--; }
-  salida(): any { return { planes: this.piezas.filter((p) => !p.fuera).map((p) => ({ semanticLabel: p.l, orientation: p.o, matrix: p.m, polygon: p.P })), meshes: this.scan.meshes }; }
+  guardados = 0;
+  sinGuardar(): boolean { return this.cambios != this.guardados; }
+  salida(): any { return { edited: this.cambios > 0 || !!this.scan.edited, planes: this.piezas.filter((p) => !p.fuera).map((p) => ({ semanticLabel: p.l, orientation: p.o, matrix: p.m, polygon: p.P })), meshes: this.scan.meshes }; }
   botones(): any[] {
     if (this.moviendo >= 0) return [{ id: "e-soltar", ic: "quedarme", t: "Dejar acá", on: true }, { id: "e-deshacer", ic: "deshacer", t: "Deshacer" }];
     const k = this.piezas[this.elegida], L: any[] = k ? [{ id: "e-borrar", ic: "borrar", t: "Borrar", rojo: true }, { id: "e-mover", ic: "mover", t: "Mover" }, { id: "e-girar", ic: "otro", t: "Girar" }] : []; if (k && !/^(floor|ceiling)$/.test(k.l)) L.push({ id: "e-nombre", ic: "texto", t: "Es: " + nombre(k.l) });
-    if (this.antes.length) L.push({ id: "e-deshacer", ic: "deshacer", t: "Deshacer" }); L.push({ id: "e-guardar", ic: "guardar", t: "Guardar" }, { id: "e-listo", ic: "quedarme", t: "Listo" }); return L;
+    if (this.antes.length) L.push({ id: "e-deshacer", ic: "deshacer", t: "Deshacer" }); if (this.scan.edited) L.push({ id: "e-casco", ic: "escanear", t: "Como lo lee el casco" }); L.push({ id: "e-guardar", ic: "guardar", t: "Guardar" }, { id: "e-listo", ic: "quedarme", t: "Listo" }); return L;
   }
   cuadro(cam: any) {
     const k = JSON.stringify([this.piezas.map((p) => p.fuera ? 0 : [p.l, p.m]), this.sobre, this.elegida, Array.from(this.rig.matrixWorld.elements as any[]).map((n: number) => +n.toFixed(3))]), v = this.elegida >= 0 ? this.elegida : Math.max(this.sobre[0], this.sobre[1]), z = this.piezas[v];

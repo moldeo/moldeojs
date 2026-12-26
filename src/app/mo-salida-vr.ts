@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { leerCuartos, moCuarto } from "./mo-cuarto";
+import { calzar, leerCuartos, moCuarto, por } from "./mo-cuarto";
 import { moMano } from "./mo-manos";
 import { dejarDeMedir, medirSola } from "./mo-medida";
 
@@ -110,7 +110,7 @@ export class moSalidaVR {
       s.addEventListener("select", (e: any) => { this.centrar = true; this.gatillo = e.inputSource.handedness == "left" ? 1 : 0; });
       for (const [n, v] of [["selectstart", true], ["selectend", false]] as any[]) s.addEventListener(n, (e: any) => { this.apretado[e.inputSource.handedness == "left" ? 1 : 0] = v; });
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
-      s.addEventListener("end", () => { this.sesion = null; this.manos.forEach((h) => h.z.apagar()); this.queHay = ""; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
+      s.addEventListener("end", () => { this.sesion = null; this.manos.forEach((h) => h.z.apagar()); this.queHay = ""; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.guardado = null; this.repuesto = false; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
       const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); const cada = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leerManos(f); } catch (e) { console.error("manos:", e); return; } s.requestAnimationFrame(cada); }; s.requestAnimationFrame(cada); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
       s.requestReferenceSpace("local-floor").then((e: any) => { this.ref = e; seguir(true); }, () => s.requestReferenceSpace("local").then((e: any) => { this.ref = e; seguir(false); }));
     }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); if (this.boton2 && this.hayCuarto) { this.boton2.disabled = false; this.boton2.style.display = ""; } this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
@@ -119,11 +119,23 @@ export class moSalidaVR {
   /** los planos del casco, dos veces por segundo; `cuartos` cambia sólo si el cuarto cambió (null = todavía no se sabe, [] = no hay escaneo) */
   private leer(f: any, ms: number) {
     this.crudo = this.ref ? { planos: this.partes(f, f.detectedPlanes, "planeSpace"), mallas: this.partes(f, f.detectedMeshes, "meshSpace") } : null;
-    const D = f.detectedPlanes, L: any[] = []; if (D && this.ref) D.forEach((p: any) => { const o = f.getPose(p.planeSpace, this.ref); if (!o) return; const m = o.transform.matrix; L.push({ que: ("" + (p.semanticLabel || "")).toLowerCase(), plano: p.orientation, y: m[13], P: Array.from(p.polygon as any[]).map((q: any) => [m[0] * q.x + m[8] * q.z + m[12], m[2] * q.x + m[10] * q.z + m[14]]) }); });
+    const D = f.detectedPlanes, L: any[] = []; if (this.crudo && this.guardado) this.reponer();
+    if (this.repuesto) for (const p of this.crudo.planos) { const m = p.m; L.push({ que: p.q.semanticLabel, plano: p.q.orientation, y: m[13], P: p.q.polygon.map((q: any) => [m[0] * q.x + m[8] * q.z + m[12], m[2] * q.x + m[10] * q.z + m[14]]) }); }
+    else if (D && this.ref) D.forEach((p: any) => { const o = f.getPose(p.planeSpace, this.ref); if (!o) return; const m = o.transform.matrix; L.push({ que: ("" + (p.semanticLabel || "")).toLowerCase(), plano: p.orientation, y: m[13], P: Array.from(p.polygon as any[]).map((q: any) => [m[0] * q.x + m[8] * q.z + m[12], m[2] * q.x + m[10] * q.z + m[14]]) }); });
     if (!L.length) { if (!this.cuartos && ms > 2500) { this.cuartos = []; this.avisar("cuartos=0 planos=0 lee=" + !!D); } return; }
     const v = f.getViewerPose(this.ref), q = v ? v.transform.position : { x: 0, z: 0 }, C = L.filter((p) => p.que == "floor" || p.que == "ceiling" || p.plano != "vertical"), k = C.map((p) => p.que + p.P.length + "," + Math.round(p.y * 5) + "," + p.P.map((a: number[]) => Math.round(a[0] * 2) + ":" + Math.round(a[1] * 2)).join("/")).sort().join(";");
     if (k == this.firma) return; const n = leerCuartos(L, [q.x, q.z]); this.firma = k; if (this.cuartos && this.cuartos.length == n.length && n.every((c, i) => Math.abs(c.area - this.cuartos[i].area) < .6)) return;   // el mismo cuarto, apenas corregido: el árbol no salta
     this.cuartos = n; this.avisar("cuartos=" + n.length + " planos=" + L.length);
+  }
+  /** el cuarto que la persona editó: si es esta misma casa, vale en lugar de lo que lee el casco (FCA 26-dic, #178) */
+  private guardado: any[] = null; private calce: any = null; private calceK = ""; repuesto = false;
+  usarCuarto(planos: any[]) { this.guardado = planos; this.calceK = ""; this.repuesto = false; this.firma = ""; }
+  /** ¿el cuarto guardado es este? */
+  esEste(planos: any[]): boolean { const e = !this.repuesto && this.hayEscaneo() ? this.escaneo() : null; return !!e && !!calzar(planos, e.planes); }
+  private reponer() {
+    const V = this.crudo.planos, k = V.length + ";" + V.filter((p: any) => p.q.semanticLabel == "floor").map((p: any) => p.m.map((n: number) => Math.round(n * 25)).join()).sort().join(";");
+    if (k != this.calceK) { this.calceK = k; this.calce = calzar(this.guardado, V.map((p: any) => ({ semanticLabel: "" + (p.q.semanticLabel || ""), matrix: p.m, polygon: Array.from(p.q.polygon as any[]).map((q: any) => [q.x, q.z]) }))); this.avisar("calce=" + (this.calce ? this.calce.bien + "/" + this.calce.de + " " + this.calce.error.toFixed(3) : "no")); }
+    this.repuesto = !!this.calce; if (this.calce) this.crudo.planos = this.guardado.map((p) => ({ q: { semanticLabel: p.semanticLabel, orientation: p.orientation, polygon: p.polygon.map((q: number[]) => ({ x: q[0], z: q[1] })) }, m: por(this.calce.m, p.matrix) }));
   }
   /** lo último que leyó el casco, tal cual: qué es cada parte, su lugar en el cuarto y su forma */
   private crudo: any = null;

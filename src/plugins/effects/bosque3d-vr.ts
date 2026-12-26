@@ -233,7 +233,7 @@ export class BosqueVR {
     if (id == "guardar") { this.decir("Buscando tus cuartos…", 20000); llamar(RUTA + "/rooms", {}).then((r) => { this.aviso = null; if (r.rooms.length) this.elige = r.rooms.slice(0, 3); else this.guardarCuarto("g:0"); }, fallo); return; }
     const v = (window as any).moSalidaVR, scan = this.edita ? this.edita.salida() : v && v.escaneo(), cual = +id.slice(2); this.elige = null; if (!scan) { this.decir("No se guardó: el casco todavía no leyó el cuarto"); return; }
     this.decir("Guardando el cuarto…", 60000);
-    llamar(RUTA + "/rooms/save", cual ? { scan, room_id: cual } : { scan }).then((r) => { const n = r.room.versions.length; this.decir("Guardado: " + r.room.name + (n > 1 ? " · versión " + n : ""), 5000); }, fallo);
+    llamar(RUTA + "/rooms/save", cual ? { scan, room_id: cual } : { scan }).then((r) => { if (this.edita && scan.edited) { this.edita.guardados = this.edita.cambios; v.usarCuarto(scan.planes); } const n = r.room.versions.length; this.decir("Guardado: " + r.room.name + (n > 1 ? " · versión " + n : ""), 5000); }, fallo);
   }
   private hacer(id: string) {
     this.usado = true; const c = this.com;
@@ -248,9 +248,9 @@ export class BosqueVR {
     if (id == "otro") { this.B.otroArbol(); return; }
     if (id == "escanear") { const v = (window as any).moSalidaVR; v.escanear().then(() => { this.aviso = { t: "Leyendo el cuarto…", hasta: performance.now() + 3000 }; }, (e: any) => { console.error("bosque VR:", e); this.aviso = { t: "El casco no abrió el escaneo", hasta: performance.now() + 3500 }; }); return; }
     if (id == "guardar" || id == "g-no" || id.slice(0, 2) == "g:") { this.guardarCuarto(id); return; }
-    if (id == "editar") { const v = (window as any).moSalidaVR, e = v.escaneo(); if (!e || !e.planes.length) { this.decir("El casco todavía no leyó el cuarto"); return; } this.dejarEditar(); this.edita = new EditaCuarto(e, v.rig); this.G.add(this.edita.G); this.B.cerrar3D(); this.decir("Señalá una pared o un mueble y apretá el gatillo", 5000); return; }
+    if (id == "editar") { const v = (window as any).moSalidaVR, e = v.escaneo(); if (e) e.edited = v.repuesto; if (!e || !e.planes.length) { this.decir("El casco todavía no leyó el cuarto"); return; } this.dejarEditar(); this.edita = new EditaCuarto(e, v.rig); this.G.add(this.edita.G); this.B.cerrar3D(); this.decir("Señalá una pared o un mueble y apretá el gatillo", 5000); return; }
     if (this.edita && id.slice(0, 2) == "e-") {
-      const e = this.edita; if (id == "e-listo") { this.dejarEditar(); return; } if (id == "e-guardar") { this.guardarCuarto("guardar"); return; } if (id == "e-deshacer") { e.deshacer(); return; } if (id == "e-soltar") { e.gatillo(0); return; } if (e.elegida < 0) return;
+      const e = this.edita; if (id == "e-listo") { if (e.sinGuardar() && !this.avisoSale) { this.avisoSale = true; this.decir("Hay cambios sin guardar. Listo otra vez para salir igual", 6000); return; } this.dejarEditar(); return; } this.avisoSale = false; if (id == "e-casco") { const v = (window as any).moSalidaVR; v.usarCuarto(null); this.dejarEditar(); this.decir("Vuelve a lo que lee el casco. Lo guardado no se borra", 5000); return; } if (id == "e-guardar") { this.guardarCuarto("guardar"); return; } if (id == "e-deshacer") { e.deshacer(); return; } if (id == "e-soltar") { e.gatillo(0); return; } if (e.elegida < 0) return;
       if (id == "e-borrar") e.borrar(); else if (id == "e-girar") e.girar(); else if (id == "e-nombre") e.renombrar(); else if (id == "e-mover") { const m = [0, 1].filter((i) => this.dedo[i] == id || (this.sobre[i] && this.sobre[i].id == id))[0]; e.mover(m === undefined ? 0 : m); } return;
     }
     if (id == "salir") { this.saliendo = performance.now() + 15000; return; } if (id == "quedarme") { this.saliendo = 0; return; }
@@ -297,8 +297,17 @@ export class BosqueVR {
   }
 
   // ------------------------------------------------------------ comentar
-  private edita: EditaCuarto = null;
-  private dejarEditar() { if (this.edita) this.edita.cerrar(); this.edita = null; }
+  private edita: EditaCuarto = null; private avisoSale = false; private busco: any = null;
+  /** al entrar al cuarto propio: si uno guardado y editado es de esta casa, se usa. Sin conexión o sin guardados, queda lo que lee el casco */
+  private buscarCuarto(v: any) {
+    const s = v.sesion; if (this.busco == s || !this.pagina || !v.hayEscaneo()) return; this.busco = s;
+    llamar(RUTA + "/rooms", {}).then(async (r) => {
+      for (const c of r.rooms.slice().sort((a: any, b: any) => a.date < b.date ? 1 : -1).slice(0, 5)) {
+        const q = (await llamar(RUTA + "/rooms/open", { room_id: c.id, meshes: false })).room.scan; if (v.sesion != s || this.edita) return; if (q.edited && v.esEste(q.planes)) { v.usarCuarto(q.planes); this.decir("Tu cuarto, como lo editaste", 8000); return; }
+      }
+    }).catch((e: any) => console.warn("bosque cuarto:", e));
+  }
+  private dejarEditar() { this.avisoSale = false; if (this.edita) this.edita.cerrar(); this.edita = null; }
   private camara: Fondo = null; private abriendo = false; private sinCamara = false;
   /** en el cuarto propio: con qué avisar, y qué decir si el video va a salir sin el cuarto */
   private paraFondo(): any { const v = (window as any).moSalidaVR; return v && v.real ? { avisar: (t: string) => v.avisar(t), fondo: (si: boolean) => { if (!si) this.decir("Va sin tu cuarto: falta permitir la cámara antes de entrar", 5000); } } : null; }
@@ -380,7 +389,7 @@ export class BosqueVR {
     // de qué se van a mostrar las perillas: lo último que señaló cualquiera de las manos
     for (const i of [0, 1]) if (this.sobre[i] && this.sobre[i].abeja) this.senalado = "animal"; else if (B.apuntado[i] || B.piezaAp[i]) this.senalado = "bosque";
     if (menu && this.codigo.prendido) L.splice(L.length - 1, 0, { id: "fondo", t: "Fondo " + Math.round(this.codigo.fondo * 100) + "%" });
-    if (this.edita) this.edita.cuadro(B.cam); if (menu && this.edita) { L.length = 0; for (const x of this.edita.botones()) L.push(x); }
+    if (vr.real) this.buscarCuarto(vr); if (this.edita) this.edita.cuadro(B.cam); if (menu && this.edita) { L.length = 0; for (const x of this.edita.botones()) L.push(x); }
     if (menu && this.perilla) { L.length = 0; for (const x of this.perillas()) L.push(x); }
     const ft = !c && !this.cine && this.conTexto(), u = this.bajo.malla; u.visible = !!ft; if (ft) {   // debajo de la ficha, y quieta con ella
       const o = B.ficha3d.o; u.position.copy(o.position); u.position.y -= o.scale.y / 2 + .09; u.rotation.copy(o.rotation); this.bajo.pintar([{ id: "texto", ic: "leer", t: "Leer", on: true }, { id: "escuchar", ic: "sonar", t: "Escuchar" }].concat(this.pagina ? [{ id: "comentar", t: "Comentar" } as any] : [], [{ id: "cerrar-ficha", ic: "cancelar", t: "Cerrar" } as any]) as any[], ids);
