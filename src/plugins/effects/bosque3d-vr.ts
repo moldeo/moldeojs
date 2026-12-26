@@ -109,6 +109,8 @@ export class BosqueVR {
     if (this.consulta) return; this.consulta = 1; if (window.location.search.indexOf("vr_boton=auto") < 0) return;
     llamar("/moldeo/editable/ui/page", { path: RUTA, sections: [{ key: SECCION, label: "Adentro del Forest, con el casco" }] }).then((p) => { if (p && p.id) { this.pagina = p; if (vr.pedirMicrofono) vr.pedirMicrofono(); } }, () => { /* no puede comentar: no se ofrece */ });
   }
+  /** hay algo abierto que la persona está leyendo o por mandar */
+  ocupado(): boolean { return !!this.com; }
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
@@ -212,7 +214,7 @@ export class BosqueVR {
     c.envia = true; c.error = ""; if (!c.video) this.pintarFoto(c); const foto = c.video ? null : { kind: "capture", data: c.t.toDataURL("image/jpeg", .88) };
     c.audio = c.audio || c.voz.datos();
     c.audio.catch((): any => null).then((voz: any) => llamar("/moldeo/editable/comment/create", { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.lugar, url: RUTA, client_info: FW + "\u00d7" + FH, media: [foto, voz].filter((x) => x) }))
-      .then(() => { if (this.com == c) this.cerrarComentario(); this.aviso = { t: "Comentario enviado", hasta: performance.now() + 3500 }; }, (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; });
+      .then(() => { if (this.com == c) this.cerrarComentario(); this.aviso = { t: "Comentario enviado", hasta: performance.now() + 3500 }; this.B.refrescar(true); }, (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; });
   }
   private cerrarComentario() {
     const c = this.com; this.pedirFoto = false; if (!c) return; this.com = null; c.voz.cancelar(); if (c.video) { c.video.pause(); URL.revokeObjectURL(c.video.src); c.video.removeAttribute("src"); } this.pie.malla.visible = false;

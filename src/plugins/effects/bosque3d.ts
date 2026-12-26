@@ -104,13 +104,28 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   /** el aviso de index.html mientras baja el player (sólo con ?bosque=) */
   private entrada(q: string) { const f = (window as any).moEntrada; if (f) f(q); }
+  private completa(url: string): string { let base = ""; try { base = "" + this.m_pResourceManager.GetDataMan().GetDataPath(); } catch (e) {} return /^(https?:)?\/\//.test(url) || url[0] == "/" ? url : base + url; }
+  private bajar(full: string): Promise<any> { return fetch(moCacheBust(full), { cache: "no-cache", credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); }
+  /** volver a preguntar por comentarios y tareas (al mandar uno; al entrar a la abeja, si pasó medio minuto). El bosque no se rearma: cambian sólo las señales */
+  private nuevas: any = null; private pedido = 0;
+  refrescar(ya = false) {
+    const url = this.datosUrl, now = performance.now(); if (!url || !this.datos || !ya && now - this.pedido < 30000) return; this.pedido = now;
+    this.bajar(this.completa(url)).then((j: any) => { if (this.datosUrl == url && j && Array.isArray(j.arboles) && this.pedido == now) this.nuevas = j; }).catch((e) => console.warn("bosque3d: no pude actualizar los comentarios: " + e));
+  }
+  /** lo que llegó se pone cuando no hay nada abierto: a nadie se le cambia lo que está leyendo */
+  private renovar() {
+    const j = this.nuevas; if (!j || !this.bosque || this.panel || this.ficha3d || this.adentro.ocupado()) return; this.nuevas = null;
+    const D = this.datos, S: any = {}, firma = (d: any) => JSON.stringify([d.sueltas, d.arboles.map((a: any) => [a.proyecto, a.senales])]); if (firma(j) == firma(D)) return;
+    for (const a of j.arboles) S[a.proyecto] = a.senales; for (const a of D.arboles) if (a.proyecto in S) a.senales = S[a.proyecto]; D.sueltas = j.sueltas;
+    for (const f of this.flores) for (const x of [f.F, f.N]) { this.bosque.remove(x); this.limpiar(x); }
+    this.carteles = this.carteles.filter((c) => { if (!c.userData.abeja) return true; this.bosque.remove(c); c.material.map.dispose(); c.material.dispose(); return false; });
+    this.apuntado = [null, null]; this.piezaAp = [null, null]; this.florecer(); this.botones();
+  }
   private cargar(url: string) {
-    this.datosUrl = url; this.datos = null; this.clave = ""; this.error = "";
+    this.datosUrl = url; this.datos = null; this.nuevas = null; this.clave = ""; this.error = ""; this.pedido = performance.now();
     if (!url) { this.error = "sin `datos`"; return; }
-    let base = ""; try { base = "" + this.m_pResourceManager.GetDataMan().GetDataPath(); } catch (e) {}
-    const full = /^(https?:)?\/\//.test(url) || url[0] == "/" ? url : base + url;
-    fetch(moCacheBust(full), { cache: "no-cache", credentials: "same-origin" })
-      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    const full = this.completa(url);
+    this.bajar(full)
       .then((j: any) => { if (this.datosUrl == url) { this.T = this.todos = sembrar(j); this.plantado = null; this.datos = j; this.clave = ""; this.huella = new Huella(j.huella); if (!this.T.length) this.entrada("vacio"); } })
       .catch((e) => { this.error = "" + e; this.entrada("error"); console.warn("bosque3d: no pude leer `datos` " + full + ": " + e); });
   }
@@ -269,7 +284,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const a = Math.min(1, Math.max(0, this.num("alpha", 1)));
     for (const f of this.flores) { const g = (.30 + .70 * this.mi) * a * (f.sin ? 1 + .18 * Math.sin(this.un.t.value * 2.4) : .85); f.F.material.uniforms.g.value = g; f.N.material.uniforms.g.value = g * (.15 + .85 * this.mi) * (.35 + .65 * f.hu); f.F.quaternion.copy(this.cam.quaternion); }
   }
-  public ponerMirada(m: number) { this.mirada = m > 0 ? 1 : 0; this.cerrar(); this.botones(); }
+  public ponerMirada(m: number) { this.mirada = m > 0 ? 1 : 0; this.cerrar(); this.botones(); if (this.mirada) this.refrescar(); }
   /** comentarios y tareas abiertas, lo sin responder primero: el mismo orden en la lista y en el casco. Se arma una vez por .json */
   private pend: any = null;
   pendientes(): any[] {
@@ -361,7 +376,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const f = { tronco: lim("tronco", .7, .2, 1.4), apertura: lim("apertura", 2.9, .5, 6), torsion: lim("torsion", 2.6, -8, 8), hilosPorPieza: Math.round(lim("hilos", 110, 10, 200)) }, re = lim("relieve", 2.4, 0, 12);
     const real = this.enCuarto(), clave = JSON.stringify(f) + re + (real ? "cuarto" + this.vez : "");
     if (this.datos && clave != this.clave && now - this.armado > 250) { this.clave = clave; this.armado = now; Object.assign(this.E, f); this.relieve = real ? 0 : re; const fo = this.Scene.children.filter((x: any) => x.name == "fondo")[0]; if (fo) fo.visible = !real; try { this.construir(); if (this.T.length) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
-    this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045));
+    this.renovar(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045));
     const a = Math.max(0, this.num("alpha", 1)); let c: any = null; try { c = this.m_Config.EvalColor("color"); } catch (e) {}
     this.un.tinte.value.set(c && c.r >= 0 ? c.r * a : a, c && c.g >= 0 ? c.g * a : a, c && c.b >= 0 ? c.b * a : a);
     this.Scene.visible = a > .001;
