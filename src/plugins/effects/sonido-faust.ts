@@ -18,16 +18,16 @@ const listo = new WeakMap<any, Promise<any>>();   // el procesador se registra u
 
 export class Faust {
   nodo: any = null; cuerdas: { f: number; g: number }[] = []; private libres: any[] = []; private v = 0; private antes: number[] = [];
-  /** carga el sonido; falla con un error que dice por qué */
-  static async cargar(ctx: any, nombre: string): Promise<Faust> {
+  /** carga el sonido; falla con un error que dice por qué. `sueltas` = todas sus salidas, no sólo dos */
+  static async cargar(ctx: any, nombre: string, sueltas = false): Promise<Faust> {
     if (!/^[a-z0-9_]+$/.test(nombre)) throw new Error("nombre de sonido de Faust inválido: " + nombre); if (!ctx.audioWorklet) throw new Error("este navegador no tiene AudioWorklet (hace falta https)");
     const trae = async (x: string) => { const r = await fetch(moCacheBust(DE + nombre + x)); if (!r.ok) throw new Error("no hay un sonido de Faust llamado " + nombre); return r; }, meta = await (await trae(".json")).json(), wasm = await (await trae(".wasm")).arrayBuffer();
     if (!listo.has(ctx)) { const u = URL.createObjectURL(new Blob([PROC], { type: "text/javascript" })); listo.set(ctx, ctx.audioWorklet.addModule(u).then(() => URL.revokeObjectURL(u))); } await listo.get(ctx);
-    const F = new Faust(), W: any = window; F.nodo = new W.AudioWorkletNode(ctx, "mo-faust", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [Math.min(2, meta.sale)], processorOptions: { wasm, meta } }); F.nodo.onprocessorerror = (e: any) => console.error("sonido: se cortó " + nombre, e);
+    const F = new Faust(), W: any = window; F.nodo = new W.AudioWorkletNode(ctx, "mo-faust", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [sueltas ? meta.sale : Math.min(2, meta.sale)], processorOptions: { wasm, meta } }); F.nodo.onprocessorerror = (e: any) => console.error("sonido: se cortó " + nombre, e);
     const de = (n: string) => meta.p.filter((q: any) => q.n == n)[0]; for (let i = 0; de("freq" + i) && de("gate" + i); i++) F.cuerdas.push({ f: de("freq" + i).i, g: de("gate" + i).i }); F.libres = meta.p.filter((q: any) => !/^(freq|gate)\d+$/.test(q.n)).slice(0, 3); return F;
   }
   /** los tres controles propios, 0..1 */
   poner(k: number[]) { const L: any[] = []; this.libres.forEach((q, i) => { if (this.antes[i] === k[i]) return; this.antes[i] = k[i]; L.push([q.i, q.a + (q.b - q.a) * Math.max(0, Math.min(1, k[i]))]); }); if (L.length) this.nodo.port.postMessage({ pon: L }); }
-  nota(hz: number, t: number) { if (!this.cuerdas.length) return; const c = this.cuerdas[this.v++ % this.cuerdas.length]; this.nodo.port.postMessage({ nota: { t, hz, f: c.f, g: c.g } }); }
+  nota(hz: number, t: number, cual = -1) { if (!this.cuerdas.length) return; const c = this.cuerdas[(cual < 0 ? this.v++ : cual) % this.cuerdas.length]; this.nodo.port.postMessage({ nota: { t, hz, f: c.f, g: c.g } }); }
   fin() { this.nodo.port.postMessage({ fin: 1 }); this.nodo.disconnect(); }
 }

@@ -26,7 +26,7 @@ const PERILLAS: any = {
   bosque: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["savia", "Savia", 1, 0, 4, .4], ["bruma", "Bruma", .045, 0, .2, .015]] },
   cuarto: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["penumbra", "Oscurecer cuarto", .35, 0, 1, .1], ["bruma", "Bruma", .045, 0, .2, .015]] },
   oido: { t: "Micrófono", P: [["oido_viento", "Mueve el viento", 1, 0, 2, .2], ["oido_luz", "Mueve la luz", .8, 0, 2, .2], ["oido_animales", "Mueve animales", 1, 0, 2, .2]] },
-  sonido: { t: "Sonido", P: [["sonido", "Volumen", 1, 0, 2, .2], ["sonido_tono", "Tono del viento", 0, -2, 2, .5], ["sonido_pajaros", "Pájaros", 1, 0, 4, .5], ["sonido_eco", "Eco", 1, 0, 3, .5], ["sonido_armonia", "Armonía", .4, 0, 1, .1]] },
+  sonido: { t: "Sonido", P: [["sonido", "Volumen", 1, 0, 2, .2], ["sonido_tono", "Tono del viento", 0, -2, 2, .5], ["sonido_pajaros", "Pájaros", 1, 0, 4, .5], ["sonido_eco", "Eco", 1, 0, 3, .5], ["sonido_armonia", "Armonía", .4, 0, 1, .1], ["sonido_cuerda", "Cuerda", .5, 0, 1, .1]] },
 };
 const RUTA = "/my/studio/forest", SECCION = "forest.vr", MAXSEG = 600, FW = 1200, FH = 900, FUENTE = "px system-ui, 'DejaVu Sans', sans-serif";
 const mmss = (s: number) => Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2);
