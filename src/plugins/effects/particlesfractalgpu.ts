@@ -1,4 +1,4 @@
-import { moEscena, SOPLO } from "../../app/mo-escena";
+import { moEscena, SOPLO, BRISA } from "../../app/mo-escena";
 import * as MO from "moldeojs";
 import * as THREE from "three";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
@@ -243,6 +243,12 @@ vec3 memoT(vec2 uv, vec4 clip) {
   return memoG(uv, mix(uMemG, t > 0.0 ? uGesK : 0.0, abs(t)));
 }
 `;
+/** 64 × 64 números al azar, siempre los mismos; en r, g, b, a: la esquina propia, la de la derecha, la de arriba y la diagonal */
+function texturaRuido(): any {
+  const n = 64, v = new Float32Array(n * n), d = new Float32Array(n * n * 4); let s = 20261227; for (let i = 0; i < v.length; i++) { s = (s * 48271) % 2147483647; v[i] = s / 2147483647; }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = (x + 1) % n, Y = (y + 1) % n; d.set([v[y * n + x], v[y * n + X], v[Y * n + x], v[Y * n + X]], (y * n + x) * 4); }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t;
+}
 /** escribe la memoria: `px` = N×N×RGBA 0..255 con la fila 0 ABAJO. Devuelve N×N×4 floats: la diferencia va en la celda de la hija que nace */
 export function pfMemoria(px: ArrayLike<number>, N: number): Float32Array {
   const M = new Float32Array(N * N * 4); let w = N, h = N, a = new Float64Array(N * N * 3);
@@ -309,18 +315,19 @@ void main() {
   gl_Position = projectionMatrix * q;
 }`;
 /* UN INDIVIDUO de una especie (`especie` 1): el mismo trazo, con su propio recorrido, puesto en metros y mirando al mundo. `uApoya`: raíz, sigue la altura real del terreno · `uRas`: en un cuarto, acostada sobre el piso */
-const ARBOL_VS = SUELO + SOPLO + `
+const ARBOL_VS = SUELO + SOPLO + BRISA + `
 uniform sampler2D tHist; uniform float uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;
 void main() {
   if (aEst.y > uFilas) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float a = uTorsion * aEst.y, c = cos(a), d = sin(a), g = uHaz * uAncho * (pow(0.62, aEst.z) + 0.8 * exp(-aEst.y * 26.0));
-  vec3 e = aHilo; float gordo = uCorteza * pow(0.72, aEst.z), an = atan(e.z, e.x), ra = length(e.xz);   // CORTEZA: las hebras van a la superficie y se juntan en costillas; cuanto más fina la rama, menos
+  vec3 e = aHilo; float gordo = uCorteza * pow(0.78, aEst.z), an = atan(e.z, e.x), ra = length(e.xz);   // CORTEZA: las hebras van a la superficie y se juntan en costillas; cuanto más fina la rama, menos
   if (uCostillas > 0.5) an -= gordo * 0.85 * sin(an * uCostillas) / uCostillas; ra = mix(ra, 0.9 + 0.1 * ra, gordo) * (1.0 + 0.22 * gordo * (uCostillas > 0.5 ? cos(an * uCostillas) : 0.0)); e.x = cos(an) * ra; e.z = sin(an) * ra;
+  g = uHaz * uAncho * (pow(0.7071, aEst.z) + (uApoya > 0.5 ? 0.0 : 0.8 * exp(-aEst.y * 26.0)));   // REGLA DE LEONARDO: al dividirse, el área se conserva; las raíces suman lo mismo que el tronco
   vec3 m = texture2D(tHist, aEst.xy).xyz * uAncho + vec3(e.x * c - e.z * d, e.y * 0.25, e.x * d + e.z * c) * g;
   vec2 nr = vec2(e.x * c - e.z * d, e.x * d + e.z * c);
   m *= uEsc; c = cos(uGira); d = sin(uGira); m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); nr = normalize(vec2(nr.x * c - nr.y * d, nr.x * d + nr.y * c) + 1e-4);
   if (uApoya > 0.5) m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho);
-  if (uRas > 0.5) m.y = 0.015 + 0.25 * max(0.0, m.y); else m += soplo(m, t);
+  if (uRas > 0.5) m.y = 0.015 + 0.25 * max(0.0, m.y); else if (uApoya < 0.5) m += brisa(m, t);
   vec4 q = modelViewMatrix * vec4(m, 1.0);
   float s = fract(aEst.y - t * 0.07 + aEst.w), luz = mix(0.07, 0.34, pow(aEst.y, 1.3)) + 0.16 * smoothstep(0.95, 1.0, s);
   v = mix(uMadera, uColor, smoothstep(0.1, 0.55, aEst.y)) * tinte * luz * min(1.0, 0.2 + 1.1 * uEsc) * (uApoya > 0.5 ? smoothstep(-0.05, 0.4, aEst.y) : 1.0) * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
@@ -335,8 +342,9 @@ varying vec2 w; varying float z;
 void main() { vec2 p = position.xy; w = p; vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.01, -p.y * uAncho, 1.0); z = -q.z; gl_Position = projectionMatrix * q; }`;
 const PIEL_FS = `precision highp float;` + SUELO + `
 uniform float uCurvas, uCada, uOrg; varying vec2 w; varying float z;
-float hh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // sin seno: con seno, cada celda redondea distinto y la línea se quiebra
-float ru(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + 1.0), f.x), f.y); }
+uniform sampler2D tRuido;
+// EL RUIDO SE LEE, NO SE CALCULA (FCA #186: «ese corte molesta… es como que se quiebra»): cada punto trae las cuatro esquinas de su cuadrícula, así las dos vecinas leen el mismo número y la línea sigue entera
+float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
 float fb(vec2 p) { return ru(p) * 0.55 + ru(p * 2.1 + 9.0) * 0.3 + ru(p * 4.3 + 4.0) * 0.15; }
 void main() {
   vec2 x = w * uAncho; float o = fb(x * 0.22 + 0.02 * t), h = rel(w) + uOrg * uCada * 2.4 * (o - 0.5), e = h / uCada, d = abs(fract(e - 0.5) - 0.5), f = max(fwidth(e), 1e-5);
@@ -732,7 +740,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
   vestir(m: any, crecio: number, nivel: number, r: any) {
-    nivel = Math.min(2, nivel); const U = m.material.uniforms; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
+    nivel = Math.min(2, nivel); const U = m.material.uniforms; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
   }
   /** anota dónde está cada partícula en este paso: una fila de la memoria */
   private recordarPaso() {
@@ -750,7 +758,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const L = new THREE.BufferGeometry(), at = (n: string, a: number[], k: number) => L.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); at("position", new Array(T.length * 3).fill(0), 3); at("aCell", C, 2); at("aPad", D, 2); at("aT", T, 1); at("aGen", G, 1);
     const hilos = new THREE.LineSegments(L, new THREE.ShaderMaterial({ vertexShader: SUELO_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })), tapa = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 96, 96), new THREE.ShaderMaterial({ vertexShader: TAPA_VS, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: this.uE, colorWrite: false, side: THREE.DoubleSide }));
     if (!pie && this.has("curvas")) {
-      Object.assign(this.uE, { uCurvas: { value: 0 }, uCada: { value: .2 }, uOrg: { value: 0 } });
+      Object.assign(this.uE, { uCurvas: { value: 0 }, uCada: { value: .2 }, uOrg: { value: 0 }, tRuido: { value: texturaRuido() } });
       this.piel = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 128, 128), new THREE.ShaderMaterial({ vertexShader: PIEL_VS, fragmentShader: PIEL_FS, uniforms: this.uE, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.piel.frustumCulled = false; this.piel.renderOrder = -11;
     }
     hilos.frustumCulled = tapa.frustumCulled = false; tapa.renderOrder = -20; hilos.renderOrder = -10; this.grupo = new THREE.Group(); this.grupo.name = "hijo"; if (!pie) this.grupo.add(tapa); if (this.piel) this.grupo.add(this.piel); const M = pie ? this.memoria() : 0; if (M) this.armarEstela(M); else this.grupo.add(hilos);

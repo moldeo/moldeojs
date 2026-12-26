@@ -9,7 +9,7 @@ import { Lector } from "./bosque3d-lector";
 import { Texto } from "./bosque3d-texto";
 import { Fondo } from "./bosque3d-fondo";
 import { EditaCuarto } from "./bosque3d-cuarto";
-import { Cine, enTexto, VMAX } from "./bosque3d-video";
+import { Cine, Nivel, enTexto, VMAX } from "./bosque3d-video";
 
 /**
  * Lo que se maneja DENTRO del casco en «Entrar al Forest» (FCA 26-dic-2026):
@@ -51,10 +51,11 @@ class Voz {
       const tipo = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].filter((t) => MR.isTypeSupported(t))[0];
       this.rec = new MR(s, Object.assign({ audioBitsPerSecond: 48000 }, tipo ? { mimeType: tipo } : {})); this.rec.ondataavailable = (e: any) => { if (e.data.size) this.trozos.push(e.data); };
       this.fin = new Promise((listo) => { this.rec.onstop = () => { this.largo = this.segundos(); this.soltar(); this.estado = "lista"; listo(Math.max(1, Math.round(this.largo))); }; });
-      this.t0 = performance.now(); this.rec.start(1000); this.estado = "graba";
+      this.t0 = performance.now(); this.rec.start(1000); this.nivel = new Nivel(s); this.estado = "graba";
     }).catch((e: any) => { this.soltar(); this.estado = e && e.name == "NotAllowedError" ? "negado" : "sin"; });
   }
-  private soltar() { if (this.corriente) this.corriente.getTracks().forEach((t: any) => t.stop()); this.corriente = null; }
+  nivel: Nivel = null;
+  private soltar() { if (this.nivel) this.nivel.cerrar(); this.nivel = null; if (this.corriente) this.corriente.getTracks().forEach((t: any) => t.stop()); this.corriente = null; }
   segundos(): number { return this.estado == "graba" ? (performance.now() - this.t0) / 1000 : this.largo; }
   parar() { if (this.rec && this.rec.state != "inactive") this.rec.stop(); }
   cancelar() { this.anulada = true; this.parar(); this.soltar(); }
@@ -222,7 +223,7 @@ export class BosqueVR {
     if (this.aro.malla.visible && (this.tiene(i) || (s && s.aro))) { if (!this.tiene(i) && s && s.id) this.hacer(s.id); return true; }
     if (this.edita) { if (s && s.id) this.hacer(s.id); else this.edita.gatillo(i); return true; }
     if (this.codigo.prendido && s && s.panel) { this.codigo.elegir(s.parte); return true; } if (this.codigo.prendido && s && s.abeja) { this.codigo.fijar(s.abeja); return true; }
-    if (this.codigo.prendido && !(s && s.id)) { if (!this.codigo.fu) this.codigo.completo = !this.codigo.completo; return true; }
+    if (this.codigo.prendido && !(s && s.id)) { if (this.codigo.fijarLoSenalado()) return true; if (!this.codigo.fu) this.codigo.completo = !this.codigo.completo; return true; }
     if (!s) return false; if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.id) this.hacer(s.id); return true;
   }
   private decir(t: string, ms = 3500) { this.aviso = { t, hasta: performance.now() + ms }; }
@@ -276,7 +277,7 @@ export class BosqueVR {
   private mostrarVideo(q: Cine, b: Blob, donde: any) {
     const el: any = document.createElement("video"); el.src = URL.createObjectURL(b); el.loop = true; el.playsInline = true; el.play().catch(() => { el.muted = true; return el.play(); }).catch((e: any) => console.warn("bosque video:", e));
     const tex = new THREE.VideoTexture(el); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; const d = new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion);
-    this.poner(tex, .70, this.B.cam.position, d); this.com = { video: el, tex, trazos: [], mano: [null, null], sucio: false, audio: enTexto(b).then((data) => ({ kind: "video", data, secs: Math.max(1, Math.round(q.largo)) })), voz: { estado: q.conVoz ? "lista" : "muda", cancelar: () => 0, segundos: () => q.largo, parar: () => 0 }, envia: false, error: "", ...donde }; this.B.cerrar3D();
+    this.poner(tex, .70, this.B.cam.position, d); this.com = { video: el, tex, trazos: [], mano: [null, null], sucio: false, audio: enTexto(b).then((data) => ({ kind: "video", data, secs: Math.max(1, Math.round(q.largo)) })), voz: { estado: q.conVoz && !q.callado ? "lista" : "muda", cancelar: () => 0, segundos: () => q.largo, parar: () => 0 }, envia: false, error: "", ...donde }; this.B.cerrar3D();
   }
 
   // ------------------------------------------------------------ leer
@@ -395,14 +396,14 @@ export class BosqueVR {
       const o = B.ficha3d.o; u.position.copy(o.position); u.position.y -= o.scale.y / 2 + .09; u.rotation.copy(o.rotation); this.bajo.pintar([{ id: "texto", ic: "leer", t: "Leer", on: true }, { id: "escuchar", ic: "sonar", t: "Escuchar" }].concat(this.pagina ? [{ id: "comentar", t: "Comentar" } as any] : [], [{ id: "cerrar-ficha", ic: "cancelar", t: "Cerrar" } as any]) as any[], ids);
     }
     const k = this.cine, l = this.luz.malla; l.visible = !!k && !c; if (k) {
-      const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (k.conVoz ? "" : " sin sonido") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; L.length = 0; L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" });
+      const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (!k.conVoz ? " sin sonido" : k.nivel && k.nivel.mudo() ? " · no te escucho" : "") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; L.length = 0; L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" });
       const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + "  A = terminar" : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");
     }
     if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; } if (this.abre > 0 || !(this.aviso || escucha || this.hablaOk || this.saliendo || this.elige)) m.visible = false;   // abajo quedan sólo los avisos y las preguntas: el menú está en la mano (FCA 26-dic, #175: «la botonera fija ya no quiero que esté»)
     if (c && c.lee) { c.lee.cuadro(now); this.pie.malla.visible = true; this.pie.pintar(c.lee.botones(), ids); if (this.foto.position.distanceTo(p) > 4) this.cerrarComentario(); }
     else if (c) {
       if (!c.video) this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
-      const t = c.envia ? "Enviando…" : c.error ? c.error : c.video ? "Video " + mmss(v.segundos()) + (v.estado == "muda" ? " sin sonido" : "") : v.estado == "graba" ? "● " + mmss(s) + (s > MAXSEG - 60 ? "  Se corta en " + mmss(MAXSEG - s) : c.trazos.length ? "" : "  Hablá y dibujá con el gatillo") : v.estado == "lista" ? "Audio " + mmss(s) : v.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Sin micrófono: va la foto";
+      const t = c.envia ? "Enviando…" : c.error ? c.error : c.video ? "Video " + mmss(v.segundos()) + (v.estado == "muda" ? " sin sonido" : "") : v.estado == "graba" ? "● " + mmss(s) + (v.nivel && v.nivel.mudo() ? "  No te escucho" : s > MAXSEG - 60 ? "  Se corta en " + mmss(MAXSEG - s) : c.trazos.length ? "" : "  Hablá y dibujá con el gatillo") : v.estado == "lista" ? "Audio " + mmss(s) : v.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Sin micrófono: va la foto";
       const F: any[] = [{ id: "", t, rojo: v.estado == "graba" || !!c.error }]; if (!c.envia) { F.push({ id: "enviar", t: c.error ? "Reintentar" : "Enviar", on: true }); if (c.trazos.length) F.push({ id: "borrar", t: "Borrar dibujo" }); F.push({ id: "cancelar", t: c.video ? "Descartar" : "Cancelar" }); }
       this.pie.malla.visible = true; this.pie.pintar(F, ids); this.arriba.malla.visible = !!c.en && !c.envia;
       if (c.en) this.arriba.pintar([{ id: "ancla", t: "Sobre: " + (!c.anclado ? "todo el Forest" : c.cual.length > 34 ? c.cual.slice(0, 32).trim() + "…" : c.cual), on: c.anclado }], ids);

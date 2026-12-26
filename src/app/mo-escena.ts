@@ -15,3 +15,5 @@ export class moEscena {
 }
 /** VIENTO de la escena: lo comparten los hilos de bosque3d y los de Partículas Fractales. `p` = punto en metros desde el pie de la planta */
 export const SOPLO = `uniform float viento;vec3 soplo(vec3 p,float t){vec2 b=vec2(modelMatrix[3].x,modelMatrix[3].z);float h=max(0.,p.y),f=dot(b,vec2(.8,.6))*.22,s=.55+.45*sin(t*.55-f)+.25*sin(t*1.9-f*2.),k=.5*s*pow(h*.25,1.6);return viento*vec3(.8*k,.13*length(p.xz)*min(1.,h*.4)*sin(t*1.4+p.x*.9-p.z*.7-f),.6*k);}`;
+/** BRISA: la de los árboles de Partículas Fractales (FCA #180: «la animación está rara»). El árbol entero se inclina apenas y respira; ninguna onda recorre las ramas. Las raíces no se mueven */
+export const BRISA = `vec3 brisa(vec3 p,float t){vec2 b=vec2(modelMatrix[3].x,modelMatrix[3].z);float h=max(0.,p.y),f=dot(b,vec2(.8,.6))*.22,k=.10*(.55+.45*sin(t*.4-f))*pow(h*.25,1.6);return viento*vec3(.8*k,.022*length(p.xz)*min(1.,h*.3)*sin(t*.7-f+p.x*.12-p.z*.09),.6*k);}`;

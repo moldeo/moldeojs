@@ -40,6 +40,11 @@ function soplo(v: any, x: number, y: number, z: number, bx: number, by: number, 
   const h = Math.max(0, y - by), px = x - bx, pz = z - bz, f = (bx * .8 + bz * .6) * .22, k = .5 * (.55 + .45 * Math.sin(t * .55 - f) + .25 * Math.sin(t * 1.9 - f * 2)) * Math.pow(h * .25, 1.6);
   v.set(x + viento * .8 * k, y + viento * .13 * Math.hypot(px, pz) * Math.min(1, h * .4) * Math.sin(t * 1.4 + px * .9 - pz * .7 - f), z + viento * .6 * k);
 }
+/** la misma BRISA de mo-escena.ts, para lo que cuelga de un árbol de Partículas Fractales */
+function brisa(v: any, x: number, y: number, z: number, bx: number, by: number, bz: number, t: number, viento: number) {
+  const h = Math.max(0, y - by), px = x - bx, pz = z - bz, f = (bx * .8 + bz * .6) * .22, k = .10 * (.55 + .45 * Math.sin(t * .4 - f)) * Math.pow(h * .25, 1.6);
+  v.set(x + viento * .8 * k, y + viento * .022 * Math.hypot(px, pz) * Math.min(1, h * .3) * Math.sin(t * .7 - f + px * .12 - pz * .09), z + viento * .6 * k);
+}
 /** curvas de nivel: se pierden con la distancia, como todo lo demás */
 const VN = `uniform float g;uniform vec3 c,tinte;varying vec3 v;${BR}void main(){vec4 q=modelViewMatrix*vec4(position,1.);v=c*tinte*g*bruma(-q.z*1.3);gl_Position=projectionMatrix*q;}`;
 const VT = `uniform float t;${SO}void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position+soplo(position,t),1.);}`;
@@ -305,8 +310,8 @@ export class moEffectBosque3d extends MO.moEffect {
   private resumen(f: any): string { const n = f.L.length; if (!f.tarea && n == 1) return f.sin ? "1 comentario sin responder" : "1 comentario respondido"; return f.tarea ? "tarea: " + (f.L[0].n.length > 30 ? f.L[0].n.slice(0, 28).trim() + "…" : f.L[0].n) : n + (n == 1 ? " comentario" : " comentarios") + (f.sin ? " · " + f.sin + " sin responder" : ""); }
   /** los nombres, las flores y las puntas de las ramas van con el viento */
   private mecer() {
-    const k = this.un.viento.value = Math.max(0, Math.min(2, this.num("viento", .35) + this.oye.viento)), t = this.un.t.value;
-    for (const s of this.carteles) { const u = s.userData, o = u.o; if (!o) continue; soplo(s.position, u.p0.x, u.p0.y, u.p0.z, o.x, o.y, o.z, t, k); if (u.punta0) soplo(u.accion.punta, u.punta0.x, u.punta0.y, u.punta0.z, o.x, o.y, o.z, t, k); if (u.flor0) { const f = u.accion.flor; soplo(f.F.position, u.flor0.x, u.flor0.y, u.flor0.z, o.x, o.y, o.z, t, k); f.N.position.copy(f.F.position); } }
+    const k = this.un.viento.value = Math.max(0, Math.min(2, this.num("viento", .35) + this.oye.viento)), t = this.un.t.value, sopla = this.fractal() ? brisa : soplo;
+    for (const s of this.carteles) { const u = s.userData, o = u.o; if (!o || sopla === brisa && u.accion && u.accion.raiz) continue; sopla(s.position, u.p0.x, u.p0.y, u.p0.z, o.x, o.y, o.z, t, k); if (u.punta0) sopla(u.accion.punta, u.punta0.x, u.punta0.y, u.punta0.z, o.x, o.y, o.z, t, k); if (u.flor0) { const f = u.accion.flor; sopla(f.F.position, u.flor0.x, u.flor0.y, u.flor0.z, o.x, o.y, o.z, t, k); f.N.position.copy(f.F.position); } }
   }
   private mirar(dt: number) {
     const q = Math.round(this.num("mirada", 0)); if (q !== this.miradaPar) { this.miradaPar = q; this.ponerMirada(q); }

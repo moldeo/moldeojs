@@ -7,7 +7,16 @@ import { Fondo } from "./bosque3d-fondo";
  * lienzo que no se muestra puede no entregar cuadros a captureStream: por eso cada cuadro se escribe directo en la pista (MediaStreamTrackGenerator).
  */
 export const VMAX = 60, VW = 960, VH = 540; const RITMO = 15;
+/** ¿ENTRA VOZ? (FCA 26-dic: tres videos llegaron mudos y nadie se enteró). Mide el volumen del micrófono mientras graba; no guarda nada de lo que oye */
+export class Nivel {
+  oyo = false; private ctx: any = null; private an: any = null; private b: Float32Array = null; private t0 = performance.now();
+  constructor(s: any) { const A = (window as any).AudioContext || (window as any).webkitAudioContext; try { if (!A || !s || !s.getAudioTracks().length) return; this.ctx = new A(); this.an = this.ctx.createAnalyser(); this.an.fftSize = 1024; this.b = new Float32Array(1024); this.ctx.createMediaStreamSource(s).connect(this.an); if (this.ctx.state == "suspended") this.ctx.resume().catch(() => 0); } catch (e) { this.cerrar(); } }
+  /** pasaron 5 s y no entró nada que se parezca a una voz (0,006 = medido sobre sus videos: hablado 46–51 % del tiempo por encima, mudo 0 %) */
+  mudo(): boolean { if (!this.an || this.ctx.state != "running") return false; if (!this.oyo) { this.an.getFloatTimeDomainData(this.b); let e = 0; for (let i = 0; i < 1024; i++) e += this.b[i] * this.b[i]; if (Math.sqrt(e / 1024) > .006) this.oyo = true; } return !this.oyo && performance.now() - this.t0 > 5000; }
+  cerrar() { if (this.ctx) this.ctx.close().catch(() => 0); this.ctx = this.an = null; }
+}
 export class Cine {
+  nivel: Nivel = null; callado = false;
   estado = "pidiendo"; largo = 0; cuadros = 0; conVoz = false; resultado: Promise<any>; private rec: any = null; private mic: any = null; private pista: any = null; private salida: any = null; private trozos: any[] = []; private listo: any; private t0 = 0; private toma = 0; private anulada = false; private cv = document.createElement("canvas"); private cx: any; private cam: any = new THREE.PerspectiveCamera(62, VW / VH, .05, 1000);
 
   static puede(): boolean { const W: any = window; return !!W.MediaRecorder && ((!!W.MediaStreamTrackGenerator && !!W.VideoFrame) || !!(HTMLCanvasElement.prototype as any).captureStream); }
@@ -23,7 +32,7 @@ export class Cine {
     this.rec = new W.MediaRecorder(new W.MediaStream([this.pista].concat(voz)), Object.assign({ videoBitsPerSecond: 2000000, audioBitsPerSecond: 48000 }, tipo ? { mimeType: tipo } : {})); this.rec.ondataavailable = (e: any) => { if (e.data.size) this.trozos.push(e.data); };
     this.rec.onerror = (e: any) => { console.error("bosque video:", e.error || e); this.parar(); };
     this.rec.onstop = () => { this.soltar(); const b = new Blob(this.trozos, { type: (this.rec.mimeType || "video/webm").split(";")[0] }); this.trozos = []; this.estado = b.size && this.cuadros > 2 ? "lista" : "error"; this.listo(this.estado == "lista" ? b : null); };
-    this.rec.start(1000); this.t0 = performance.now(); this.estado = "graba";
+    this.rec.start(1000); this.nivel = new Nivel(this.mic); this.t0 = performance.now(); this.estado = "graba";
   }
   segundos(): number { return this.estado == "graba" ? (performance.now() - this.t0) / 1000 : this.largo; }
   /** cada cuadro del casco: dibuja la escena en el lienzo de la página (nadie lo está viendo), sin tocar lo que va a los ojos */
@@ -39,6 +48,6 @@ export class Cine {
   }
   parar() { if (this.estado != "graba") return; this.largo = this.segundos(); this.estado = "cierra"; if (this.rec.state != "inactive") this.rec.stop(); }
   cancelar() { this.anulada = true; this.parar(); this.soltar(); }
-  private soltar() { if (this.mic) this.mic.getTracks().forEach((t: any) => t.stop()); this.mic = null; if (this.fondo) this.fondo.cerrar(); this.fondo = null; if (this.salida) this.salida.close().catch(() => 0); this.salida = null; if (this.pista && this.pista.stop) this.pista.stop(); this.pista = null; }
+  private soltar() { if (this.nivel) { this.callado = this.nivel.mudo(); this.nivel.cerrar(); } this.nivel = null; if (this.mic) this.mic.getTracks().forEach((t: any) => t.stop()); this.mic = null; if (this.fondo) this.fondo.cerrar(); this.fondo = null; if (this.salida) this.salida.close().catch(() => 0); this.salida = null; if (this.pista && this.pista.stop) this.pista.stop(); this.pista = null; }
 }
 export function enTexto(b: Blob): Promise<string> { return new Promise((si, no) => { const r = new FileReader(); r.onload = () => si(r.result as string); r.onerror = () => no(r.error); r.readAsDataURL(b); }); }

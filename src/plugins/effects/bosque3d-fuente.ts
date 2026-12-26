@@ -8,7 +8,7 @@ export function traer(archivo: string): Promise<string> {
   return TRAIDO[archivo] = TRAIDO[archivo] || fetch(new URL("assets/fuente/" + archivo, document.baseURI).href).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }).then((t) => t.replace(/\r/g, ""), (e) => { delete TRAIDO[archivo]; throw e; });
 }
 export interface Renglon { s: string; k: string; }   // k = de qué clase es cada letra: c comentario, t texto, p palabra del lenguaje, n número, f función, espacio = lo demás
-const PAL = /^(const|let|var|function|return|if|else|for|while|do|new|class|export|import|from|private|public|static|of|in|this|try|catch|finally|throw|typeof|instanceof|break|continue|null|true|false|undefined|async|await|extends|interface|switch|case|default)$/;
+const PAL = /^(const|let|var|function|return|if|else|for|while|do|new|class|export|import|from|private|public|static|of|in|this|try|catch|finally|throw|typeof|instanceof|break|continue|null|true|false|undefined|async|await|extends|interface|switch|case|default|uniform|attribute|varying|precision|highp|void|float|int|bool|vec2|vec3|vec4|mat3|mat4|sampler2D)$/;
 
 /** corta el código en piezas: [texto, clase] */
 function piezas(t: string): [string, string][] {
@@ -55,6 +55,11 @@ const DEFS = [/^ {0,2}(?:export )?(?:async )?function (\w+)\s*\(/, /^ {0,2}(?:ex
 /** las funciones de un archivo, en orden: [nombre, dónde empieza] */
 export function funciones(t: string): { n: string; de: number }[] {
   const R: { n: string; de: number }[] = []; let de = 0; for (const l of t.split("\n")) { for (const d of DEFS) { const m = d.exec(l); if (m && !/^(if|for|while|switch|catch|return)$/.test(m[1])) { R.push({ n: m[1], de }); break; } } de += l.length + 1; } return R;
+}
+/** un SHADER escrito en el archivo (`const NOMBRE = … \`…\`;`): el comentario que lo explica y el programa de la placa, sin las comillas */
+export function shader(t: string, n: string): string {
+  const m = new RegExp("^const " + n + " = [^`]*`", "m").exec(t); if (!m) return ""; const a = m.index + m[0].length, b = t.indexOf("`;", a), L = t.slice(0, m.index).split("\n"); L.pop();
+  let i = L.length; if (/\*\/\s*$/.test(L[i - 1] || "")) { while (i > 0 && !/^\s*\/\*/.test(L[i - 1])) i--; i--; } return L.slice(Math.max(0, i)).concat("").join("\n") + t.slice(a, b < 0 ? t.length : b);
 }
 /** el texto de una función, con el comentario que la explica arriba; "" = no está en ese archivo */
 export function funcion(t: string, n: string): string {
