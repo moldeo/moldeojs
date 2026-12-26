@@ -80,9 +80,9 @@ function abeja(n: number): any {
 }
 
 export class BosqueVR {
-  private G: any = new THREE.Group(); private mesa = new Fila(.72); private pie = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
+  private G: any = new THREE.Group(); private mesa = new Fila(.50); private pie = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
   private rumbo: number = null; private sobre: any[] = [null, null]; private pagina: any = null; private consulta = 0;
-  private com: any = null; private pedirFoto = false; private aviso: any = null; private camFoto = new THREE.PerspectiveCamera(70, FW / FH, .05, 1000); private rayo3 = new THREE.Raycaster(); private hubo = false; private usado = false;
+  private com: any = null; private pedirFoto = false; private aviso: any = null; private camFoto = new THREE.PerspectiveCamera(70, FW / FH, .05, 1000); private rayo3 = new THREE.Raycaster(); private hubo = false; private saliendo = 0; private usado = false;
 
   /** B = el efecto bosque3d */
   constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.pie.malla); this.pie.malla.visible = false; }
@@ -95,7 +95,7 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) this.G.parent.remove(this.G); this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.saliendo = 0; this.cerrarComentario(); this.aviso = null; if (this.G.parent) this.G.parent.remove(this.G); this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
@@ -116,6 +116,8 @@ export class BosqueVR {
   }
   private hacer(id: string) {
     this.usado = true; const c = this.com;
+    if (id == "salir") { this.saliendo = performance.now() + 15000; return; } if (id == "quedarme") { this.saliendo = 0; return; }
+    if (id == "si-salir") { this.saliendo = 0; const v = (window as any).moSalidaVR; if (v && v.sesion) v.sesion.end().catch((e: any) => console.error("bosque VR:", e)); return; }
     if (id == "todo") this.B.ponerMirada(0); else if (id == "abeja") this.B.ponerMirada(1);
     else if (id == "comentar") { if (!this.aviso || this.aviso.fin) this.pedirFoto = true; }
     else if (!c || c.envia) return;
@@ -169,12 +171,12 @@ export class BosqueVR {
     this.hubo = true; if (this.G.parent != B.Scene) B.Scene.add(this.G);
     if (this.pedirFoto) try { this.tomar(); } catch (e) { console.error("bosque VR:", e); this.aviso = { t: "No se pudo tomar la foto", hasta: now + 3500 }; }
     const c = this.com, ids = this.sobre.map((s) => s && s.id).filter((s) => s);
-    // la mesa: a 1 m, por debajo de los ojos; acompaña el giro recién cuando quedó a un costado
+    // la mesa: a la altura de la cintura, se ve al bajar la mirada (FCA 26-dic); los avisos salen un momento adelante. Acompaña el giro recién cuando quedó a un costado
     const mira = Math.atan2(-d.x, -d.z); if (Math.hypot(d.x, d.z) > .3) { if (this.rumbo === null) this.rumbo = mira; let e = Math.atan2(Math.sin(mira - this.rumbo), Math.cos(mira - this.rumbo)); if (Math.abs(e) > .6) this.rumbo += (e - Math.sign(e) * .45) * (1 - Math.exp(-dt * 5)); }
-    const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; m.position.set(p.x - Math.sin(r) * 1.0, p.y - .50, p.z - Math.cos(r) * 1.0); m.rotation.set(-.55, r, 0, "YXZ");
-    if (this.aviso && now > this.aviso.hasta) this.aviso = null;
-    const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : [];
-    if (hay && !this.aviso) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (this.pagina && !this.aviso) L.push({ id: "comentar", t: "Comentar" });
+    const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; if (this.aviso && now > this.aviso.hasta) this.aviso = null; if (this.saliendo && now > this.saliendo) this.saliendo = 0;
+    const le = this.aviso ? 1.0 : .48, ba = this.aviso ? .30 : .62; m.position.set(p.x - Math.sin(r) * le, p.y - ba, p.z - Math.cos(r) * le); m.rotation.set(-Math.atan2(ba, le), r, 0, "YXZ");
+    const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : [], menu = !this.aviso && !this.saliendo;
+    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (menu) L.push({ id: "salir", t: "Salir" });
     if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids);
     if (c) {
       this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
@@ -187,7 +189,7 @@ export class BosqueVR {
   /** el cartel se lee igual de cerca que de lejos */
   private escalaRot(l: number): number { return Math.max(1, l * .9); }
   private volar(hay: boolean, p: any, d: any, dt: number, now: number) {
-    if (hay && !this.abejas.length) for (let i = 0; i < 5; i++) { const o = abeja(i), r = azar(i * 37 + 5); this.G.add(o); this.abejas.push({ o, a: i * 1.2566 + r() * .5, rad: 2.2 + r() * 2.4, y: [1.15, 1.75, 2.5, .85, 2.0][i], w: (.16 + r() * .10) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, x: p.x, z: p.z, t: 0 }); }
+    if (hay && !this.abejas.length) for (let i = 0; i < 5; i++) { const o = abeja(i), r = azar(i * 37 + 5); this.G.add(o); this.abejas.push({ o, a: i * 1.2566 + r() * .5, rad: 2.2 + r() * 2.4, y: [3.3, 3.8, 4.5, 3.5, 4.1][i], w: (.16 + r() * .10) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, x: p.x, z: p.z, t: 0 }); }
     if (!this.rot && this.abejas.length) { this.rot = new Fila(.45); this.G.add(this.rot.malla); }
     let vista: any = null, mejor = 1; const v = new THREE.Vector3();
     for (const b of this.abejas) {
