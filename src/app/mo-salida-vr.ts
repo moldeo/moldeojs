@@ -30,7 +30,8 @@ export class moSalidaVR {
     // r110 sólo enlaza los controles que ya existen cuando se abre la sesión
     for (let i = 0; i < 2; i++) {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0, 0, -1]), 3));
-      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .6, depthTest: false })), c = this.R.vr.getController(i); l.frustumCulled = false; l.renderOrder = 21; l.scale.z = 3; c.add(l); this.rig.add(c); this.manos.push({ c, l });
+      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .6, depthTest: false })), c = this.R.vr.getController(i); l.frustumCulled = false; l.renderOrder = 21; l.scale.z = 3; c.add(l); this.rig.add(c);
+      const e = new THREE.Mesh(new THREE.SphereBufferGeometry(.011, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe8f7c8, transparent: true, depthTest: false })), h = new THREE.Mesh(new THREE.TorusBufferGeometry(.026, .0022, 8, 40), new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .8, depthTest: false })); e.renderOrder = h.renderOrder = 20; e.frustumCulled = h.frustumCulled = false; h.position.z = .03; c.add(e); c.add(h); /* dónde está cada mano (FCA 26-dic: «no veo mis manos») */ this.manos.push({ c, l });
     }
     this.q = new URLSearchParams(window.location.search);
     const b = this.boton = document.createElement("button"); b.className = "mo-vr"; b.type = "button";
@@ -171,6 +172,8 @@ export class moSalidaVR {
   }
   /** el rayo de cada mano en el mundo (null si ese control no está); `largo(i, metros)` lo estira hasta lo que toca */
   rayos(): any[] { return this.manos.map((h) => h.c.visible ? { de: new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld), hacia: new THREE.Vector3(0, 0, -1).transformDirection(h.c.matrixWorld) } : null); }
+  /** un golpecito en el control de esa mano, si vibra */
+  pulso(i: number) { for (const f of Array.from((this.sesion && this.sesion.inputSources) || []) as any[]) if ((f.handedness == "left") == (i == 1)) { const v = f.gamepad && f.gamepad.hapticActuators && f.gamepad.hapticActuators[0]; if (v && v.pulse) { const k = v.pulse(.5, 30); if (k && k.catch) k.catch(() => 0); } } }
   largo(i: number, metros: number, toca: boolean) { const h = this.manos[i]; if (h) { h.l.scale.z = metros; h.l.material.opacity = toca ? 1 : .35; } }
 
   /** después de moConsole.Draw: el mismo cuadro, ahora para los dos ojos */

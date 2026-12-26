@@ -49,22 +49,30 @@ class Voz {
   }
 }
 
+/** íconos de línea, en una grilla de 24. Van siempre con su palabra debajo (FCA 26-dic: «que no sean solo texto, que sean iconos») */
+const IC: any = {
+  todo: "M12 21v-7M12 14c-5 0-8-2-8-5.5 0-3 2.5-4.5 4-4.5 1-1.5 2.5-2 4-2s3 .5 4 2c1.5 0 4 1.5 4 4.5 0 3.5-3 5.5-8 5.5M8 21h8", abeja: "M12 9c2.5 0 3.5 2.5 3.5 5.5S14 21 12 21s-3.5-3.5-3.5-6.5S9.5 9 12 9zM8.7 13h6.6M8.7 17h6.6M12 9c-2-4-8-6-9-3s4 5 8 5M12 9c2-4 8-6 9-3s-4 5-8 5",
+  comentar: "M4 4h16v12h-9l-5 4v-4H4zM8 8.5h8M8 12h5", grabar: "M3 7h11v10H3zM14 11l7-4v10l-7-4z", codigo: "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14", salir: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4", otro: "M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5",
+  escanear: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16", guardar: "M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v4h16v-4", leer: "M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14", enviar: "M3 11l18-8-7 18-3.5-7.5zM10.5 13.5L21 3", borrar: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", cancelar: "M6 6l12 12M18 6L6 18", terminar: "M6 6h12v12H6z", tirar: "M6 6l12 12M18 6L6 18", "g-no": "M6 6l12 12M18 6L6 18", "g:0": "M12 5v14M5 12h14", quedarme: "M4 12.5l5 5L20 6.5", "si-salir": "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
+};
+function icono(c: any, id: string, x: number, y: number, lado: number, color: string): boolean { const t = IC[id]; if (!t) return false; c.save(); c.translate(x - lado / 2, y - lado / 2); c.scale(lado / 24, lado / 24); c.lineWidth = 1.9; c.lineCap = c.lineJoin = "round"; c.strokeStyle = color; c.stroke(new Path2D(t)); c.restore(); return true; }
+
 /** una fila de botones (o un texto) en un plano del mundo */
 class Fila {
   malla: any; cajas: any[] = []; private cv = document.createElement("canvas"); private tex: any; private clave = "";
-  constructor(private metros: number) {
+  constructor(private metros: number, private iconos = false) {
     this.tex = new THREE.CanvasTexture(this.cv); this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
     this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.malla.renderOrder = 22; this.malla.frustumCulled = false;
   }
   /** B: [{ id, t, on, rojo }]; `sobre` = id apuntado */
   pintar(B: any[], sobre: any[]) {
     const k = JSON.stringify([B, sobre]); if (k == this.clave) return; this.clave = k;
-    const c = this.cv.getContext("2d"), H = 132, f = "600 44" + FUENTE; c.font = f; let x = 10; this.cajas = B.map((b) => { const w = Math.ceil(c.measureText(b.t).width) + (b.id ? 76 : 40), q = { id: b.id, x, w }; x += w + 14; return q; });
+    const c = this.cv.getContext("2d"), alta = this.iconos && B.some((b) => IC[b.id]), H = alta ? 184 : 132, f = "600 " + (alta ? 36 : 44) + FUENTE; c.font = f; let x = 10; this.cajas = B.map((b) => { const w = Math.ceil(c.measureText(b.t).width) + (!b.id ? 40 : alta ? 52 : 76), q = { id: b.id, x, w }; x += w + 14; return q; });
     this.cv.width = x - 4; this.cv.height = H; const W = this.cv.width; c.textBaseline = "middle";
     B.forEach((b, i) => {
-      const q = this.cajas[i], y = 10, h = H - 20, r = b.id ? h / 2 : 18, ap = b.id && sobre.indexOf(b.id) >= 0; c.beginPath(); c.moveTo(q.x + r, y); c.arcTo(q.x + q.w, y, q.x + q.w, y + h, r); c.arcTo(q.x + q.w, y + h, q.x, y + h, r); c.arcTo(q.x, y + h, q.x, y, r); c.arcTo(q.x, y, q.x + q.w, y, r); c.closePath();
+      const q = this.cajas[i], y = 10, h = H - 20, r = b.id ? Math.min(h / 2, 62) : 18, ap = b.id && sobre.indexOf(b.id) >= 0; c.beginPath(); c.moveTo(q.x + r, y); c.arcTo(q.x + q.w, y, q.x + q.w, y + h, r); c.arcTo(q.x + q.w, y + h, q.x, y + h, r); c.arcTo(q.x, y + h, q.x, y, r); c.arcTo(q.x, y, q.x + q.w, y, r); c.closePath();
       c.fillStyle = b.on ? "#e8f7c8" : ap ? "#1f4a47" : "#0b151b"; c.fill(); if (b.id) { c.lineWidth = ap ? 7 : 3; c.strokeStyle = ap ? "#8ff0d8" : "#2f5a58"; c.stroke(); }
-      c.font = f; c.fillStyle = b.on ? "#10200a" : b.rojo ? "#ffb3a4" : "#eef9f6"; c.fillText(b.t, q.x + (q.w - c.measureText(b.t).width) / 2, H / 2 + 2);
+      c.font = f; c.fillStyle = b.on ? "#10200a" : b.rojo ? "#ffb3a4" : "#eef9f6"; const ic = alta && icono(c, b.id, q.x + q.w / 2, H * .37, 76, c.fillStyle); c.fillText(b.t, q.x + (q.w - c.measureText(b.t).width) / 2, ic ? H * .74 : H / 2 + 2);
     });
     this.medir(); this.tex.needsUpdate = true;
   }
@@ -85,7 +93,7 @@ class Aro {
     c.clearRect(0, 0, 1000, 1000); c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 2; c.strokeStyle = "rgba(143,240,216,.35)"; c.beginPath(); c.arc(500, 500, R, 0, 7); c.stroke();
     const texto = (t: string, x: number, y: number, ancho: number, px: number) => { const P: string[] = []; for (const w of t.split(" ")) if (P.length && (P[P.length - 1] + " " + w).length <= 9) P[P.length - 1] += " " + w; else P.push(w); do c.font = "600 " + px + FUENTE; while (P.some((q) => c.measureText(q).width > ancho) && --px > 18); P.forEach((q, i) => c.fillText(q, x, y + (i - (P.length - 1) / 2) * px * 1.12)); };
     this.cajas = B.map((b, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / B.length; return { id: b.id, x: 500 + R * Math.cos(a), y: 500 + R * Math.sin(a), r }; });
-    B.forEach((b, i) => { const q = this.cajas[i], ap = sobre.indexOf(b.id) >= 0; c.beginPath(); c.arc(q.x, q.y, r - 4, 0, 7); c.fillStyle = b.on ? "#e8f7c8" : ap ? "#1f4a47" : "rgba(11,21,27,.92)"; c.fill(); c.lineWidth = ap ? 9 : 4; c.strokeStyle = ap ? "#8ff0d8" : "#2f5a58"; c.stroke(); c.fillStyle = b.on ? "#10200a" : b.rojo ? "#ffb3a4" : "#eef9f6"; texto(b.t, q.x, q.y, r * 1.62, 46); });
+    B.forEach((b, i) => { const q = this.cajas[i], ap = sobre.indexOf(b.id) >= 0; c.beginPath(); c.arc(q.x, q.y, r - 4, 0, 7); c.fillStyle = b.on ? "#e8f7c8" : ap ? "#1f4a47" : "rgba(11,21,27,.92)"; c.fill(); c.lineWidth = ap ? 9 : 4; c.strokeStyle = ap ? "#8ff0d8" : "#2f5a58"; c.stroke(); c.fillStyle = b.on ? "#10200a" : b.rojo ? "#ffb3a4" : "#eef9f6"; const ic = icono(c, b.id, q.x, q.y - r * .30, r * .78, c.fillStyle); texto(b.t, q.x, q.y + (ic ? r * .42 : 0), r * (ic ? 1.45 : 1.62), ic ? 33 : 46); });
     const m = L.filter((b) => !b.id)[0]; if (m) { c.beginPath(); c.arc(500, 500, B.length ? R - r - 12 : 330, 0, 7); c.fillStyle = "rgba(11,21,27,.92)"; c.fill(); c.fillStyle = m.rojo ? "#ffb3a4" : "#eef9f6"; texto(m.t, 500, 500, B.length ? (R - r) * 1.5 : 520, B.length ? 46 : 60); }
     this.tex.needsUpdate = true;
   }
@@ -118,12 +126,19 @@ export function abejaFractal(apertura: number, gens: number): any {
 }
 
 export class BosqueVR {
-  private G: any = new THREE.Group(); private mesa = new Fila(.50); private pie = new Fila(.80); private arriba = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
+  private G: any = new THREE.Group(); private mesa = new Fila(.50, true); private pie = new Fila(.80, true); private enj: any = new THREE.Group(); private arriba = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
   private rumbo: number = null; private sobre: any[] = [null, null]; private pagina: any = null; private consulta = 0;
   private com: any = null; private pedirFoto = false; private aviso: any = null; private camFoto = new THREE.PerspectiveCamera(70, FW / FH, .05, 1000); private rayo3 = new THREE.Raycaster(); private codigo: Codigo = null; private cine: Cine = null; private luz = new Fila(.80); private hubo = false; private saliendo = 0; private elige: any = null; private usado = false;
 
   /** el aro de la muñeca: `mano` = la contraria a la última que apretó el gatillo (1 izquierda); `abre` 0..1 */
-  private aro = new Aro(.25); private mano = 1; private abre = 0; private mirando = 0;
+  private aro = new Aro(.25); private mano = 1; private abre = 0; private mirando = 0; private alza = 0; private dedo: any[] = [null, null];
+  /** tocar un botón con la mano (o la punta del control): acciona al llegar, una sola vez; para repetir hay que sacar la mano */
+  private dedos(vr: any) {
+    vr.rayos().forEach((q: any, i: number) => {
+      let id = "", cerca = false; if (q) for (const f of [this.aro, this.mesa] as any[]) { const m = f.malla; if (!m.visible || (f == this.aro && i == this.mano)) continue; m.updateMatrixWorld(true); const l = m.worldToLocal(q.de.clone()), z = Math.abs(l.z), x = f.en({ x: l.x + .5, y: l.y + .5 }); if (Math.abs(l.x) > .5 || Math.abs(l.y) > .5) continue; if (z < .06) cerca = true; if (z < .025 && x) { id = x; break; } }
+      if (!cerca) this.dedo[i] = null; else if (id && !this.dedo[i]) { this.dedo[i] = id; this.mano = 1 - i; vr.pulso(i); this.hacer(id); }
+    });
+  }
   private muneca(vr: any, L: any[], ids: any[], p: any, d: any, dt: number) {
     const Q = vr.rayos(), q = Q[this.mano], m = this.aro.malla; let ve = false; const h = new THREE.Vector3();
     if (q && Q[1 - this.mano] && L.length) { h.copy(q.de).addScaledVector(q.hacia, -.06); const v = h.clone().sub(p), l = v.length(), a = v.angleTo(d), otra = this.sobre[1 - this.mano]; ve = l < (this.abre ? .85 : .7) && (a < (this.abre ? .62 : .38) || !!(otra && otra.aro)); }
@@ -143,7 +158,7 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) this.G.parent.remove(this.G); this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
@@ -153,7 +168,9 @@ export class BosqueVR {
     const toca = (m: any) => m && m.visible ? this.rayo3.intersectObject(m)[0] : null;
     if (this.aro.malla.visible && !this.com) { if (i == this.mano) { vr.largo(i, .02, false); return true; } const u = toca(this.aro.malla); if (u && Math.hypot(u.uv.x - .5, u.uv.y - .5) < .5) { this.sobre[i] = { id: this.aro.en(u.uv), aro: true }; vr.largo(i, u.distance, !!this.sobre[i].id); return true; } }
     const fila = this.com ? this.pie : this.mesa, a = toca(fila.malla), e = this.com && toca(this.arriba.malla);
-    if (a) { this.sobre[i] = { id: fila.en(a.uv) }; vr.largo(i, a.distance, !!this.sobre[i].id); return true; }
+    // la fila va delante de la vista: no tapa lo que se está mirando y señalando a la vez, y entre botones el rayo sigue de largo
+    const c = this.B.cam, frente = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), fijo = !this.com && this.abejas.some((b) => { const v = b.o.position.clone().sub(c.position); return v.length() < LEJOS && v.angleTo(frente) < .15 && b.o.position.clone().sub(q.de).angleTo(q.hacia) < .10; });
+    if (a && (this.com || (!fijo && fila.en(a.uv)))) { this.sobre[i] = { id: fila.en(a.uv) }; vr.largo(i, a.distance, !!this.sobre[i].id); return true; }
     if (e) { this.sobre[i] = { id: this.arriba.en(e.uv) }; vr.largo(i, e.distance, !!this.sobre[i].id); return true; }
     const f = this.com && toca(this.foto); if (f) { this.sobre[i] = { uv: f.uv }; vr.largo(i, f.distance, true); return true; }
     if (this.com) { vr.largo(i, 3, false); return true; }
@@ -162,6 +179,7 @@ export class BosqueVR {
   }
   /** gatillo de la mano `i`; true = era para esta interfaz (no se salta ni se abre nada más) */
   tocar(i: number): boolean {
+    if (this.dedo[i]) return true;   // esa mano ya está tocando un botón
     const s = this.sobre[i]; if (this.com) { if (s && s.id) this.hacer(s.id); return true; }
     if (this.aro.malla.visible && (i == this.mano || (s && s.aro))) { if (i != this.mano && s && s.id) this.hacer(s.id); return true; } this.mano = 1 - i;
     if (this.codigo.prendido && !(s && s.id)) { this.codigo.completo = !this.codigo.completo; return true; }
@@ -272,21 +290,22 @@ export class BosqueVR {
   // ------------------------------------------------------------ cada cuadro en el casco (la cámara del efecto ya es la cabeza)
   cuadro(vr: any, dt: number, now: number) {
     const B = this.B, p = B.cam.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), hay = !!(B.datos && (B.datos.sueltas || B.datos.arboles.some((a: any) => a.senales)));
-    this.hubo = true; if (this.G.parent != B.Scene) B.Scene.add(this.G);
+    this.hubo = true; if (this.G.parent != B.Scene) { B.Scene.add(this.G); B.Scene.add(this.enj); }
     if (this.pedirFoto) try { this.tomar(); } catch (e) { console.error("bosque VR:", e); this.aviso = { t: "No se pudo tomar la foto", hasta: now + 3500 }; }
     if (vr.tecla) { if (this.com && this.com.video) { /* ya terminó: decide con Enviar o Descartar */ } else { if (this.com && this.com.lee) this.cerrarComentario(); this.grabar(); } } if (this.cine) this.cine.cuadro(B, vr, [this.G, vr.rig], dt, now);
     const c = this.com, ids = this.sobre.map((s) => s && s.id).filter((s) => s);
-    // la mesa: a la altura de la cintura, se ve al bajar la mirada (FCA 26-dic); los avisos salen un momento adelante. Acompaña el giro recién cuando quedó a un costado
-    const mira = Math.atan2(-d.x, -d.z); if (Math.hypot(d.x, d.z) > .3) { if (this.rumbo === null) this.rumbo = mira; let e = Math.atan2(Math.sin(mira - this.rumbo), Math.cos(mira - this.rumbo)); if (Math.abs(e) > .6) this.rumbo += (e - Math.sign(e) * .45) * (1 - Math.exp(-dt * 5)); }
+    // la fila acompaña a la cabeza, también al mirar arriba (FCA 26-dic, desde el Quest: «solidaria con la cabeza»). Tolera un giro chico, para poder mirarla y tocarla
+    const mira = Math.abs(d.y) < .97 || this.rumbo === null ? Math.atan2(-d.x, -d.z) : this.rumbo, alza = Math.asin(Math.max(-1, Math.min(1, d.y))), sigue = (v: number, meta: number, tol: number) => { const e = Math.atan2(Math.sin(meta - v), Math.cos(meta - v)); return Math.abs(e) > tol ? v + (e - Math.sign(e) * tol) * (1 - Math.exp(-dt * 9)) : v; };
+    if (this.rumbo === null) { this.rumbo = mira; this.alza = alza; } this.rumbo = sigue(this.rumbo, mira, .16); this.alza = sigue(this.alza, Math.max(-1.2, Math.min(1.45, alza)), .10);
     const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; if (this.aviso && now > this.aviso.hasta) this.aviso = null; if (this.saliendo && now > this.saliendo) this.saliendo = 0;
-    const le = this.aviso ? 1.0 : .48, ba = this.aviso ? .30 : .62; m.position.set(p.x - Math.sin(r) * le, p.y - ba, p.z - Math.cos(r) * le); m.rotation.set(-Math.atan2(ba, le), r, 0, "YXZ");
+    const le = this.aviso ? 1.0 : .56, el = Math.max(-.72, this.alza - (this.aviso ? .25 : .36)), ce = Math.cos(el); m.position.set(p.x - Math.sin(r) * ce * le, p.y + Math.sin(el) * le, p.z - Math.cos(r) * ce * le); m.rotation.set(el, r, 0, "YXZ"); if (!c) this.dedos(vr);
     const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : this.elige ? [{ id: "g:0", t: "Cuarto nuevo", on: true }].concat(this.elige.map((q: any) => ({ id: "g:" + q.id, t: "Actualizar " + (q.name.length > 18 ? q.name.slice(0, 17) + "…" : q.name) } as any)), [{ id: "g-no", t: "Cancelar" } as any]) : [], menu = !this.aviso && !this.saliendo && !this.elige;
     if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); if (this.pagina && vr.hayEscaneo()) L.push({ id: "guardar", t: "Guardar cuarto" }); } if (menu) L.push({ id: "salir", t: "Salir" });
     const k = this.cine, l = this.luz.malla; l.visible = !!k && !c; if (k) {
       const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (k.conVoz ? "" : " sin sonido") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; L.length = 0; L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" });
       const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + "  A = terminar" : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");
     }
-    if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; }
+    if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; } if (this.abre > 0) m.visible = false;   // uno solo a la vez
     if (c && c.lee) { c.lee.cuadro(now); this.pie.malla.visible = true; this.pie.pintar(c.lee.botones(), ids); if (this.foto.position.distanceTo(p) > 4) this.cerrarComentario(); }
     else if (c) {
       if (!c.video) this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
@@ -303,13 +322,13 @@ export class BosqueVR {
   /** arma o rehace el enjambre: dos acompañan a quien camina; las demás rondan los árboles con comentarios o tareas, más cuanta más actividad reciente */
   private enjambre(p: any) {
     const B = this.B, n = (k: string, d: number, a: number, b: number) => Math.max(a, Math.min(b, B.num(k, d))), ap = n("abeja_apertura", 28, 2, 90), ge = Math.round(n("abeja_generaciones", 6, 2, 8)), cu = n("abejas", 1, 0, 4), k = [ap.toFixed(1), ge, cu.toFixed(2), B.construidos].join();
-    if (this.bosqueAb === k) return; this.bosqueAb = k; for (const b of this.abejas) { this.G.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.molde) { this.molde.hilos.dispose(); this.molde.puntas.dispose(); } if (cu <= 0) { this.molde = null; return; }
+    if (this.bosqueAb === k) return; this.bosqueAb = k; for (const b of this.abejas) { this.enj.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.molde) { this.molde.hilos.dispose(); this.molde.puntas.dispose(); } if (cu <= 0) { this.molde = null; return; }
     this.molde = abejaFractal(ap, ge); const r = azar(37), Q: any[] = []; for (let i = 0; i < Math.max(1, Math.round(2 * cu)); i++) Q.push({ de: null, rad: 2.4 + r() * 1.6, y: 3.3 + i * .7 });
     for (const o of B.T) { const a = B.flores.filter((f: any) => f.o == o).reduce((s: number, f: any) => s + .4 + 2.2 * f.hu, 0); for (let i = 0; i < Math.min(5, Math.ceil(a * cu)); i++) Q.push({ de: o, rad: .9 + r() * 1.3, y: Math.max(3, o.A.alto * (.7 + .35 * r())) }); }
     if (B.plantado) for (const q of Q) { q.y = Math.min(q.y, (B.T[0] ? B.T[0].c.techo : 2.4) - .5) - .5 * r(); q.rad *= .5; }   // en el cuarto vuelan debajo del techo
     for (const q of Q.slice(0, 24)) {
       const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, luz: { value: 1 }, px: B.un.px }, mat = (fs: string, es: string) => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: AV.replace("ES", es), fragmentShader: fs });
-      const o: any = new THREE.Group(), h = new THREE.LineSegments(this.molde.hilos, mat(AF, ".30+.45*forma")), u = new THREE.Points(this.molde.puntas, mat(AP, "1.1-.45*forma")); h.frustumCulled = u.frustumCulled = false; h.renderOrder = u.renderOrder = 12; o.add(h); o.add(u); this.G.add(o);
+      const o: any = new THREE.Group(), h = new THREE.LineSegments(this.molde.hilos, mat(AF, ".30+.45*forma")), u = new THREE.Points(this.molde.puntas, mat(AP, "1.1-.45*forma")); h.frustumCulled = u.frustumCulled = false; h.renderOrder = u.renderOrder = 12; o.add(h); o.add(u); this.enj.add(o);
       const i = this.abejas.length; this.abejas.push({ o, U, de: q.de, a: i * 2.4 + r() * .5, rad: q.rad, y: q.y, w: (.16 + r() * .14) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, fo: .4, x: q.de ? q.de.x : p.x, z: q.de ? q.de.z : p.z, t: 0 });
     }
   }
