@@ -8,6 +8,7 @@ import { animal, Especie, HECHO, NOMBRE, VUELO } from "./bosque3d-animales";
 import { Lector } from "./bosque3d-lector";
 import { Texto } from "./bosque3d-texto";
 import { Fondo } from "./bosque3d-fondo";
+import { EditaCuarto } from "./bosque3d-cuarto";
 import { Cine, enTexto, VMAX } from "./bosque3d-video";
 
 /**
@@ -68,7 +69,7 @@ const IC: any = {
   sonar: "M7 4.5l12 7.5-12 7.5z", pausa: "M8 5v14M16 5v14", antes: "M15 5l-7 7 7 7", despues: "M9 5l7 7-7 7", 
   todo: "M12 21v-7M12 14c-5 0-8-2-8-5.5 0-3 2.5-4.5 4-4.5 1-1.5 2.5-2 4-2s3 .5 4 2c1.5 0 4 1.5 4 4.5 0 3.5-3 5.5-8 5.5M8 21h8", abeja: "M12 9c2.5 0 3.5 2.5 3.5 5.5S14 21 12 21s-3.5-3.5-3.5-6.5S9.5 9 12 9zM8.7 13h6.6M8.7 17h6.6M12 9c-2-4-8-6-9-3s4 5 8 5M12 9c2-4 8-6 9-3s-4 5-8 5",
   comentar: "M4 4h16v12h-9l-5 4v-4H4zM8 8.5h8M8 12h5", grabar: "M3 7h11v10H3zM14 11l7-4v10l-7-4z", "mi-cuarto": "M4 11l8-7 8 7v9H4zM10 20v-5h4v5", "al-bosque": "M12 3a5.5 5.5 0 0 0-2 10.6h4A5.5 5.5 0 0 0 12 3zM12 9v12", hablar: "M4 5h16v11h-8l-5 4v-4H4zM8 10.5h.01M12 10.5h.01M16 10.5h.01", oir: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4", sonido: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", fondo: "M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18", ajustar: "M12 4a8 8 0 1 0 .01 0M12 12V6.5", "p-mas": "M12 5v14M5 12h14", "p-menos": "M5 12h14", codigo: "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14", salir: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4", otro: "M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5",
-  escanear: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16", guardar: "M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v4h16v-4", leer: "M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14", enviar: "M3 11l18-8-7 18-3.5-7.5zM10.5 13.5L21 3", borrar: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", cancelar: "M6 6l12 12M18 6L6 18", terminar: "M6 6h12v12H6z", tirar: "M6 6l12 12M18 6L6 18", "g-no": "M6 6l12 12M18 6L6 18", "g:0": "M12 5v14M5 12h14", quedarme: "M4 12.5l5 5L20 6.5", "si-salir": "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
+  editar: "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4", mover: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3", deshacer: "M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3", escanear: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16", guardar: "M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v4h16v-4", leer: "M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14", enviar: "M3 11l18-8-7 18-3.5-7.5zM10.5 13.5L21 3", borrar: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", cancelar: "M6 6l12 12M18 6L6 18", terminar: "M6 6h12v12H6z", tirar: "M6 6l12 12M18 6L6 18", "g-no": "M6 6l12 12M18 6L6 18", "g:0": "M12 5v14M5 12h14", quedarme: "M4 12.5l5 5L20 6.5", "si-salir": "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
 };
 function icono(c: any, id: string, x: number, y: number, lado: number, color: string): boolean { const t = IC[id]; if (!t) return false; c.save(); c.translate(x - lado / 2, y - lado / 2); c.scale(lado / 24, lado / 24); c.lineWidth = 1.9; c.lineCap = c.lineJoin = "round"; c.strokeStyle = color; c.stroke(new Path2D(t)); c.restore(); return true; }
 
@@ -192,12 +193,13 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.son.callar(); this.habla.salir(); this.hablaOk = 0; this.B.quiere = null; this.oido.apagar(); this.B.oye.viento = this.B.oye.luz = 0; this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.sola = false; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.dejarEditar(); this.son.callar(); this.habla.salir(); this.hablaOk = 0; this.B.quiere = null; this.oido.apagar(); this.B.oye.viento = this.B.oye.luz = 0; this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.sola = false; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
   /** ¿el rayo de la mano `i` toca algo de esta interfaz? */
   rayo(vr: any, i: number, q: any): boolean {
+    if (this.edita) this.edita.soltarRayo(i);
     this.sobre[i] = null; if (!this.G.parent) return false; this.rayo3.set(q.de, q.hacia);
     const toca = (m: any) => m && m.visible ? this.rayo3.intersectObject(m)[0] : null;
     if (this.aro.malla.visible && !this.com) { if (this.tiene(i)) { vr.largo(i, .02, false); return true; } const u = toca(this.aro.malla); if (u && Math.hypot(u.uv.x - .5, u.uv.y - .5) < .5) { this.sobre[i] = { id: this.aro.en(u.uv), aro: true }; vr.largo(i, u.distance, !!this.sobre[i].id); return true; } }
@@ -206,6 +208,7 @@ export class BosqueVR {
     const c = this.B.cam, frente = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), fijo = !this.com && this.abejas.some((b) => { const v = b.o.position.clone().sub(c.position); return v.length() < LEJOS && v.angleTo(frente) < .15 && b.o.position.clone().sub(q.de).angleTo(q.hacia) < .10; });
     if (a && (this.com || (!fijo && fila.en(a.uv)))) { this.sobre[i] = { id: fila.en(a.uv) }; vr.largo(i, a.distance, !!this.sobre[i].id); return true; }
     if (e) { this.sobre[i] = { id: this.arriba.en(e.uv) }; vr.largo(i, e.distance, !!this.sobre[i].id); return true; }
+    if (this.edita && !this.com) { vr.largo(i, this.edita.apuntar(i, q), true); return true; }
     const f = this.com && toca(this.foto); if (f) { this.sobre[i] = { uv: f.uv }; vr.largo(i, f.distance, true); return true; }
     if (this.com) { vr.largo(i, 3, false); return true; }
     const co = toca(this.codigo.malla), ci = co && this.codigo.en(co.uv); if (co && this.codigo.cajas.length) { this.sobre[i] = { panel: true, parte: ci }; vr.largo(i, co.distance, !!ci); return true; }
@@ -217,6 +220,7 @@ export class BosqueVR {
     if (this.dedo[i]) return true;   // esa mano ya está tocando un botón
     const s = this.sobre[i]; if (this.com) { if (s && s.id) this.hacer(s.id); return true; }
     if (this.aro.malla.visible && (this.tiene(i) || (s && s.aro))) { if (!this.tiene(i) && s && s.id) this.hacer(s.id); return true; }
+    if (this.edita) { if (s && s.id) this.hacer(s.id); else this.edita.gatillo(i); return true; }
     if (this.codigo.prendido && s && s.panel) { this.codigo.elegir(s.parte); return true; } if (this.codigo.prendido && s && s.abeja) { this.codigo.fijar(s.abeja); return true; }
     if (this.codigo.prendido && !(s && s.id)) { if (!this.codigo.fu) this.codigo.completo = !this.codigo.completo; return true; }
     if (!s) return false; if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.id) this.hacer(s.id); return true;
@@ -227,7 +231,7 @@ export class BosqueVR {
     const fallo = (e: any) => { console.error("bosque VR:", e); this.elige = null; const t = "" + (e && e.message || e); this.decir(/session|sesi|login/i.test(t) ? "No se guardó: volvé a iniciar sesión en el navegador" : /escaneo|cuarto/i.test(t) ? "No se guardó: " + t : "No se guardó: falló la conexión", 6000); };
     if (id == "g-no") { this.elige = null; return; }
     if (id == "guardar") { this.decir("Buscando tus cuartos…", 20000); llamar(RUTA + "/rooms", {}).then((r) => { this.aviso = null; if (r.rooms.length) this.elige = r.rooms.slice(0, 3); else this.guardarCuarto("g:0"); }, fallo); return; }
-    const v = (window as any).moSalidaVR, scan = v && v.escaneo(), cual = +id.slice(2); this.elige = null; if (!scan) { this.decir("No se guardó: el casco todavía no leyó el cuarto"); return; }
+    const v = (window as any).moSalidaVR, scan = this.edita ? this.edita.salida() : v && v.escaneo(), cual = +id.slice(2); this.elige = null; if (!scan) { this.decir("No se guardó: el casco todavía no leyó el cuarto"); return; }
     this.decir("Guardando el cuarto…", 60000);
     llamar(RUTA + "/rooms/save", cual ? { scan, room_id: cual } : { scan }).then((r) => { const n = r.room.versions.length; this.decir("Guardado: " + r.room.name + (n > 1 ? " · versión " + n : ""), 5000); }, fallo);
   }
@@ -244,6 +248,11 @@ export class BosqueVR {
     if (id == "otro") { this.B.otroArbol(); return; }
     if (id == "escanear") { const v = (window as any).moSalidaVR; v.escanear().then(() => { this.aviso = { t: "Leyendo el cuarto…", hasta: performance.now() + 3000 }; }, (e: any) => { console.error("bosque VR:", e); this.aviso = { t: "El casco no abrió el escaneo", hasta: performance.now() + 3500 }; }); return; }
     if (id == "guardar" || id == "g-no" || id.slice(0, 2) == "g:") { this.guardarCuarto(id); return; }
+    if (id == "editar") { const v = (window as any).moSalidaVR, e = v.escaneo(); if (!e || !e.planes.length) { this.decir("El casco todavía no leyó el cuarto"); return; } this.dejarEditar(); this.edita = new EditaCuarto(e, v.rig); this.G.add(this.edita.G); this.B.cerrar3D(); this.decir("Señalá una pared o un mueble y apretá el gatillo", 5000); return; }
+    if (this.edita && id.slice(0, 2) == "e-") {
+      const e = this.edita; if (id == "e-listo") { this.dejarEditar(); return; } if (id == "e-guardar") { this.guardarCuarto("guardar"); return; } if (id == "e-deshacer") { e.deshacer(); return; } if (id == "e-soltar") { e.gatillo(0); return; } if (e.elegida < 0) return;
+      if (id == "e-borrar") e.borrar(); else if (id == "e-girar") e.girar(); else if (id == "e-nombre") e.renombrar(); else if (id == "e-mover") { const m = [0, 1].filter((i) => this.dedo[i] == id || (this.sobre[i] && this.sobre[i].id == id))[0]; e.mover(m === undefined ? 0 : m); } return;
+    }
     if (id == "salir") { this.saliendo = performance.now() + 15000; return; } if (id == "quedarme") { this.saliendo = 0; return; }
     if (id == "si-salir") { this.saliendo = 0; const v = (window as any).moSalidaVR; if (v && v.sesion) v.sesion.end().catch((e: any) => console.error("bosque VR:", e)); return; }
     if (id == "todo") this.B.ponerMirada(0); else if (id == "abeja") this.B.ponerMirada(1);
@@ -288,6 +297,8 @@ export class BosqueVR {
   }
 
   // ------------------------------------------------------------ comentar
+  private edita: EditaCuarto = null;
+  private dejarEditar() { if (this.edita) this.edita.cerrar(); this.edita = null; }
   private camara: Fondo = null; private abriendo = false; private sinCamara = false;
   /** en el cuarto propio: con qué avisar, y qué decir si el video va a salir sin el cuarto */
   private paraFondo(): any { const v = (window as any).moSalidaVR; return v && v.real ? { avisar: (t: string) => v.avisar(t), fondo: (si: boolean) => { if (!si) this.decir("Va sin tu cuarto: falta permitir la cámara antes de entrar", 5000); } } : null; }
@@ -365,10 +376,11 @@ export class BosqueVR {
     const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; if (this.aviso && now > this.aviso.hasta) this.aviso = null; if (this.saliendo && now > this.saliendo) this.saliendo = 0; if (this.hablaOk && now > this.hablaOk) this.hablaOk = 0; if (this.habla.estado == "oye" && (c || this.cine || this.pedirFoto)) this.habla.cortar(); const escucha = this.habla.estado == "oye";
     const le = this.aviso ? .90 : .75, el = Math.max(-.72, this.alza - (this.aviso ? .25 : .36)), ce = Math.cos(el); m.position.set(p.x - Math.sin(r) * ce * le, p.y + Math.sin(el) * le, p.z - Math.cos(r) * ce * le); m.rotation.set(el, r, 0, "YXZ"); if (!c) this.dedos(vr);
     const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = escucha ? [{ id: "", t: "● Te escucho…", rojo: true }, { id: "h-no", t: "Cancelar" }] : this.hablaOk ? [{ id: "", t: "Tu voz puede ir al servicio del navegador" }, { id: "h-si", ic: "hablar", t: "Hablar", on: true }, { id: "h-no", ic: "cancelar", t: "No" }] : this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : this.elige ? [{ id: "g:0", t: "Cuarto nuevo", on: true }].concat(this.elige.map((q: any) => ({ id: "g:" + q.id, t: "Actualizar " + (q.name.length > 18 ? q.name.slice(0, 17) + "…" : q.name) } as any)), [{ id: "g-no", t: "Cancelar" } as any]) : [], menu = !escucha && !this.hablaOk && !this.aviso && !this.saliendo && !this.elige;
-    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu) L.push({ id: "ajustar", t: "Ajustar" }); if (menu && Habla.puede()) L.push({ id: "hablar", t: "Hablarle" }); if (menu) L.push({ id: "oir", t: "Micrófono", on: this.oido.prendido }, { id: "sonido", t: this.son.prendido ? "Sonido" : "Sin sonido" }); if (menu && vr.hayCuarto) L.push(vr.real ? { id: "al-bosque", t: "Al bosque" } : { id: "mi-cuarto", t: "Mi cuarto" }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); if (this.pagina && vr.hayEscaneo()) L.push({ id: "guardar", t: "Guardar cuarto" }); } if (menu) L.push({ id: "salir", t: "Salir" });
+    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu) L.push({ id: "ajustar", t: "Ajustar" }); if (menu && Habla.puede()) L.push({ id: "hablar", t: "Hablarle" }); if (menu) L.push({ id: "oir", t: "Micrófono", on: this.oido.prendido }, { id: "sonido", t: this.son.prendido ? "Sonido" : "Sin sonido" }); if (menu && vr.hayCuarto) L.push(vr.real ? { id: "al-bosque", t: "Al bosque" } : { id: "mi-cuarto", t: "Mi cuarto" }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); if (this.pagina && vr.hayEscaneo()) L.push({ id: "guardar", t: "Guardar cuarto" }, { id: "editar", t: "Editar cuarto" }); } if (menu) L.push({ id: "salir", t: "Salir" });
     // de qué se van a mostrar las perillas: lo último que señaló cualquiera de las manos
     for (const i of [0, 1]) if (this.sobre[i] && this.sobre[i].abeja) this.senalado = "animal"; else if (B.apuntado[i] || B.piezaAp[i]) this.senalado = "bosque";
     if (menu && this.codigo.prendido) L.splice(L.length - 1, 0, { id: "fondo", t: "Fondo " + Math.round(this.codigo.fondo * 100) + "%" });
+    if (this.edita) this.edita.cuadro(B.cam); if (menu && this.edita) { L.length = 0; for (const x of this.edita.botones()) L.push(x); }
     if (menu && this.perilla) { L.length = 0; for (const x of this.perillas()) L.push(x); }
     const ft = !c && !this.cine && this.conTexto(), u = this.bajo.malla; u.visible = !!ft; if (ft) {   // debajo de la ficha, y quieta con ella
       const o = B.ficha3d.o; u.position.copy(o.position); u.position.y -= o.scale.y / 2 + .09; u.rotation.copy(o.rotation); this.bajo.pintar([{ id: "texto", ic: "leer", t: "Leer", on: true }, { id: "escuchar", ic: "sonar", t: "Escuchar" }].concat(this.pagina ? [{ id: "comentar", t: "Comentar" } as any] : [], [{ id: "cerrar-ficha", ic: "cancelar", t: "Cerrar" } as any]) as any[], ids);
