@@ -1,7 +1,7 @@
 import * as THREE from "three";
 /**
  * LAS MANOS dentro del casco (FCA 26-dic-2026, #160 y #175: «tampoco lo estoy viendo mi mano»).
- * El casco da 25 articulaciones por mano; cada hueso se dibuja como un haz de hilos, igual que los árboles. En el cuarto propio no se dibujan: ya se ven las de verdad.
+ * El casco da 25 articulaciones por mano; cada hueso se dibuja como un haz de hilos, igual que los árboles. También en el cuarto propio (#179): el bosque tapa las de verdad y no se ven.
  */
 const DEDOS = [["thumb-metacarpal", "thumb-phalanx-proximal", "thumb-phalanx-distal", "thumb-tip"]].concat(["index", "middle", "ring", "pinky"].map((d) => ["metacarpal", "phalanx-proximal", "phalanx-intermediate", "phalanx-distal", "tip"].map((p) => d + "-finger-" + p)));
 const HUESOS: string[][] = []; for (const d of DEDOS) { HUESOS.push(["wrist", d[0]]); for (let i = 1; i < d.length; i++) HUESOS.push([d[i - 1], d[i]]); }

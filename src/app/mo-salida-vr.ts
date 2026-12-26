@@ -193,7 +193,7 @@ export class moSalidaVR {
   private queHay = "";
   private leerManos(f: any) {
     const L: any[] = Array.from(this.sesion.inputSources || []), k: string[] = []; this.manos.forEach((h, i) => {
-      const s = L.filter((q) => q.targetRayMode == "tracked-pointer" && (q.handedness == "left") == (i == 1))[0]; k.push(s ? s.hand ? "mano" : "control" : "nada"); if (s && s.hand && this.ref) h.z.leer(f, s.hand, this.ref, !this.real); else h.z.apagar(); h.e.visible = h.h.visible = !h.z.visible;
+      const s = L.filter((q) => q.targetRayMode == "tracked-pointer" && (q.handedness == "left") == (i == 1))[0]; k.push(s ? s.hand ? "mano" : "control" : "nada"); if (s && s.hand && this.ref) h.z.leer(f, s.hand, this.ref, true); else h.z.apagar(); h.e.visible = h.h.visible = !h.z.visible;
     });
     const t = "der:" + k[0] + ",izq:" + k[1]; if (t != this.queHay) { this.queHay = t; this.avisar("manos=" + t); }
   }
