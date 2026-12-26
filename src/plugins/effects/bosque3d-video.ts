@@ -1,0 +1,40 @@
+import * as THREE from "three";
+
+/**
+ * GRABAR VIDEO dentro del casco (FCA 26-dic-2026: «un botón que sea para grabar video mucho más a mano y después […] enviarlo como comentario»).
+ * Graba lo que ve la cabeza, un poco suavizado para que se pueda mirar, con la voz. Adentro del casco el navegador no «muestra» la página, y un
+ * lienzo que no se muestra puede no entregar cuadros a captureStream: por eso cada cuadro se escribe directo en la pista (MediaStreamTrackGenerator).
+ */
+export const VMAX = 60, VW = 960, VH = 540; const RITMO = 15;
+export class Cine {
+  estado = "pidiendo"; largo = 0; cuadros = 0; conVoz = false; resultado: Promise<any>; private rec: any = null; private mic: any = null; private pista: any = null; private salida: any = null; private trozos: any[] = []; private listo: any; private t0 = 0; private toma = 0; private anulada = false; private cv = document.createElement("canvas"); private cx: any; private cam: any = new THREE.PerspectiveCamera(62, VW / VH, .05, 1000);
+
+  static puede(): boolean { const W: any = window; return !!W.MediaRecorder && ((!!W.MediaStreamTrackGenerator && !!W.VideoFrame) || !!(HTMLCanvasElement.prototype as any).captureStream); }
+  constructor(cabeza: any) {
+    this.cv.width = VW; this.cv.height = VH; this.cx = this.cv.getContext("2d"); this.cam.position.copy(cabeza.position); this.cam.quaternion.copy(cabeza.quaternion); this.resultado = new Promise((si) => this.listo = si);
+    const md = (navigator as any).mediaDevices; (md && md.getUserMedia ? md.getUserMedia({ audio: true }) : Promise.reject(new Error("sin micrófono"))).then((s: any) => { this.mic = s; }, () => { /* sin micrófono: va sin sonido, y se dice */ }).then(() => { if (this.anulada) { this.soltar(); return; } this.armar(); }).catch((e: any) => { console.error("bosque video:", e); this.soltar(); this.estado = "error"; this.listo(null); });
+  }
+  private armar() {
+    const W: any = window; if (W.MediaStreamTrackGenerator && W.VideoFrame) { this.pista = new W.MediaStreamTrackGenerator({ kind: "video" }); this.salida = this.pista.writable.getWriter(); } else this.pista = (this.cv as any).captureStream(RITMO).getVideoTracks()[0];
+    const voz = this.mic ? this.mic.getAudioTracks() : []; this.conVoz = voz.length > 0; const tipo = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].filter((t) => W.MediaRecorder.isTypeSupported(t))[0];
+    this.rec = new W.MediaRecorder(new W.MediaStream([this.pista].concat(voz)), Object.assign({ videoBitsPerSecond: 2000000, audioBitsPerSecond: 48000 }, tipo ? { mimeType: tipo } : {})); this.rec.ondataavailable = (e: any) => { if (e.data.size) this.trozos.push(e.data); };
+    this.rec.onerror = (e: any) => { console.error("bosque video:", e.error || e); this.parar(); };
+    this.rec.onstop = () => { this.soltar(); const b = new Blob(this.trozos, { type: (this.rec.mimeType || "video/webm").split(";")[0] }); this.trozos = []; this.estado = b.size && this.cuadros > 2 ? "lista" : "error"; this.listo(this.estado == "lista" ? b : null); };
+    this.rec.start(1000); this.t0 = performance.now(); this.estado = "graba";
+  }
+  segundos(): number { return this.estado == "graba" ? (performance.now() - this.t0) / 1000 : this.largo; }
+  /** cada cuadro del casco: dibuja la escena en el lienzo de la página (nadie lo está viendo), sin tocar lo que va a los ojos */
+  cuadro(B: any, vr: any, ocultos: any[], dt: number, now: number) {
+    if (this.estado != "graba") return; if (this.segundos() >= VMAX) { this.parar(); return; }
+    const k = 1 - Math.exp(-dt * 7), c = this.cam; c.position.lerp(B.cam.position, k); c.quaternion.slerp(B.cam.quaternion, k); if (now - this.toma < 1000 / RITMO - 4) return; this.toma = now; if (this.salida && this.salida.desiredSize <= 0) return;   // la grabadora no da abasto: se saltea un cuadro, no se traba el casco
+    const R: any = B.RM.m_Renderer, L = R.domElement, w = Math.min(VW, L.width, Math.floor(L.height * VW / VH)), h = Math.round(w * VH / VW), antes = R.getRenderTarget(), vp = new THREE.Vector4(), px = B.un.px.value, fino = B.un.fino.value, v = ocultos.map((o) => o.visible), pr = R.getPixelRatio(); R.getViewport(vp);
+    c.updateMatrixWorld(true); ocultos.forEach((o) => o.visible = false); B.un.px.value = h / 900; B.un.fino.value = 1;
+    try { R.setFramebuffer(null); R.setRenderTarget(null); R.setViewport(0, 0, w / pr, h / pr); R.setClearColor(0x000000, 1); R.clear(); R.render(B.Scene, c); this.cx.drawImage(L, 0, L.height - h, w, h, 0, 0, VW, VH); }
+    finally { R.setClearColor(0x000000, 0); R.setViewport(vp); R.setFramebuffer(vr.sesion ? vr.sesion.renderState.baseLayer.framebuffer : null); R.setRenderTarget(antes); ocultos.forEach((o, i) => o.visible = v[i]); B.un.px.value = px; B.un.fino.value = fino; }
+    this.cuadros++; if (this.salida) { const f = new (window as any).VideoFrame(this.cv, { timestamp: Math.round((now - this.t0) * 1000) }); this.salida.write(f).catch(() => f.close()); }
+  }
+  parar() { if (this.estado != "graba") return; this.largo = this.segundos(); this.estado = "cierra"; if (this.rec.state != "inactive") this.rec.stop(); }
+  cancelar() { this.anulada = true; this.parar(); this.soltar(); }
+  private soltar() { if (this.mic) this.mic.getTracks().forEach((t: any) => t.stop()); this.mic = null; if (this.salida) this.salida.close().catch(() => 0); this.salida = null; if (this.pista && this.pista.stop) this.pista.stop(); this.pista = null; }
+}
+export function enTexto(b: Blob): Promise<string> { return new Promise((si, no) => { const r = new FileReader(); r.onload = () => si(r.result as string); r.onerror = () => no(r.error); r.readAsDataURL(b); }); }
