@@ -31,7 +31,7 @@ export class Lector {
     const c = this.cv.getContext("2d"), { s, f } = this.S[this.i], D = this.de, m = 36, L: any[] = [];
     const poner = (t: string, z: number, color: string, max: number, alto = z * 1.3) => { if (!t) return; c.font = z + F; const R: string[] = []; let l = ""; for (const q of t.split(/\s+/)) { if (l && c.measureText(l + " " + q).width > W - 2 * m) { R.push(l); l = q; } else l = l ? l + " " + q : q; } R.push(l); if (R.length > max) { R.length = max; R[max - 1] += "…"; } R.forEach((q) => L.push({ q, z, color, alto })); };
     const vid = this.el && this.m.k == "video" && this.el.readyState > 1 ? this.el : null, im = vid || this.im;
-    poner(D.dicho(s), im ? 32 : 40, "#f1fbf8", im ? 5 : 8); poner([s.q, D.fecha(s.f), f ? s.n + " de " + f.o.d.nombre : s.donde].filter((x: any) => x).join(" · "), 28, "#a9c6c2", 2); poner(s.cita || "", 28, "#a9c6c2", 1);
+    poner(D.dicho(s), im ? 32 : 40, "#f1fbf8", im ? 5 : 8); poner([s.q, D.fecha(s.f), f ? (s.pieza ? s.n + " de " : "") + f.o.d.nombre : s.donde].filter((x: any) => x).join(" · "), 28, "#a9c6c2", 2); poner(s.cita || "", 28, "#a9c6c2", 1);
     for (const r of (s.resp || []).slice(-2)) poner(r.q + ": " + D.dicho(r), 27, "#d6efe9", 2); poner(s.atendida ? (s.tarea ? "Ya tiene una tarea" : "Respondido") : "Sin responder", 26, s.atendida ? "#e8f7c8" : "#ffb3a4", 1);
     let alto = L.reduce((a, l) => a + l.alto, 0), y = 28; c.fillStyle = "#0b151b"; c.fillRect(0, 0, W, H); c.textBaseline = "top";
     if (im) { const iw = vid ? vid.videoWidth : im.naturalWidth, ih = vid ? vid.videoHeight : im.naturalHeight, h = Math.min(H - 60 - alto - 14, (W - 2 * m) * ih / iw), w = h * iw / ih; if (h > 60) { c.drawImage(im, (W - w) / 2, y, w, h); y += h + 14; } } else y = Math.max(28, (H - alto) / 2);

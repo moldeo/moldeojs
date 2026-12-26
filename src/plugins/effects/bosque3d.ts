@@ -341,7 +341,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p.setAttribute("role", "dialog"); p.id = "bosque3d-ficha"; p.style.cssText = "position:fixed;right:20px;top:20px;width:min(340px,calc(100vw - 40px));max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;background:#0b151b;color:#d6efe9;border-radius:12px;padding:18px 20px 20px;font:400 14px/1.45 system-ui,sans-serif;z-index:50";
     const c = add("button", "×", "position:absolute;right:4px;top:4px;width:44px;height:44px;background:none;border:0;color:inherit;font-size:20px;cursor:pointer"); c.setAttribute("aria-label", "Cerrar"); c.onclick = () => { this.cerrar(); if (this.lista) this.lista.style.display = ""; };
     const s0 = f.L[0]; add("h2", s0.n, "margin:0 32px 6px 0;font-size:19px;line-height:1.25;font-weight:650;color:#f1fbf8;overflow-wrap:anywhere"); p.setAttribute("aria-label", s0.n);
-    if (f.o) add("p", (f.tarea ? "Tarea de " : "Pieza de ") + f.o.d.nombre, gris);
+    if (f.o) add("p", (f.tarea ? "Tarea de " : f.L[0].pieza ? "Pieza de " : "Proyecto ") + f.o.d.nombre, gris);
     for (const s of f.L) {
       if (s.t == "tarea") { add("p", (s.atendida ? "Asignada" : "Sin asignar") + (fecha(s.f) ? " · creada el " + fecha(s.f) : ""), gris); continue; }
       const ver = (q: any, borde: string) => { for (const m of this.adjuntos(q)) {
@@ -672,7 +672,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const T: any[] = [], poner = (t: string, f: string, color: string, alto: number, max = 2) => { if (t) for (const l of partir(t, f, max)) T.push({ l, f, color, alto }); };
     poner(x.n, "650 54" + F, "#f1fbf8", 66, 3);
     if (S) {   // mirada abeja: lo comentado, con sus respuestas (las 3 últimas conversaciones)
-      poner((S.tarea ? "Tarea de " : "Pieza de ") + S.o.d.nombre, "400 34" + F, "#a9c6c2", 52);
+      poner((S.tarea ? "Tarea de " : S.L[0].pieza ? "Pieza de " : "Proyecto ") + S.o.d.nombre, "400 34" + F, "#a9c6c2", 52);
       for (const s of S.L.slice(-3)) { if (s.t == "tarea") { poner(s.atendida ? "Asignada" : "Sin asignar", "400 34" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 52); continue; }
         poner(this.dicho(s), "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of (s.resp || []).slice(-2)) poner(q.q + ": " + this.dicho(q), "400 34" + F, "#d6efe9", 46, 4); poner(s.atendida ? "Respondido" : "Sin responder", "600 32" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 60); }
     } else poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);

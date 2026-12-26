@@ -10,6 +10,7 @@ import { Cine, enTexto, VMAX } from "./bosque3d-video";
  *  COMENTAR: foto de lo que se tiene enfrente + voz + dibujo con el gatillo sobre la foto. Se guarda como un comentario más del Studio
  *    (rutas de odoo_moldeo_editable). «Comentar» sale sólo si el servidor deja comentar a esa persona.
  *  GRABAR: A o X del control, o el menú: video de lo que se ve, con la voz (bosque3d-video.ts). Se mira ahí mismo y sale recién con «Enviar».
+ *  SOBRE QUÉ: el botón de arriba de la foto lo cuelga del árbol que se miraba, o de la pieza de la ficha abierta (viaja en la dirección: ?arbol=&pieza=).
  *  LEER: en la mirada abeja, los comentarios de a uno, con su foto, su video y su audio (bosque3d-lector.ts).
  *  ABEJAS: vuelan a distintas alturas; si se las mira van más lento, y con el gatillo sobre una se entra a la mirada abeja (y se vuelve).
  *  CÓDIGO: bosque3d-codigo.ts (qué plugin, .cfg, función y parámetros hacen lo que se señala).
@@ -97,12 +98,12 @@ export function abejaFractal(apertura: number, gens: number): any {
 }
 
 export class BosqueVR {
-  private G: any = new THREE.Group(); private mesa = new Fila(.50); private pie = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
+  private G: any = new THREE.Group(); private mesa = new Fila(.50); private pie = new Fila(.80); private arriba = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
   private rumbo: number = null; private sobre: any[] = [null, null]; private pagina: any = null; private consulta = 0;
   private com: any = null; private pedirFoto = false; private aviso: any = null; private camFoto = new THREE.PerspectiveCamera(70, FW / FH, .05, 1000); private rayo3 = new THREE.Raycaster(); private codigo: Codigo = null; private cine: Cine = null; private luz = new Fila(.80); private hubo = false; private saliendo = 0; private usado = false;
 
   /** B = el efecto bosque3d */
-  constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.pie.malla); this.pie.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); }
+  constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); }
 
   /** ¿el servidor deja comentar a esta persona? Se pregunta una vez, sólo donde hay casco */
   private preguntar(vr: any) {
@@ -121,8 +122,9 @@ export class BosqueVR {
   /** ¿el rayo de la mano `i` toca algo de esta interfaz? */
   rayo(vr: any, i: number, q: any): boolean {
     this.sobre[i] = null; if (!this.G.parent) return false; this.rayo3.set(q.de, q.hacia);
-    const toca = (m: any) => m && m.visible ? this.rayo3.intersectObject(m)[0] : null, fila = this.com ? this.pie : this.mesa, a = toca(fila.malla);
+    const toca = (m: any) => m && m.visible ? this.rayo3.intersectObject(m)[0] : null, fila = this.com ? this.pie : this.mesa, a = toca(fila.malla), e = this.com && toca(this.arriba.malla);
     if (a) { this.sobre[i] = { id: fila.en(a.uv) }; vr.largo(i, a.distance, !!this.sobre[i].id); return true; }
+    if (e) { this.sobre[i] = { id: this.arriba.en(e.uv) }; vr.largo(i, e.distance, !!this.sobre[i].id); return true; }
     const f = this.com && toca(this.foto); if (f) { this.sobre[i] = { uv: f.uv }; vr.largo(i, f.distance, true); return true; }
     if (this.com) { vr.largo(i, 3, false); return true; }
     let m = .10, k: any = null; for (const b of this.abejas) { const v = b.o.position.clone().sub(q.de), g = v.length() > LEJOS ? 9 : v.angleTo(q.hacia); if (g < Math.max(m, .16 / v.length())) { m = Math.min(m, g); k = b; } }
@@ -148,6 +150,7 @@ export class BosqueVR {
     else if (!c || c.envia) return;
     else if (id == "cancelar") this.cerrarComentario();
     else if (c.lee) { if (id == "sonar") c.lee.sonar(); else if (id == "antes" || id == "despues") c.lee.ir(c.lee.i + (id == "antes" ? -1 : 1)); }
+    else if (id == "ancla") c.anclado = !c.anclado;
     else if (id == "borrar") { c.trazos = []; c.sucio = true; }
     else if (id == "enviar") this.enviar(c);
   }
@@ -156,13 +159,13 @@ export class BosqueVR {
   /** A/X o el menú: empieza, o termina y muestra lo grabado */
   private grabar() {
     const k = this.cine; if (k) { if (k.estado == "graba") k.parar(); return; } if (this.com || !this.pagina || !Cine.puede()) return;
-    const q = this.cine = new Cine(this.B.cam); this.usado = true; this.B.cerrar3D(); const donde = this.lugar(this.B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion));
+    const q = this.cine = new Cine(this.B.cam); this.usado = true; const donde = this.ancla(this.B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion)); this.B.cerrar3D();
     q.resultado.then((b) => { if (this.cine != q) return; this.cine = null; if (!b) { this.aviso = { t: "No se pudo grabar", hasta: performance.now() + 3500 }; return; } this.mostrarVideo(q, b, donde); });
   }
-  private mostrarVideo(q: Cine, b: Blob, donde: string) {
+  private mostrarVideo(q: Cine, b: Blob, donde: any) {
     const el: any = document.createElement("video"); el.src = URL.createObjectURL(b); el.loop = true; el.playsInline = true; el.play().catch(() => { el.muted = true; return el.play(); }).catch((e: any) => console.warn("bosque video:", e));
     const tex = new THREE.VideoTexture(el); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; const d = new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion);
-    this.poner(tex, .70, this.B.cam.position, d); this.com = { video: el, tex, trazos: [], mano: [null, null], sucio: false, audio: enTexto(b).then((data) => ({ kind: "video", data, secs: Math.max(1, Math.round(q.largo)) })), voz: { estado: q.conVoz ? "lista" : "muda", cancelar: () => 0, segundos: () => q.largo, parar: () => 0 }, envia: false, error: "", lugar: donde }; this.B.cerrar3D();
+    this.poner(tex, .70, this.B.cam.position, d); this.com = { video: el, tex, trazos: [], mano: [null, null], sucio: false, audio: enTexto(b).then((data) => ({ kind: "video", data, secs: Math.max(1, Math.round(q.largo)) })), voz: { estado: q.conVoz ? "lista" : "muda", cancelar: () => 0, segundos: () => q.largo, parar: () => 0 }, envia: false, error: "", ...donde }; this.B.cerrar3D();
   }
 
   // ------------------------------------------------------------ leer
@@ -183,7 +186,7 @@ export class BosqueVR {
     for (let y = 0; y < h; y++) im.data.set(buf.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; x.putImageData(im, 0, 0);
     const tex = new THREE.CanvasTexture(t); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
     const d = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), p = cam.position; this.poner(tex, .93, p, d);
-    this.com = { fondo: cv, t, tex, trazos: [], mano: [null, null], sucio: true, voz: new Voz(), envia: false, error: "", lugar: this.lugar(p, d) }; B.cerrar3D();
+    this.com = { fondo: cv, t, tex, trazos: [], mano: [null, null], sucio: true, voz: new Voz(), envia: false, error: "", ...this.ancla(p, d) }; B.cerrar3D();
   }
   /** la foto o el video, colgado adelante con su marco y sus botones */
   private poner(tex: any, alto: number, p: any, d: any) {
@@ -191,13 +194,16 @@ export class BosqueVR {
     const a = Math.atan2(-d.x, -d.z); m.position.set(p.x - Math.sin(a) * 1.35, p.y - .02, p.z - Math.cos(a) * 1.35); m.rotation.y = a; this.G.add(m);
     // marco: separa la foto del bosque que sigue atrás
     const k: any = this.marco = new THREE.Mesh(new THREE.PlaneBufferGeometry(1.28, alto + .04), new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, blending: THREE.NoBlending, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); k.renderOrder = 20.5; k.frustumCulled = false; k.position.copy(m.position); k.rotation.copy(m.rotation); this.G.add(k);
+    const e = this.arriba.malla; e.position.set(m.position.x, p.y + alto / 2 + .07, m.position.z); e.rotation.set(0, a, 0);
     const q = this.pie.malla; q.position.set(p.x - Math.sin(a) * 1.30, p.y - .60 + (.93 - alto) / 2, p.z - Math.cos(a) * 1.30); q.rotation.set(-.35, a, 0, "YXZ");
   }
-  /** qué se tenía enfrente, en palabras: la página sola no alcanza para ubicar un comentario hecho adentro */
-  private lugar(p: any, d: any): string {
-    let m: any = null, mg = .5, c: any = null, mc = 1e9; const v = new THREE.Vector3();
-    for (const o of this.B.T) { if (!o.A) continue; const l = Math.hypot(o.x - p.x, o.z - p.z); if (l < mc) { mc = l; c = o; } v.set(o.x - p.x, 0, o.z - p.z); const g = v.angleTo(new THREE.Vector3(d.x, 0, d.z)) * (1 + l * .02); if (g < mg) { mg = g; m = o; } }
-    const o = m || c; return (this.B.plantado ? "En mi cuarto, con el casco" : "Adentro del Forest, con el casco") + (o ? (m ? " · mirando a «" : " · cerca de «") + o.d.nombre + "»" : "") + (this.B.mirada ? " · modo abeja" : "");
+  /** de qué se puede colgar el comentario: la ficha abierta (y ahí arranca colgado) o el árbol que se mira. `cual` = nombre, `en` = { arbol, pieza } */
+  private ancla(p: any, d: any): any {
+    let m: any = null, mg = .5, c: any = null, mc = 1e9; const v = new THREE.Vector3(), B = this.B, a = B.ficha3d && B.ficha3d.a;
+    for (const o of B.T) { if (!o.A) continue; const l = Math.hypot(o.x - p.x, o.z - p.z); if (l < mc) { mc = l; c = o; } v.set(o.x - p.x, 0, o.z - p.z); const g = v.angleTo(new THREE.Vector3(d.x, 0, d.z)) * (1 + l * .02); if (g < mg) { mg = g; m = o; } }
+    const o = m || c, F = a && a.flor, de = F ? F.o.d : a && a.de, k = F ? (F.tarea ? null : F.L[0].pieza) : a && !a.raiz && a.ficha ? a.ficha.id : null, z = de && k && (de.piezas || []).filter((x: any) => x.id == k)[0], t = de || (m && m.d);
+    return { lugar: (B.plantado ? "En mi cuarto, con el casco" : "Adentro del Forest, con el casco") + (o ? (m ? " · mirando a «" : " · cerca de «") + o.d.nombre + "»" : "") + (B.mirada ? " · modo abeja" : ""),
+      en: t ? { arbol: t.proyecto, pieza: z ? z.id : 0 } : null, cual: t ? (z ? z.n : t.nombre) : "", anclado: !!de };
   }
   private pintarFoto(c: any) {
     const x = c.t.getContext("2d"); x.drawImage(c.fondo, 0, 0, FW, FH); x.lineJoin = x.lineCap = "round";
@@ -213,11 +219,11 @@ export class BosqueVR {
   private enviar(c: any) {
     c.envia = true; c.error = ""; if (!c.video) this.pintarFoto(c); const foto = c.video ? null : { kind: "capture", data: c.t.toDataURL("image/jpeg", .88) };
     c.audio = c.audio || c.voz.datos();
-    c.audio.catch((): any => null).then((voz: any) => llamar("/moldeo/editable/comment/create", { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.lugar, url: RUTA, client_info: FW + "\u00d7" + FH, media: [foto, voz].filter((x) => x) }))
+    c.audio.catch((): any => null).then((voz: any) => llamar("/moldeo/editable/comment/create", { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.anclado ? "Sobre «" + c.cual + "» · " + c.lugar : c.lugar, url: RUTA + (c.anclado ? "?arbol=" + c.en.arbol + (c.en.pieza ? "&pieza=" + c.en.pieza : "") : ""), client_info: FW + "\u00d7" + FH, media: [foto, voz].filter((x) => x) }))
       .then(() => { if (this.com == c) this.cerrarComentario(); this.aviso = { t: "Comentario enviado", hasta: performance.now() + 3500 }; this.B.refrescar(true); }, (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; });
   }
   private cerrarComentario() {
-    const c = this.com; this.pedirFoto = false; if (!c) return; this.com = null; c.voz.cancelar(); if (c.video) { c.video.pause(); URL.revokeObjectURL(c.video.src); c.video.removeAttribute("src"); } this.pie.malla.visible = false;
+    const c = this.com; this.pedirFoto = false; if (!c) return; this.com = null; c.voz.cancelar(); if (c.video) { c.video.pause(); URL.revokeObjectURL(c.video.src); c.video.removeAttribute("src"); } this.pie.malla.visible = this.arriba.malla.visible = false;
     this.G.remove(this.marco); this.marco.geometry.dispose(); this.marco.material.dispose(); this.marco = null; this.G.remove(this.foto); this.foto.geometry.dispose(); this.foto.material.dispose(); c.tex.dispose(); this.foto = null; this.sobre = [null, null];
   }
 
@@ -244,7 +250,8 @@ export class BosqueVR {
       if (!c.video) this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
       const t = c.envia ? "Enviando…" : c.error ? c.error : c.video ? "Video " + mmss(v.segundos()) + (v.estado == "muda" ? " sin sonido" : "") : v.estado == "graba" ? "● " + mmss(s) + (c.trazos.length ? "" : "  Hablá y dibujá con el gatillo") : v.estado == "lista" ? "Audio " + mmss(s) : v.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Sin micrófono: va la foto";
       const F: any[] = [{ id: "", t, rojo: v.estado == "graba" || !!c.error }]; if (!c.envia) { F.push({ id: "enviar", t: c.error ? "Reintentar" : "Enviar", on: true }); if (c.trazos.length) F.push({ id: "borrar", t: "Borrar dibujo" }); F.push({ id: "cancelar", t: c.video ? "Descartar" : "Cancelar" }); }
-      this.pie.malla.visible = true; this.pie.pintar(F, ids);
+      this.pie.malla.visible = true; this.pie.pintar(F, ids); this.arriba.malla.visible = !!c.en && !c.envia;
+      if (c.en) this.arriba.pintar([{ id: "ancla", t: "Sobre: " + (!c.anclado ? "todo el Forest" : c.cual.length > 34 ? c.cual.slice(0, 32).trim() + "…" : c.cual), on: c.anclado }], ids);
     }
     this.volar(hay && !c, p, d, dt, now); this.codigo.cuadro(vr, this.sobre.map((s) => s && s.abeja), r, p, now); if (c) this.codigo.malla.visible = false;
   }
