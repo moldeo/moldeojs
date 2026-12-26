@@ -235,6 +235,11 @@ export class moEffectBosque3d extends MO.moEffect {
     }
     const mt = this.mat(VN, FH, 1.7); mt.uniforms.c = { value: new THREE.Vector3(.16, .46, .50) }; const m = new THREE.LineSegments(this.geo({ position: [L, 3] }), mt); m.frustumCulled = false; G.add(m);
   }
+  /** qué tan a la vista está el relieve (FCA 26-dic, #172): 0 = no se dibuja. No rehace nada */
+  private verRelieve() {
+    const G = this.suelo, v = Math.max(0, Math.min(2, this.num("relieve_luz", 1))); if (!G) return; G.visible = v > .01;
+    for (const o of G.children) if (o.material.uniforms) o.material.uniforms.g.value = 1.7 * v; else o.material.color.setHex(0x1d4650).multiplyScalar(v);
+  }
   private sembrarSenderos() {
     this.sen = this.plantado ? [] : red(this.T, this.datos.vinculos);
     for (const e of this.sen) {
@@ -381,7 +386,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const f = { tronco: lim("tronco", .7, .2, 1.4), apertura: lim("apertura", 2.9, .5, 6), torsion: lim("torsion", 2.6, -8, 8), hilosPorPieza: Math.round(lim("hilos", 110, 10, 200)) }, re = lim("relieve", 2.4, 0, 12);
     const real = this.enCuarto(), clave = JSON.stringify(f) + re + (real ? "cuarto" + this.vez : "");
     if (this.datos && clave != this.clave && now - this.armado > 250) { this.clave = clave; this.armado = now; Object.assign(this.E, f); this.relieve = real ? 0 : re; const fo = this.Scene.children.filter((x: any) => x.name == "fondo")[0]; if (fo) fo.visible = !real; try { this.construir(); if (this.T.length) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
-    this.renovar(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045));
+    this.renovar(); this.verRelieve(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045));
     const a = Math.max(0, this.num("alpha", 1)); let c: any = null; try { c = this.m_Config.EvalColor("color"); } catch (e) {}
     this.un.tinte.value.set(c && c.r >= 0 ? c.r * a : a, c && c.g >= 0 ? c.g * a : a, c && c.b >= 0 ? c.b * a : a);
     this.Scene.visible = a > .001;
@@ -723,7 +728,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();

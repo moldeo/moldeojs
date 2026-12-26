@@ -41,6 +41,7 @@
             ],
             "assets": [
               "src/assets",
+              { "glob": "@(bosque3d*|particlesfractalgpu).ts", "input": "src/plugins/effects", "output": "assets/fuente" },
               "src/favicon.ico"
             ],
             "styles": [

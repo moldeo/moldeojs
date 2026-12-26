@@ -4,7 +4,7 @@
  * Acá no se guarda ni se registra lo que se dijo; sólo si anduvo, el error y cuánto tardó.
  */
 const llano = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
-const COSA: [RegExp, string][] = [[/\bviento\b/, "viento"], [/\b(bruma|niebla)\b/, "bruma"], [/\bsavia\b/, "savia"], [/\b(pajaros?|aves?)\b/, "sonido_pajaros"], [/\beco\b/, "sonido_eco"], [/\barmonia\b/, "sonido_armonia"], [/\bcuerdas?\b/, "sonido_cuerda"], [/\b(sonido|volumen)\b/, "sonido"]];
+const COSA: [RegExp, string][] = [[/\bviento\b/, "viento"], [/\b(relieve|suelo|piso|curvas)\b/, "relieve_luz"], [/\b(bruma|niebla)\b/, "bruma"], [/\bsavia\b/, "savia"], [/\b(pajaros?|aves?)\b/, "sonido_pajaros"], [/\beco\b/, "sonido_eco"], [/\barmonia\b/, "sonido_armonia"], [/\bcuerdas?\b/, "sonido_cuerda"], [/\b(sonido|volumen)\b/, "sonido"]];
 export interface Orden { q: string; de?: string; v?: number; o?: any; }
 
 /** de una frase a una orden; null = no se entendió. `arboles` = [{ n, o }] */
@@ -15,6 +15,7 @@ export function entender(frase: string, arboles: { n: string; o: any }[]): Orden
   if (/\b(como estaba|como antes|deshacer|deshace)\b/.test(t)) return { q: "nada" };
   if (/^(silencio|callate|sin sonido)$/.test(t)) return { q: "callar" };
   for (const [r, p] of COSA) if (r.test(t)) { if (/\b(sin|saca|quita|apaga)\b/.test(t)) return { q: "pon", de: p, v: -99 }; if (/\b(mas|sube|subi|subir|aumenta)\b/.test(t)) return { q: "pon", de: p, v: 2 }; if (/\b(menos|baja|bajar)\b/.test(t)) return { q: "pon", de: p, v: -2 }; return p == "sonido" ? { q: "sonar" } : null; }
+  if (/\bmi (cuarto|casa|departamento|habitacion)\b/.test(t)) return { q: "mi-cuarto" };
   if (/\b(ayuda|que puedo decir)\b/.test(t)) return { q: "ayuda" }; if (/^(quiero )?(salir|salgamos)\b/.test(t)) return { q: "salir" };
   if (/\bcoment(ar|ario|a)\b/.test(t)) return { q: "comentar" }; if (/\bgraba(r|cion)?\b/.test(t)) return { q: "grabar" }; if (/\bcodigo\b/.test(t)) return { q: "codigo" };
   if (/\babejas?\b/.test(t)) return { q: "abeja" }; if (/^(ver |mostrar |mostra )?todo$/.test(t)) return { q: "todo" }; return null;

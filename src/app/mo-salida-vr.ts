@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { leerCuartos, moCuarto } from "./mo-cuarto";
+import { moMano } from "./mo-manos";
 
 /**
  * SALIDA «VR» (FCA 22-dic-2026): con `?salida=vr` CUALQUIER .mol, sin tocarlo, se ve en un casco (WebXR). Modo SUPERFICIE: el cuadro que el
@@ -31,7 +32,7 @@ export class moSalidaVR {
     for (let i = 0; i < 2; i++) {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0, 0, -1]), 3));
       const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .6, depthTest: false })), c = this.R.vr.getController(i); l.frustumCulled = false; l.renderOrder = 21; l.scale.z = 3; c.add(l); this.rig.add(c);
-      const e = new THREE.Mesh(new THREE.SphereBufferGeometry(.011, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe8f7c8, transparent: true, depthTest: false })), h = new THREE.Mesh(new THREE.TorusBufferGeometry(.026, .0022, 8, 40), new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .8, depthTest: false })); e.renderOrder = h.renderOrder = 20; e.frustumCulled = h.frustumCulled = false; h.position.z = .03; c.add(e); c.add(h); /* dónde está cada mano (FCA 26-dic: «no veo mis manos») */ this.manos.push({ c, l });
+      const e = new THREE.Mesh(new THREE.SphereBufferGeometry(.011, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe8f7c8, transparent: true, depthTest: false })), h = new THREE.Mesh(new THREE.TorusBufferGeometry(.026, .0022, 8, 40), new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .8, depthTest: false })); e.renderOrder = h.renderOrder = 20; e.frustumCulled = h.frustumCulled = false; h.position.z = .03; c.add(e); c.add(h); const z = new moMano(); this.rig.add(z.malla); /* dónde está cada mano (FCA 26-dic: «no veo mis manos») */ this.manos.push({ c, l, e, h, z });
     }
     this.q = new URLSearchParams(window.location.search);
     const b = this.boton = document.createElement("button"); b.className = "mo-vr"; b.type = "button";
@@ -79,22 +80,32 @@ export class moSalidaVR {
     if (!xr) { this.avisar("sin navigator.xr seguro=" + window.isSecureContext); if (this.casco) this.decir("Este navegador no ofrece VR a esta página", "This browser does not offer VR to this page", false); else no(); return; }
     if (this.casco) si();
     if (!xr.isSessionSupported) { this.avisar("sin isSessionSupported"); if (!this.casco) no(); return; }
-    if (this.boton2) xr.isSessionSupported("immersive-ar").then((ok: boolean) => { this.avisar("cuarto=" + ok); if (ok && !this.sesion) { this.boton2.disabled = false; this.boton2.style.display = ""; } }, () => 0);
+    if (this.boton2) xr.isSessionSupported("immersive-ar").then((ok: boolean) => { this.avisar("cuarto=" + ok); this.hayCuarto = ok; if (ok && !this.sesion) { this.boton2.disabled = false; this.boton2.style.display = ""; } }, () => 0);
     xr.isSessionSupported("immersive-vr").then((ok: boolean) => { this.avisar("soporta=" + ok); if (ok) si(); else if (!this.casco) no(); }, (e: any) => { this.avisar("consulta fallida: " + (e && e.name || e)); if (!this.casco) no(); });
+  }
+
+  hayCuarto = false;
+  /**
+   * de la realidad virtual al cuarto propio, y al revés, sin quitarse el casco (FCA 26-dic, #174). Son dos sesiones distintas: se cierra una y se abre la otra.
+   * No se simula tapando la cámara: en el modo del cuarto el casco no dibuja su límite de seguridad. Si pide otro toque, la página queda con el botón a la vista.
+   */
+  mudar(real: boolean) {
+    const s = this.sesion; if (!s || this.real == real) return; const t0 = Date.now(); this.avisar("muda=" + (real ? "cuarto" : "bosque"));
+    s.end().then(() => { this.entrar(real); const x = setInterval(() => { if (this.sesion || this.error || Date.now() - t0 > 8000) { clearInterval(x); this.avisar("mudo=" + (this.sesion ? "si " : "no ") + (Date.now() - t0)); } }, 100); }, (e: any) => { console.error("VR:", e); this.avisar("mudo=no-termina"); });
   }
 
   entrar(real = false) {
     if (this.sesion) return; this.error = ""; this.boton.disabled = true; if (this.boton2) this.boton2.disabled = true; this.cuartos = null; this.firma = "";
     // con piso (local-floor) la altura es la real de quien mira; si el casco no lo da, "local" (la cabeza es el origen) y la altura la pone el efecto
-    (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", { optionalFeatures: real ? ["local-floor", "plane-detection", "mesh-detection"] : ["local-floor"] }).then((s: any) => {
+    (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", { optionalFeatures: real ? ["local-floor", "hand-tracking", "plane-detection", "mesh-detection"] : ["local-floor", "hand-tracking"] }).then((s: any) => {
       this.sesion = s; this.real = real; this.centrar = true; this.cerrar(this.donde); this.boton.style.display = "none"; this.avisar(real ? "entro cuarto" : "entro"); this.avisar("palabras=" + ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition ? "si" : "no")); if (this.boton2) this.boton2.style.display = "none"; const c0 = this.cuadros, t0 = Date.now(); setTimeout(() => { if (this.sesion == s) this.avisar("cps=" + ((this.cuadros - c0) / (Date.now() - t0) * 1000).toFixed(1)); }, 15000); this.boton.style.display = "none";
       s.addEventListener("select", (e: any) => { this.centrar = true; this.gatillo = e.inputSource.handedness == "left" ? 1 : 0; });
       for (const [n, v] of [["selectstart", true], ["selectend", false]] as any[]) s.addEventListener(n, (e: any) => { this.apretado[e.inputSource.handedness == "left" ? 1 : 0] = v; });
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
-      s.addEventListener("end", () => { this.sesion = null; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
-      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
+      s.addEventListener("end", () => { this.sesion = null; this.manos.forEach((h) => h.z.apagar()); this.queHay = ""; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
+      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); const cada = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leerManos(f); } catch (e) { console.error("manos:", e); return; } s.requestAnimationFrame(cada); }; s.requestAnimationFrame(cada); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
       s.requestReferenceSpace("local-floor").then((e: any) => { this.ref = e; seguir(true); }, () => s.requestReferenceSpace("local").then((e: any) => { this.ref = e; seguir(false); }));
-    }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
+    }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); if (this.boton2 && this.hayCuarto) { this.boton2.disabled = false; this.boton2.style.display = ""; } this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
   }
 
   /** los planos del casco, dos veces por segundo; `cuartos` cambia sólo si el cuarto cambió (null = todavía no se sabe, [] = no hay escaneo) */
@@ -170,6 +181,16 @@ export class moSalidaVR {
     this.tecla = ax && !this.teclaAntes; this.teclaAntes = ax;   // A (derecha) o X (izquierda): cierto sólo en el cuadro en que se aprieta
     return m;
   }
+  /** qué informa el casco en cada mano (control, mano o nada): se avisa cada vez que cambia */
+  private queHay = "";
+  private leerManos(f: any) {
+    const L: any[] = Array.from(this.sesion.inputSources || []), k: string[] = []; this.manos.forEach((h, i) => {
+      const s = L.filter((q) => q.targetRayMode == "tracked-pointer" && (q.handedness == "left") == (i == 1))[0]; k.push(s ? s.hand ? "mano" : "control" : "nada"); if (s && s.hand && this.ref) h.z.leer(f, s.hand, this.ref, !this.real); else h.z.apagar(); h.e.visible = h.h.visible = !h.z.visible;
+    });
+    const t = "der:" + k[0] + ",izq:" + k[1]; if (t != this.queHay) { this.queHay = t; this.avisar("manos=" + t); }
+  }
+  /** la mano `i` si el casco la ve sin control: punta del índice, muñeca y hacia dónde mira la palma, en el mundo */
+  mano(i: number): any { const z = this.manos[i].z; if (!z.visible) return null; const m = this.rig.matrixWorld; return { punta: z.punta.clone().applyMatrix4(m), muneca: z.muneca.clone().applyMatrix4(m), palma: z.palma.clone().transformDirection(m) }; }
   /** el rayo de cada mano en el mundo (null si ese control no está); `largo(i, metros)` lo estira hasta lo que toca */
   rayos(): any[] { return this.manos.map((h) => h.c.visible ? { de: new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld), hacia: new THREE.Vector3(0, 0, -1).transformDirection(h.c.matrixWorld) } : null); }
   /** un golpecito en el control de esa mano, si vibra */
