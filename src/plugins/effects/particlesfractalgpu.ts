@@ -244,7 +244,7 @@ vec3 memoT(vec2 uv, vec4 clip) {
 }
 `;
 /** 64 × 64 números al azar, siempre los mismos; en r, g, b, a: la esquina propia, la de la derecha, la de arriba y la diagonal */
-function texturaRuido(): any {
+export function texturaRuido(): any {
   const n = 64, v = new Float32Array(n * n), d = new Float32Array(n * n * 4); let s = 20261227; for (let i = 0; i < v.length; i++) { s = (s * 48271) % 2147483647; v[i] = s / 2147483647; }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = (x + 1) % n, Y = (y + 1) % n; d.set([v[y * n + x], v[y * n + X], v[Y * n + x], v[Y * n + X]], (y * n + x) * 4); }
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t;
@@ -371,7 +371,7 @@ uniform float uReal, uRoca; uniform sampler2D tRuido;
 float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
 vec2 baja(vec2 u) { float e = 0.35; vec2 d = vec2(e / uAncho, 0.0); return vec2(rel(u + d.xy) - rel(u - d.xy), rel(u + d.yx) - rel(u - d.yx)) / (2.0 * e); }   // cuánto sube por metro, hacia x y hacia y
 float roca(vec2 g, vec2 x) { return smoothstep(uRoca * 0.75, uRoca * 1.25, length(g) + 0.35 * uRoca * (ru(x * 0.9) + 0.5 * ru(x * 2.7) - 0.75)); }
-const vec3 LUNA = vec3(-0.46, 0.66, 0.59);
+uniform vec3 uLunaDir, uLunaCol, uSolDir, uSolCol, uAmbiente, uHorizonte;   // la luz viene del cielo (bosque3d-cielo.ts)
 vec3 verde(vec2 x) { return mix(vec3(0.050, 0.090, 0.040), vec3(0.150, 0.170, 0.065), ru(x * 0.5) * 0.6 + ru(x * 3.1 + 7.0) * 0.4); }   // el mismo verde para el suelo y para el pie de cada hoja
 `;
 /** la misma cadencia que la brisa de las copas, para algo que llega al tobillo */
@@ -385,8 +385,8 @@ void main() {
   vec2 x = w * uAncho, g = baja(w); float k = roca(g, x), lejos = smoothstep(4.0, 16.0, z), a = ru(x * 0.5), b = ru(x * 3.1 + 7.0), c = ru(x * 11.0 + 3.0), cerca = 1.0 - smoothstep(1.5, 9.0, z), fi = mix(0.5, ru(x * 37.0 + 5.0), cerca), gr = 1.0 - abs(2.0 * ru(x * 1.3 + 0.6 * b) - 1.0), gf = 1.0 - abs(2.0 * ru(x * 4.7 + 13.0) - 1.0), v = 0.6 * ru(x * 2.0 + a) + 0.4 * c;
   vec2 m = (vec2(ru(x * 5.0 + 1.7), ru(x * 5.0 + 21.3)) - 0.5) * mix(0.5, 1.3, k) * (1.0 - 0.7 * lejos) + (vec2(ru(x * 17.0), ru(x * 17.0 + 31.0)) - 0.5) * mix(0.5, 1.0, k) * cerca; vec3 n = normalize(vec3(-g.x - m.x, 1.0, g.y + m.y));
   vec3 pasto = verde(x) * (0.55 + 0.45 * mix(c, 0.5, lejos) + 0.5 * fi), piedra = mix(vec3(0.12, 0.125, 0.14), vec3(0.27, 0.26, 0.25), v * 0.6 + b * 0.4) * (0.65 + 0.3 * mix(c, 0.5, lejos) + 0.4 * fi) * (1.0 - 0.75 * smoothstep(0.90, 1.0, gr)) * (1.0 - 0.5 * smoothstep(0.88, 1.0, gf) * (1.0 - lejos));
-  vec3 col = mix(pasto, piedra, k) * (vec3(0.34, 0.42, 0.60) * (0.6 + 0.4 * n.y) + vec3(1.35, 1.42, 1.5) * max(0.0, dot(n, LUNA)));
-  float r = length(w) * 2.0; gl_FragColor = vec4(col * exp(-max(0.0, z * 0.8 - 6.0) * niebla) * (1.0 - smoothstep(0.7, 1.0, r)), uReal);
+  vec3 col = mix(pasto, piedra, k) * (uAmbiente * (0.6 + 0.4 * n.y) + uLunaCol * max(0.0, dot(n, uLunaDir)) + uSolCol * max(0.0, dot(n, uSolDir)));
+  float r = length(w) * 2.0; gl_FragColor = vec4(mix(uHorizonte, col, exp(-max(0.0, z * 0.8 - 6.0) * niebla) * (1.0 - smoothstep(0.7, 1.0, r))), uReal);
 }`;
 /* las matas: cada hoja es un triángulo. Siempre las mismas en el mismo lugar del suelo; se dibujan las que caen cerca de quien mira */
 const PASTO_VS = TIERRA_COMUN + BRISA_PASTO + `
@@ -398,7 +398,7 @@ void main() {
   if (alto < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float a = aHoja.w * 6.2832; vec2 dir = vec2(cos(a), sin(a)), q = p + dir * aLado.x * (0.004 + 0.0014 * d); float h = aLado.y; vec2 dobla = (vec2(-dir.y, dir.x) * 0.45 + sopla(p, t)) * alto * h * h;
   vec4 e = modelViewMatrix * vec4(q.x + dobla.x, rel(u) + 0.005 + alto * h, -(q.y + dobla.y), 1.0);
-  v = verde(p) * mix(1.15, 2.3 + 1.3 * aHoja.z, h) * mix(vec3(1.0), vec3(1.15, 1.05, 0.85), aHoja.w) * exp(-max(0.0, -e.z * 0.8 - 6.0) * niebla) * smoothstep(0.5, 1.0, uReal); gl_Position = projectionMatrix * e;
+  v = verde(p) * (uAmbiente * 0.62 + (uLunaCol * max(0.15, uLunaDir.y) + uSolCol * max(0.15, uSolDir.y)) * 0.80) * mix(0.95, 1.9 + 1.1 * aHoja.z, h) * mix(vec3(1.0), vec3(1.15, 1.05, 0.85), aHoja.w) * exp(-max(0.0, -e.z * 0.8 - 6.0) * niebla) * smoothstep(0.5, 1.0, uReal); gl_Position = projectionMatrix * e;
 }`;
 
 const DRAW_VS = MEMO + GESTO + `
@@ -807,7 +807,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (!pie && this.has("curvas")) {
       Object.assign(this.uE, { uCurvas: { value: 0 }, uCada: { value: .2 }, uOrg: { value: 0 }, tRuido: { value: texturaRuido() } });
       this.piel = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 128, 128), new THREE.ShaderMaterial({ vertexShader: PIEL_VS, fragmentShader: PIEL_FS, uniforms: this.uE, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.piel.frustumCulled = false; this.piel.renderOrder = -11;
-      Object.assign(this.uE, { uReal: { value: 0 }, uRoca: { value: .4 } });
+      Object.assign(this.uE, { uReal: { value: 0 }, uRoca: { value: .4 }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte });
       const tierra = new THREE.Mesh(this.piel.geometry, new THREE.ShaderMaterial({ vertexShader: TIERRA_VS, fragmentShader: TIERRA_FS, uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide })); tierra.renderOrder = -19;
       const n = 40000, H = new Float32Array(n * 12), A = new Float32Array(n * 6); let z = 7; const r = () => (z = (z * 48271) % 2147483647) / 2147483647; for (let k = 0; k < n; k++) { const q = [r(), r(), r(), r()]; for (let j = 0; j < 3; j++) { H.set(q, (k * 3 + j) * 4); A.set([[-1, 0], [1, 0], [0, 1]][j], (k * 3 + j) * 2); } }
       const gp = new THREE.BufferGeometry(); gp.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 9), 3)); gp.setAttribute("aHoja", new THREE.BufferAttribute(H, 4)); gp.setAttribute("aLado", new THREE.BufferAttribute(A, 2));

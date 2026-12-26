@@ -27,6 +27,7 @@ import { Cine, Nivel, enTexto, VMAX } from "./bosque3d-video";
 const PERILLAS: any = {
   animal: { t: "Animales", P: [["abeja_tamano", "Tamaño", .42, .1, 1.2, .1], ["abeja_forma", "Nube o cuerpo", .9, 0, 1, .15], ["abeja_aleteo", "Aleteo", 1, 0, 3, .3]] },
   bosque: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["savia", "Savia", 1, 0, 4, .4], ["bruma", "Bruma", .045, 0, .2, .015], ["relieve_luz", "Relieve", 1, 0, 2, .2], ["piso_fractal", "Relieve fractal", 0, 0, 2, .25], ["realista", "Realista", 0, 0, 1, .25]] },
+  cielo: { t: "Cielo", P: [["cielo", "Cielo", 0, 0, 1, 1], ["hora", "Hora (-1: ahora)", -1, -1, 24, 1], ["dias", "Días desde hoy", 0, -30, 30, 1], ["luna_tamano", "Tamaño", 3, 1, 12, 1], ["realista", "Realista", 0, 0, 1, .25]] },
   cuarto: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["penumbra", "Oscurecer cuarto", .35, 0, 1, .1], ["bruma", "Bruma", .045, 0, .2, .015]] },
   oido: { t: "Micrófono", P: [["oido_viento", "Mueve el viento", 1, 0, 2, .2], ["oido_luz", "Mueve la luz", .8, 0, 2, .2], ["oido_animales", "Mueve animales", 1, 0, 2, .2]] },
   sonido: { t: "Sonido", P: [["sonido", "Volumen", 1, 0, 2, .2], ["sonido_tono", "Tono del viento", 0, -2, 2, .5], ["sonido_pajaros", "Pájaros", 1, 0, 4, .5], ["sonido_eco", "Eco", 1, 0, 3, .5], ["sonido_armonia", "Armonía", .4, 0, 1, .1], ["sonido_cuerda", "Cuerda", .5, 0, 1, .1]] },
@@ -179,7 +180,7 @@ export class BosqueVR {
   private girar(id: string) {
     const q = this.perilla, B = this.B, vr = (window as any).moSalidaVR; if (!q) return;
     if (id == "p-cerrar") this.perilla = null; else if (id == "p-nada") { B.ajuste = {}; vr.avisar("ajuste ninguno"); }
-    else if (id == "p-otro") { const K = ["sonido", "bosque", "animal", "oido"]; q.g = K[(K.indexOf(q.g) + 1) % 4]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
+    else if (id == "p-otro") { const K = B.plantado ? ["sonido", "bosque", "animal", "oido"] : ["sonido", "bosque", "cielo", "animal", "oido"]; q.g = K[(K.indexOf(q.g) + 1) % K.length]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
     else if (id == "p-mas" || id == "p-menos") { const x = this.grupo().P[q.p], v = this.valor(x) + (id == "p-mas" ? 1 : -1) * x[5]; B.ajuste[x[0]] = Math.round(Math.max(x[3], Math.min(x[4], v)) * 1000) / 1000; q.movio = true; } else q.p = +id.slice(2);
   }
   constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); this.G.add(this.oido.marca); }

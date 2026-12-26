@@ -1,3 +1,4 @@
+import * as THREE from "three";
 /**
  * ESCENA: varios .cfg en un mismo mundo (FCA 26-dic-2026: «que todos queden conectados a la misma cámara… un CFG escena donde van a estar los otros CFGs»).
  * Contrato mínimo: una escena tiene nombre, hijos y texturas con nombre.
@@ -6,10 +7,11 @@
  * Hacen de escena el plugin `escena` y bosque3d. El que dirige decide qué hijo está prendido: apagado no calcula ni dibuja.
  */
 export interface moHijo { grupo: any; prendido: boolean; intensidad: number; reset(): void; sitio?(): { x: number, y: number, z: number, gira: number, inclina?: number, ladea?: number, tamano: number, madre: string }; radio?(): number; }
+const color = (r: number, g: number, b: number): any => ({ value: new THREE.Color(r, g, b), base: [r, g, b] });
 export class moEscena {
   hijos: { [nombre: string]: moHijo } = {};
   texturas: { [nombre: string]: { t: any, ancho: number } } = {};   // ancho = metros de mundo que cubre la textura
-  entorno: any = { niebla: { value: 0 }, t: { value: 0 }, fino: { value: 1 } };
+  entorno: any = { niebla: { value: 0 }, t: { value: 0 }, fino: { value: 1 }, luna: { dir: { value: new THREE.Vector3(-.46, .66, .59) }, col: color(1.35, 1.42, 1.5) }, sol: { dir: { value: new THREE.Vector3(0, -1, 0) }, col: color(0, 0, 0) }, ambiente: color(.34, .42, .6), horizonte: color(0, 0, 0) };   // la luz: sin cielo, una luna fija
   private static todas: { [nombre: string]: moEscena } = {};
   static de(nombre: string): moEscena { return this.todas[nombre] || (this.todas[nombre] = new moEscena()); }
 }

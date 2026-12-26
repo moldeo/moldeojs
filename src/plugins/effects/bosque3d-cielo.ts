@@ -1,0 +1,78 @@
+import * as THREE from "three";
+import { texturaRuido } from "./particlesfractalgpu";
+/**
+ * EL CIELO del Forest (FCA 27-dic-2026: «el cielo representa los ciclos más largos… primero noche, día, sol, luna»).
+ * El sol y la luna están donde están de verdad a esa hora y en ese lugar, y la luna tiene su fase. Se calcula acá, sin pedirle nada a nadie.
+ *  · modo realista (`realista` 1): lo que ve el ojo. · modo flujo (0): el sol y la luna como luz, sin cielo que los tape.
+ * La luz del terreno sale de acá: la escena la reparte en `entorno`. Parámetros: cielo, hora (-1 = ahora), dias, latitud, longitud, huso, luna_tamano.
+ */
+const G = Math.PI / 180, sen = (g: number) => Math.sin(g * G), cos = (g: number) => Math.cos(g * G);
+
+/** de coordenadas de la eclíptica a la dirección en el bosque: x = este, y = arriba, z = sur */
+function haciaAca(lon: number, lat: number, d: number, latitud: number, longitud: number): number[] {
+  const e = 23.439 - .00000036 * d, x = cos(lat) * cos(lon), y = cos(e) * cos(lat) * sen(lon) - sen(e) * sen(lat), z = sen(e) * cos(lat) * sen(lon) + cos(e) * sen(lat);
+  const h = 280.46061837 + 360.98564736629 * d + longitud, a = x * cos(h) + y * sen(h), o = x * sen(h) - y * cos(h);   // a = hacia el meridiano, o = hacia el oeste
+  return [-o, a * cos(latitud) + z * sen(latitud), -(z * cos(latitud) - a * sen(latitud))];
+}
+/** dónde están el sol y la luna. `ms` = momento (Date). Fórmulas cortas de Meeus: error menor a un grado */
+export function astros(ms: number, latitud: number, longitud: number): any {
+  const d = ms / 86400000 + 2440587.5 - 2451545, T = d / 36525, g = 357.529 + .98560028 * d, sol = 280.459 + .98564736 * d + 1.915 * sen(g) + .02 * sen(2 * g);
+  const luna = 218.32 + 481267.881 * T + 6.29 * sen(135 + 477198.87 * T) - 1.27 * sen(259.3 - 413335.36 * T) + .66 * sen(235.7 + 890534.22 * T) + .21 * sen(269.9 + 954397.74 * T) - .19 * sen(357.5 + 35999.05 * T) - .11 * sen(186.5 + 966404.03 * T);
+  const lat = 5.13 * sen(93.3 + 483202.02 * T) + .28 * sen(228.2 + 960400.89 * T) - .28 * sen(318.3 + 6003.15 * T) - .17 * sen(217.6 - 407332.21 * T);
+  const S = haciaAca(sol, 0, d, latitud, longitud), L = haciaAca(luna, lat, d, latitud, longitud); L[1] -= .01655; const n = Math.hypot(L[0], L[1], L[2]);   // la luna está cerca: vista desde la superficie queda un poco más abajo
+  return { sol: S, luna: L.map((v) => v / n), fase: (1 - cos(lat) * cos(luna - sol)) / 2, edad: (((luna - sol) % 360) + 360) % 360 };
+}
+export function nombreFase(edad: number): string { return ["Luna nueva", "Creciente", "Cuarto creciente", "Gibosa creciente", "Luna llena", "Gibosa menguante", "Cuarto menguante", "Menguante"][Math.floor((edad + 22.5) / 45) % 8]; }
+
+const CIELO_VS = `
+varying vec3 r;
+void main() { r = position; vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * position * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99999, q.w); }`;
+/** el cielo: color según la altura del sol, el disco del sol y la luna con su sombra real (la parte clara mira al sol) */
+const CIELO_FS = `precision highp float;
+uniform vec3 uSol, uLuna, uHorizonte; uniform float uReal, uVer, uDia, uOcaso, uGrande, t; uniform sampler2D tRuido; varying vec3 r;
+float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
+void main() {
+  vec3 d = normalize(r); float alto = max(0.0, d.y), suelo = smoothstep(-0.03, 0.02, d.y);
+  vec3 noche = mix(vec3(0.020, 0.030, 0.055), vec3(0.004, 0.007, 0.018), pow(alto, 0.45)), dia = mix(vec3(0.36, 0.47, 0.58), vec3(0.07, 0.17, 0.40), pow(alto, 0.5));
+  float junto = max(0.0, dot(normalize(d.xz + 1e-4), normalize(uSol.xz + 1e-4)));
+  vec3 col = mix(noche, dia, uDia) + uOcaso * exp(-alto * 5.0) * mix(vec3(0.10, 0.05, 0.08), vec3(0.55, 0.22, 0.06), junto * junto * junto);
+  col = mix(uHorizonte, col, smoothstep(-0.02, 0.05, d.y));   // abajo sigue el color en el que se pierde el terreno: sin borde
+  float cs = dot(d, uSol), as = acos(clamp(cs, -1.0, 1.0)), rs = 0.0047 * uGrande; vec3 tono = mix(vec3(1.0, 0.45, 0.16), vec3(1.0, 0.94, 0.82), smoothstep(0.0, 0.35, uSol.y));
+  col += tono * (smoothstep(rs * 1.08, rs * 0.92, as) * 1.4 + 0.30 * exp(-as * 9.0) * max(uDia, uOcaso)) * smoothstep(-0.02, 0.0, d.y);
+  // la luna: una esfera. n = la cara que se ve en ese punto; la luz le llega desde el sol
+  vec3 a = normalize(cross(vec3(0.0, 1.0, 0.0), uLuna) + 1e-5), b = cross(uLuna, a); float rl = 0.0045 * uGrande; vec2 p = vec2(dot(d, a), dot(d, b)) / rl; float q = dot(p, p), dentro = dot(d, uLuna) > 0.0 ? smoothstep(1.06, 0.94, q) : 0.0;
+  vec3 n = a * p.x + b * p.y - uLuna * sqrt(max(0.0, 1.0 - q)); float luz = smoothstep(-0.04, 0.22, dot(n, uSol)), mar = smoothstep(0.42, 0.62, 0.65 * ru(p * 1.9 + 11.0) + 0.35 * ru(p * 5.0 + 3.0));
+  vec3 piedra = vec3(0.95, 0.93, 0.86) * (0.62 + 0.38 * mar) * luz + vec3(0.02, 0.025, 0.035);
+  float al = acos(clamp(dot(d, uLuna), -1.0, 1.0)), claro = 0.5 - 0.5 * dot(uLuna, uSol); col = mix(col, mix(piedra, col + piedra * 0.4, uDia), dentro) + vec3(0.30, 0.36, 0.46) * 0.16 * claro * exp(-al * 14.0) * (1.0 - uDia) * (1.0 - dentro);
+  // modo flujo: el borde que recibe luz se enciende; del sol sale una corona que se mueve como aceite
+  float an = atan(dot(d, cross(uSol, vec3(0.0, 1.0, 0.0))), d.y - uSol.y), x = as / rs, o = ru(vec2(an * 2.6 + 9.0, x * 0.5 - t * 0.12)) * 0.6 + ru(vec2(an * 5.1 + 30.0, x * 1.1 - t * 0.2)) * 0.4;
+  o = mix(o, ru(vec2(x * 0.5 - t * 0.12, 7.0)), smoothstep(2.7, 3.1416, abs(an)));
+  vec3 aceite = mix(vec3(1.0, 0.42, 0.12), mix(vec3(1.0, 0.85, 0.35), vec3(0.85, 0.30, 0.75), smoothstep(0.45, 0.75, o)), smoothstep(0.25, 0.6, o));
+  vec3 flujo = aceite * ((exp(-abs(x - 1.0) * 7.0) + smoothstep(1.0, 1.3, x) * exp(-(x - 1.0) * (0.55 + 1.3 * o)) * 0.75 * o));
+  float s = sqrt(q); if (dot(d, uLuna) > 0.0) flujo += vec3(0.62, 0.90, 0.95) * (exp(-abs(s - 1.0) * 14.0) * (0.12 + 0.88 * smoothstep(-0.25, 0.3, dot(a * p.x + b * p.y, uSol) / max(s, 0.01) + 0.9 * (claro - 0.5))) + dentro * luz * (0.10 + 0.42 * smoothstep(0.55, 0.95, sin(p.y * 22.0 + 3.0 * mar))) + 0.10 * claro * exp(-max(0.0, s - 1.0) * 0.8) * step(1.0, s));
+  gl_FragColor = vec4(mix(flujo * suelo, col, uReal) * uVer, uReal * uVer);
+}`;
+const pasa = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+export class Cielo {
+  malla: any; ahora: any = null; ver = 0; private U: any; private clave = "";
+  constructor(E: any) {
+    this.U = { uSol: { value: new THREE.Vector3(0, -1, 0) }, uLuna: { value: new THREE.Vector3(0, 1, 0) }, uReal: { value: 0 }, uVer: { value: 0 }, uDia: { value: 0 }, uOcaso: { value: 0 }, uGrande: { value: 3 }, t: E.t, uHorizonte: { value: new THREE.Color(0, 0, 0) }, tRuido: { value: texturaRuido() } };
+    this.malla = new THREE.Mesh(new THREE.SphereBufferGeometry(1, 48, 32), new THREE.ShaderMaterial({ vertexShader: CIELO_VS, fragmentShader: CIELO_FS, uniforms: this.U, side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
+    this.malla.frustumCulled = false; this.malla.renderOrder = -60; this.malla.name = "cielo";
+  }
+  /** el momento que se muestra: ahora, o el que eligió la persona */
+  momento(num: (n: string, d: number) => number): number {
+    const h = num("hora", -1), z = num("huso", -3) * 3600000, ya = Date.now() + Math.round(num("dias", 0)) * 86400000; if (h < 0) return ya; return Math.floor((ya + z) / 86400000) * 86400000 + Math.min(24, h) * 3600000 - z;
+  }
+  /** cada cuadro. `E` = entorno de la escena: de acá sale la luz del terreno */
+  cuadro(num: (n: string, d: number) => number, E: any, muestra: boolean) {
+    const U = this.U, v = this.ver = muestra ? pasa(0, 1, num("cielo", 0)) : 0, re = Math.max(0, Math.min(1, num("realista", 0))); this.malla.visible = v > .001; U.uVer.value = v; U.uReal.value = re; U.uGrande.value = Math.max(1, Math.min(12, num("luna_tamano", 3)));
+    const m = this.momento(num), la = num("latitud", -34.6), lo = num("longitud", -58.4), k = [Math.round(m / 5000), la, lo].join(); if (k != this.clave) { this.clave = k; const A = this.ahora = astros(m, la, lo); U.uSol.value.fromArray(A.sol); U.uLuna.value.fromArray(A.luna); U.uDia.value = pasa(-.12, .22, A.sol[1]); U.uOcaso.value = Math.exp(-Math.pow((A.sol[1] - .02) / .13, 2)); }
+    const A = this.ahora, d = U.uDia.value, oc = U.uOcaso.value, hay = pasa(-.03, .12, A.luna[1]), cl = A.fase * hay, di = E.luna.dir.value, x = (de: any, a: number[], q: number) => de.value.setRGB(de.base[0] + (a[0] - de.base[0]) * q, de.base[1] + (a[1] - de.base[1]) * q, de.base[2] + (a[2] - de.base[2]) * q);
+    di.set(-.46, .66, .59).lerp(new THREE.Vector3(A.luna[0] * hay, A.luna[1] * hay + (1 - hay), A.luna[2] * hay).normalize(), v).normalize(); const nk = (.22 + 1.0 * cl) * (1 - d), su = pasa(-.02, .12, A.sol[1]);
+    x(E.luna.col, [1.35 * nk, 1.42 * nk, 1.5 * nk], v); E.sol.dir.value.copy(U.uSol.value); x(E.sol.col, [1.9 * su, (.95 + .8 * d) * su, (.45 + 1.0 * d) * su], v);
+    U.uHorizonte.value = E.horizonte.value; x(E.ambiente, [.24 + .10 * cl + .42 * d + .30 * oc, .31 + .11 * cl + .52 * d + .16 * oc, .48 + .12 * cl + .66 * d + .16 * oc], v); x(E.horizonte, [.010 + .30 * d + .12 * oc, .015 + .39 * d + .06 * oc, .028 + .48 * d + .06 * oc], v);
+  }
+  /** cuánto se ven las estrellas */
+  estrellas(): number { return 1 - this.ver * this.U.uReal.value * Math.min(1, this.U.uDia.value * 1.6); }
+}

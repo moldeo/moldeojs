@@ -1,3 +1,4 @@
+import { Cielo } from "./bosque3d-cielo";
 import { moEscena, SOPLO } from "../../app/mo-escena";
 import { Vivero } from "./bosque3d-vivero";
 import { Relieve } from "./bosque3d-relieve";
@@ -255,8 +256,10 @@ export class moEffectBosque3d extends MO.moEffect {
   private viv = new Vivero(this.escena);
   /** `arboles_fractales` 1 = los árboles los hacen las especies de Partículas Fractales (bosque3d-vivero.ts); 0 = los de siempre */
   private fractal(): boolean { return this.num("arboles_fractales", 0) > .5 && Object.keys(this.viv.especies()).length > 0; }
+  cielo: Cielo = null; private estrellas: any = null;
   private dirigir(R: any) {
     const E = this.escena, v = this.piso3 = this.plantado || !this.datos ? 0 : Math.max(0, Math.min(2, this.num("piso_fractal", 0))), si = v > .01; E.entorno.niebla = this.un.niebla; E.entorno.t = this.un.t; E.entorno.fino = this.un.fino;
+    if (!this.cielo) { this.cielo = new Cielo(this.un); this.Scene.add(this.cielo.malla); } this.cielo.cuadro((n, d) => this.num(n, d), E.entorno, !this.plantado && !!this.datos); if (this.estrellas) this.estrellas.opacity = this.cielo.estrellas();
     if (si || this.fractal() && this.datos) { const k = this.relieve + JSON.stringify(this.lomas); if (k != this.relieveK) { this.relieveK = k; if (!this.relieveTx) this.relieveTx = new Relieve(84); this.relieveTx.generar(R, this.lomas, this.relieve); E.texturas.relieve = { t: this.relieveTx.salida.texture, ancho: 84 }; } }
     for (const n of Object.keys(E.hijos)) { const h: any = E.hijos[n]; if (h.esEspecie && h.esEspecie()) { h.prendido = this.num("arboles_fractales", 0) > .5; continue; } if (si && !h.prendido) h.reset(); h.prendido = si; h.realista = this.num("realista", 0); h.intensidad = v * Math.max(0, Math.min(2, this.num("relieve_luz", 1))); if (h.grupo) { if (h.grupo.parent != this.Scene) this.Scene.add(h.grupo); h.grupo.visible = si; } }
   }
@@ -394,7 +397,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const e: number[] = [], r = azar(7);
     for (let i = 0; i < 900; i++) { const a = r() * 6.283, h = Math.acos(r()), k = 90; e.push(Math.sin(h) * Math.cos(a) * k, Math.cos(h) * k, Math.sin(h) * Math.sin(a) * k); }
     const pm = (c: number, z: number) => new THREE.PointsMaterial({ color: c, size: z, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
-    const G = new THREE.Group(); G.add(new THREE.Points(this.geo({ position: [e, 3] }), pm(0x3b5563, .22))); G.name = "fondo"; this.Scene.add(G);
+    const G = new THREE.Group(); G.add(new THREE.Points(this.geo({ position: [e, 3] }), pm(0x3b5563, .22))); G.name = "fondo"; this.estrellas = (G.children[0] as any).material; this.Scene.add(G);
   }
 
   // ---------------------------------------------------------------- dibujo
@@ -754,7 +757,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["arboles_fractales", "0"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
