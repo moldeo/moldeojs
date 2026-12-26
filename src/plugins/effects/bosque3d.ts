@@ -40,10 +40,10 @@ function soplo(v: any, x: number, y: number, z: number, bx: number, by: number, 
   const h = Math.max(0, y - by), px = x - bx, pz = z - bz, f = (bx * .8 + bz * .6) * .22, k = .5 * (.55 + .45 * Math.sin(t * .55 - f) + .25 * Math.sin(t * 1.9 - f * 2)) * Math.pow(h * .25, 1.6);
   v.set(x + viento * .8 * k, y + viento * .13 * Math.hypot(px, pz) * Math.min(1, h * .4) * Math.sin(t * 1.4 + px * .9 - pz * .7 - f), z + viento * .6 * k);
 }
-/** la misma BRISA de mo-escena.ts, para lo que cuelga de un árbol de Partículas Fractales */
+/** la misma BRISA de particlesfractalgpu.ts, para lo que cuelga de la PUNTA de una rama (recorrido 1) */
 function brisa(v: any, x: number, y: number, z: number, bx: number, by: number, bz: number, t: number, viento: number) {
-  const h = Math.max(0, y - by), px = x - bx, pz = z - bz, f = (bx * .8 + bz * .6) * .22, k = .10 * (.55 + .45 * Math.sin(t * .4 - f)) * Math.pow(h * .25, 1.6);
-  v.set(x + viento * .8 * k, y + viento * .022 * Math.hypot(px, pz) * Math.min(1, h * .3) * Math.sin(t * .7 - f + px * .12 - pz * .09), z + viento * .6 * k);
+  const px = x - bx, py = y - by, pz = z - bz, k = viento * Math.hypot(px, py, pz), f = (bx * .8 + bz * .6) * .22 + px * .10 + pz * .07, e = .055 * (.5 + .5 * Math.sin(t * .45 - f)) * k;
+  v.set(x + .8 * e, y + .018 * Math.sin(t * .8 - f * 1.3) * k, z + .6 * e);
 }
 /** curvas de nivel: se pierden con la distancia, como todo lo demás */
 const VN = `uniform float g;uniform vec3 c,tinte;varying vec3 v;${BR}void main(){vec4 q=modelViewMatrix*vec4(position,1.);v=c*tinte*g*bruma(-q.z*1.3);gl_Position=projectionMatrix*q;}`;
@@ -258,7 +258,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private dirigir(R: any) {
     const E = this.escena, v = this.piso3 = this.plantado || !this.datos ? 0 : Math.max(0, Math.min(2, this.num("piso_fractal", 0))), si = v > .01; E.entorno.niebla = this.un.niebla; E.entorno.t = this.un.t; E.entorno.fino = this.un.fino;
     if (si || this.fractal() && this.datos) { const k = this.relieve + JSON.stringify(this.lomas); if (k != this.relieveK) { this.relieveK = k; if (!this.relieveTx) this.relieveTx = new Relieve(84); this.relieveTx.generar(R, this.lomas, this.relieve); E.texturas.relieve = { t: this.relieveTx.salida.texture, ancho: 84 }; } }
-    for (const n of Object.keys(E.hijos)) { const h: any = E.hijos[n]; if (h.esEspecie && h.esEspecie()) { h.prendido = this.num("arboles_fractales", 0) > .5; continue; } if (si && !h.prendido) h.reset(); h.prendido = si; h.intensidad = v * Math.max(0, Math.min(2, this.num("relieve_luz", 1))); if (h.grupo) { if (h.grupo.parent != this.Scene) this.Scene.add(h.grupo); h.grupo.visible = si; } }
+    for (const n of Object.keys(E.hijos)) { const h: any = E.hijos[n]; if (h.esEspecie && h.esEspecie()) { h.prendido = this.num("arboles_fractales", 0) > .5; continue; } if (si && !h.prendido) h.reset(); h.prendido = si; h.realista = this.num("realista", 0); h.intensidad = v * Math.max(0, Math.min(2, this.num("relieve_luz", 1))); if (h.grupo) { if (h.grupo.parent != this.Scene) this.Scene.add(h.grupo); h.grupo.visible = si; } }
   }
   /** qué tan a la vista está el relieve (FCA 26-dic, #172): 0 = no se dibuja. No rehace nada */
   private verRelieve() {
