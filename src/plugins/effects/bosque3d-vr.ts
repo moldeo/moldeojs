@@ -72,6 +72,26 @@ class Fila {
   en(uv: any): string { const x = uv.x * this.cv.width, q = this.cajas.filter((c) => c.id && x >= c.x && x <= c.x + c.w)[0]; return q ? q.id : ""; }
 }
 
+/** los mismos botones en círculo, alrededor de la muñeca (FCA 26-dic: «en círculo», «no ser tan cuadrados»). Lo que no es botón (id "") va escrito en el centro */
+class Aro {
+  malla: any; cajas: any[] = []; private cv = document.createElement("canvas"); private tex: any; private clave = "";
+  constructor(private metros: number) {
+    this.cv.width = this.cv.height = 1000; this.tex = new THREE.CanvasTexture(this.cv); this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
+    this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.malla.renderOrder = 23; this.malla.frustumCulled = false; this.malla.visible = false;
+  }
+  tam(k: number) { this.malla.scale.set(this.metros * k, this.metros * k, 1); }
+  pintar(L: any[], sobre: any[]) {
+    const k = JSON.stringify([L, sobre]); if (k == this.clave) return; this.clave = k; const c = this.cv.getContext("2d"), B = L.filter((b) => b.id), n = Math.max(B.length, 5), R = 365, r = Math.min(128, R * Math.sin(Math.PI / n) * .94);
+    c.clearRect(0, 0, 1000, 1000); c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 2; c.strokeStyle = "rgba(143,240,216,.35)"; c.beginPath(); c.arc(500, 500, R, 0, 7); c.stroke();
+    const texto = (t: string, x: number, y: number, ancho: number, px: number) => { const P: string[] = []; for (const w of t.split(" ")) if (P.length && (P[P.length - 1] + " " + w).length <= 9) P[P.length - 1] += " " + w; else P.push(w); do c.font = "600 " + px + FUENTE; while (P.some((q) => c.measureText(q).width > ancho) && --px > 18); P.forEach((q, i) => c.fillText(q, x, y + (i - (P.length - 1) / 2) * px * 1.12)); };
+    this.cajas = B.map((b, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / B.length; return { id: b.id, x: 500 + R * Math.cos(a), y: 500 + R * Math.sin(a), r }; });
+    B.forEach((b, i) => { const q = this.cajas[i], ap = sobre.indexOf(b.id) >= 0; c.beginPath(); c.arc(q.x, q.y, r - 4, 0, 7); c.fillStyle = b.on ? "#e8f7c8" : ap ? "#1f4a47" : "rgba(11,21,27,.92)"; c.fill(); c.lineWidth = ap ? 9 : 4; c.strokeStyle = ap ? "#8ff0d8" : "#2f5a58"; c.stroke(); c.fillStyle = b.on ? "#10200a" : b.rojo ? "#ffb3a4" : "#eef9f6"; texto(b.t, q.x, q.y, r * 1.62, 46); });
+    const m = L.filter((b) => !b.id)[0]; if (m) { c.beginPath(); c.arc(500, 500, B.length ? R - r - 12 : 330, 0, 7); c.fillStyle = "rgba(11,21,27,.92)"; c.fill(); c.fillStyle = m.rojo ? "#ffb3a4" : "#eef9f6"; texto(m.t, 500, 500, B.length ? (R - r) * 1.5 : 520, B.length ? 46 : 60); }
+    this.tex.needsUpdate = true;
+  }
+  en(uv: any): string { const x = uv.x * 1000, y = (1 - uv.y) * 1000, q = this.cajas.filter((c) => Math.hypot(c.x - x, c.y - y) <= c.r)[0]; return q ? q.id : ""; }
+}
+
 /** LA ABEJA (FCA 26-dic: «que la abeja también sea paramétrica», partículas fractales y no un dibujo literal): un árbol de divisiones, cada célula sale de su madre,
  *  plegado en abdomen, tórax, cabeza y alas. Cada célula guarda además su lugar en una nube: `forma` 0 = nube, 1 = cuerpo. Todas las abejas comparten la geometría */
 const AV = `attribute vec3 nube,c;attribute float ala,ge,f;uniform float t,forma,bate,luz,px;varying vec3 v;void main(){float a=t*.7+f*6.28;vec3 n=nube+.07*vec3(sin(a*2.+f*9.),cos(a*1.7+f*23.),sin(a*1.3+f*41.));vec3 q=position;float w=sign(ala)*bate,s=sin(w),k=cos(w);if(ala!=0.)q=vec3(q.x*k-(q.y-.1)*s,.1+q.x*s+(q.y-.1)*k,q.z);float m=clamp(forma*1.5-ge*.5,0.,1.);vec4 e=modelViewMatrix*vec4(mix(n,q,m*m*(3.-2.*m)),1.);v=c*luz*(.55+.45*sin(t*3.+f*30.))*(ES)*clamp(1.7/-e.z,.07,1.);gl_PointSize=clamp(px*9./-e.z,1.5,7.);gl_Position=projectionMatrix*e;}`;
@@ -102,8 +122,16 @@ export class BosqueVR {
   private rumbo: number = null; private sobre: any[] = [null, null]; private pagina: any = null; private consulta = 0;
   private com: any = null; private pedirFoto = false; private aviso: any = null; private camFoto = new THREE.PerspectiveCamera(70, FW / FH, .05, 1000); private rayo3 = new THREE.Raycaster(); private codigo: Codigo = null; private cine: Cine = null; private luz = new Fila(.80); private hubo = false; private saliendo = 0; private elige: any = null; private usado = false;
 
+  /** el aro de la muñeca: `mano` = la contraria a la última que apretó el gatillo (1 izquierda); `abre` 0..1 */
+  private aro = new Aro(.25); private mano = 1; private abre = 0; private mirando = 0;
+  private muneca(vr: any, L: any[], ids: any[], p: any, d: any, dt: number) {
+    const Q = vr.rayos(), q = Q[this.mano], m = this.aro.malla; let ve = false; const h = new THREE.Vector3();
+    if (q && Q[1 - this.mano] && L.length) { h.copy(q.de).addScaledVector(q.hacia, -.06); const v = h.clone().sub(p), l = v.length(), a = v.angleTo(d), otra = this.sobre[1 - this.mano]; ve = l < (this.abre ? .85 : .7) && (a < (this.abre ? .62 : .38) || !!(otra && otra.aro)); }
+    this.mirando = ve ? this.mirando + dt : 0; const meta = ve && (this.abre > 0 || this.mirando > .25) ? 1 : 0; this.abre = meta ? Math.min(1, this.abre + dt * 6) : ve ? this.abre : Math.max(0, this.abre - dt * 8); m.visible = this.abre > 0 && !!q; if (!m.visible) { this.abre = 0; return; }
+    if (L.length) this.aro.pintar(L, ids); this.aro.tam(.4 + .6 * this.abre); if (ve) { const n = p.clone().sub(h).normalize(); h.addScaledVector(n, .03); if (this.abre < .3) m.position.copy(h); else m.position.lerp(h, 1 - Math.exp(-dt * 14)); } m.lookAt(p);
+  }
   /** B = el efecto bosque3d */
-  constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); }
+  constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); }
 
   /** ¿el servidor deja comentar a esta persona? Se pregunta una vez, sólo donde hay casco */
   private preguntar(vr: any) {
@@ -115,14 +143,16 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.saliendo = 0; this.elige = null; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) this.G.parent.remove(this.G); this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) this.G.parent.remove(this.G); this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
   /** ¿el rayo de la mano `i` toca algo de esta interfaz? */
   rayo(vr: any, i: number, q: any): boolean {
     this.sobre[i] = null; if (!this.G.parent) return false; this.rayo3.set(q.de, q.hacia);
-    const toca = (m: any) => m && m.visible ? this.rayo3.intersectObject(m)[0] : null, fila = this.com ? this.pie : this.mesa, a = toca(fila.malla), e = this.com && toca(this.arriba.malla);
+    const toca = (m: any) => m && m.visible ? this.rayo3.intersectObject(m)[0] : null;
+    if (this.aro.malla.visible && !this.com) { if (i == this.mano) { vr.largo(i, .02, false); return true; } const u = toca(this.aro.malla); if (u && Math.hypot(u.uv.x - .5, u.uv.y - .5) < .5) { this.sobre[i] = { id: this.aro.en(u.uv), aro: true }; vr.largo(i, u.distance, !!this.sobre[i].id); return true; } }
+    const fila = this.com ? this.pie : this.mesa, a = toca(fila.malla), e = this.com && toca(this.arriba.malla);
     if (a) { this.sobre[i] = { id: fila.en(a.uv) }; vr.largo(i, a.distance, !!this.sobre[i].id); return true; }
     if (e) { this.sobre[i] = { id: this.arriba.en(e.uv) }; vr.largo(i, e.distance, !!this.sobre[i].id); return true; }
     const f = this.com && toca(this.foto); if (f) { this.sobre[i] = { uv: f.uv }; vr.largo(i, f.distance, true); return true; }
@@ -133,6 +163,7 @@ export class BosqueVR {
   /** gatillo de la mano `i`; true = era para esta interfaz (no se salta ni se abre nada más) */
   tocar(i: number): boolean {
     const s = this.sobre[i]; if (this.com) { if (s && s.id) this.hacer(s.id); return true; }
+    if (this.aro.malla.visible && (i == this.mano || (s && s.aro))) { if (i != this.mano && s && s.id) this.hacer(s.id); return true; } this.mano = 1 - i;
     if (this.codigo.prendido && !(s && s.id)) { this.codigo.completo = !this.codigo.completo; return true; }
     if (!s) return false; if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.id) this.hacer(s.id); return true;
   }
@@ -255,7 +286,7 @@ export class BosqueVR {
       const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (k.conVoz ? "" : " sin sonido") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; L.length = 0; L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" });
       const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + "  A = terminar" : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");
     }
-    if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids);
+    if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; }
     if (c && c.lee) { c.lee.cuadro(now); this.pie.malla.visible = true; this.pie.pintar(c.lee.botones(), ids); if (this.foto.position.distanceTo(p) > 4) this.cerrarComentario(); }
     else if (c) {
       if (!c.video) this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
