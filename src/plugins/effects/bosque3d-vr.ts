@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { azar } from "./bosque3d-arbol";
 import { Codigo } from "./bosque3d-codigo";
+import { animal, Especie, HECHO, NOMBRE, VUELO } from "./bosque3d-animales";
 import { Lector } from "./bosque3d-lector";
 import { Texto } from "./bosque3d-texto";
 import { Cine, enTexto, VMAX } from "./bosque3d-video";
@@ -17,7 +18,7 @@ import { Cine, enTexto, VMAX } from "./bosque3d-video";
  *  CÓDIGO: bosque3d-codigo.ts (qué plugin, .cfg, función y parámetros hacen lo que se señala).
  * El micrófono se pide al comentar y se suelta siempre: al enviar, al cancelar, a los 3 minutos o al salir del casco.
  */
-const RUTA = "/my/studio/forest", SECCION = "forest.vr", MAXSEG = 180, FW = 1200, FH = 900, FUENTE = "px system-ui, 'DejaVu Sans', sans-serif";
+const RUTA = "/my/studio/forest", SECCION = "forest.vr", MAXSEG = 600, FW = 1200, FH = 900, FUENTE = "px system-ui, 'DejaVu Sans', sans-serif";
 const mmss = (s: number) => Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2);
 
 /** ruta json de Odoo */
@@ -102,31 +103,10 @@ class Aro {
   en(uv: any): string { const x = uv.x * 1000, y = (1 - uv.y) * 1000, q = this.cajas.filter((c) => Math.hypot(c.x - x, c.y - y) <= c.r)[0]; return q ? q.id : ""; }
 }
 
-/** LA ABEJA (FCA 26-dic: «que la abeja también sea paramétrica», partículas fractales y no un dibujo literal): un árbol de divisiones, cada célula sale de su madre,
- *  plegado en abdomen, tórax, cabeza y alas. Cada célula guarda además su lugar en una nube: `forma` 0 = nube, 1 = cuerpo. Todas las abejas comparten la geometría */
-const AV = `attribute vec3 nube,c;attribute float ala,ge,f;uniform float t,forma,bate,luz,px;varying vec3 v;void main(){float a=t*.7+f*6.28;vec3 n=nube+.07*vec3(sin(a*2.+f*9.),cos(a*1.7+f*23.),sin(a*1.3+f*41.));vec3 q=position;float w=sign(ala)*bate,s=sin(w),k=cos(w);if(ala!=0.)q=vec3(q.x*k-(q.y-.1)*s,.1+q.x*s+(q.y-.1)*k,q.z);float m=clamp(forma*1.5-ge*.5,0.,1.);vec4 e=modelViewMatrix*vec4(mix(n,q,m*m*(3.-2.*m)),1.);v=c*luz*(.55+.45*sin(t*3.+f*30.))*(ES)*clamp(1.7/-e.z,.07,1.);gl_PointSize=clamp(px*9./-e.z,1.5,7.);gl_Position=projectionMatrix*e;}`;
+/** los animales: la geometría está en bosque3d-animales.ts; acá, cómo se dibujan (nube ↔ cuerpo, aleteo con la punta que se demora) */
+const AV = `attribute vec3 nube,c;attribute float ala,ge,f;uniform float t,forma,bate,tarde,luz,px;varying vec3 v;void main(){float a=t*.7+f*6.28;vec3 n=nube+.07*vec3(sin(a*2.+f*9.),cos(a*1.7+f*23.),sin(a*1.3+f*41.));vec3 q=position;float w=sign(ala)*(bate+tarde*abs(q.x)),s=sin(w),k=cos(w);if(ala!=0.)q=vec3(q.x*k-(q.y-.03)*s,.03+q.x*s+(q.y-.03)*k,q.z);float m=clamp(forma*1.5-ge*.5,0.,1.);vec4 e=modelViewMatrix*vec4(mix(n,q,m*m*(3.-2.*m)),1.);v=c*luz*(.55+.45*sin(t*3.+f*30.))*(ES)*clamp(1.7/-e.z,.07,1.);gl_PointSize=clamp(px*9./-e.z,1.5,7.);gl_Position=projectionMatrix*e;}`;
 const AF = `varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}`;
 const AP = `varying vec3 v;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(v*(1.-smoothstep(.3,1.,r)),1.);}`;
-export function abejaFractal(apertura: number, gens: number): any {
-  const r = azar(77), ap = apertura * Math.PI / 180, S: any[] = [], V3 = THREE.Vector3;
-  const nube = () => { const a = r() * 6.283, h = 2 * r() - 1, d = .42 * Math.pow(r(), .5), q = Math.sqrt(1 - h * h); return [Math.cos(a) * q * d, h * d * .8, Math.sin(a) * q * d]; };
-  // una rama: avanza, se divide en dos y cada división gira el plano; `cabe` la mantiene dentro de su órgano
-  const crece = (p: any, n: number[], d: any, eje: any, largo: number, g: number, G: number, ala: number, col: (g: number, q: any) => number[], cabe: (q: any) => void, giro: number, k: number) => {
-    if (g >= G) return; for (const s of [-1, 1]) {
-      const e = d.clone().applyAxisAngle(eje, s * ap * (.75 + .5 * r())).normalize(), q = p.clone().addScaledVector(e, largo * (.8 + .4 * r())); cabe(q); const m = nube(), f = r(); S.push({ p, q, n, m, ala, ge: g / G, f, c: col(g / G, q) });
-      crece(q, m, e, eje.clone().applyAxisAngle(e, giro).normalize(), largo * k, g + 1, G, ala, col, cabe, giro, k);
-    }
-  };
-  const elip = (z0: number, rz: number, rr: number) => (q: any) => { const u = Math.max(-1, Math.min(1, (q.z - z0) / rz)), R = rr * Math.sqrt(1 - u * u) + .006, l = Math.hypot(q.x, q.y) || 1e-6; q.z = z0 + u * rz; const e = Math.max(.62, Math.min(1, l / R)) * R / l; q.x *= e; q.y *= e; };
-  const franja = (g: number, q: any) => { const b = .5 + .5 * Math.sin(q.z * 42); return [.30 + .75 * b, .17 + .52 * b, .07 + .10 * b]; }, G = Math.max(2, Math.min(8, Math.round(gens)));
-  crece(new V3(0, 0, .12), nube(), new V3(0, 0, -1), new V3(1, 0, 0), .17, 0, G, 0, franja, elip(-.14, .30, .19), 1.57, .80);   // abdomen
-  crece(new V3(0, 0, .12), nube(), new V3(0, 0, 1), new V3(0, 1, 0), .09, 0, Math.max(1, G - 2), 0, () => [.85, .55, .20], elip(.24, .13, .15), 1.57, .78);   // tórax
-  crece(new V3(0, .02, .38), nube(), new V3(0, .2, 1), new V3(0, 1, 0), .06, 0, Math.max(1, G - 3), 0, () => [.75, .48, .18], elip(.44, .08, .10), 1.57, .8);   // cabeza
-  for (const s of [-1, 1]) for (const [z, a, l] of [[.24, .18, .155], [.10, -.55, .115]]) crece(new V3(s * .06, .10, z), nube(), new V3(s, 0, a).normalize(), new V3(0, 1, 0), l, 0, Math.max(2, G - 1), s, (g: number) => [.30 + .2 * g, .70 + .1 * g, .68], () => { /* las alas son planas: no hay órgano que las encierre */ }, 0, .76);
-  const at = (o: any[], tam: number, ambos: boolean) => { const g = new THREE.BufferGeometry(), F: any = { position: [], nube: [], c: [], ala: [], ge: [], f: [] }; for (const x of o) for (const k of ambos ? [0, 1] : [1]) { const q = k ? x.q : x.p, n = k ? x.m : x.n; F.position.push(q.x, q.y, q.z); F.nube.push(n[0], n[1], n[2]); F.c.push(x.c[0], x.c[1], x.c[2]); F.ala.push(x.ala); F.ge.push(x.ge); F.f.push(x.f); } for (const n of Object.keys(F)) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(F[n]), /position|nube|^c$/.test(n) ? 3 : 1)); return g; };
-  return { hilos: at(S, 1, true), puntas: at(S, 1, false), celulas: S.length };
-}
-
 export class BosqueVR {
   private G: any = new THREE.Group(); private mesa = new Fila(.30, true); private pie = new Fila(.80, true); private bajo = new Fila(.55, true); private enj: any = new THREE.Group(); private arriba = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
   private rumbo: number = null; private sobre: any[] = [null, null]; private pagina: any = null; private consulta = 0;
@@ -176,6 +156,7 @@ export class BosqueVR {
     if (e) { this.sobre[i] = { id: this.arriba.en(e.uv) }; vr.largo(i, e.distance, !!this.sobre[i].id); return true; }
     const f = this.com && toca(this.foto); if (f) { this.sobre[i] = { uv: f.uv }; vr.largo(i, f.distance, true); return true; }
     if (this.com) { vr.largo(i, 3, false); return true; }
+    const co = toca(this.codigo.malla), ci = co && this.codigo.en(co.uv); if (co && this.codigo.cajas.length) { this.sobre[i] = { panel: true, parte: ci }; vr.largo(i, co.distance, !!ci); return true; }
     let m = .10, k: any = null; for (const b of this.abejas) { const v = b.o.position.clone().sub(q.de), g = v.length() > LEJOS ? 9 : v.angleTo(q.hacia); if (g < Math.max(m, .16 / v.length())) { m = Math.min(m, g); k = b; } }
     if (k) { this.sobre[i] = { abeja: k }; vr.largo(i, k.o.position.distanceTo(q.de), true); return true; } return false;
   }
@@ -184,6 +165,7 @@ export class BosqueVR {
     if (this.dedo[i]) return true;   // esa mano ya está tocando un botón
     const s = this.sobre[i]; if (this.com) { if (s && s.id) this.hacer(s.id); return true; }
     if (this.aro.malla.visible && (i == this.mano || (s && s.aro))) { if (i != this.mano && s && s.id) this.hacer(s.id); return true; }
+    if (this.codigo.prendido && s && s.panel) { this.codigo.elegir(s.parte); return true; } if (this.codigo.prendido && s && s.abeja) { this.codigo.fijar(s.abeja); return true; }
     if (this.codigo.prendido && !(s && s.id)) { this.codigo.completo = !this.codigo.completo; return true; }
     if (!s) return false; if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.id) this.hacer(s.id); return true;
   }
@@ -326,42 +308,43 @@ export class BosqueVR {
     if (c && c.lee) { c.lee.cuadro(now); this.pie.malla.visible = true; this.pie.pintar(c.lee.botones(), ids); if (this.foto.position.distanceTo(p) > 4) this.cerrarComentario(); }
     else if (c) {
       if (!c.video) this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
-      const t = c.envia ? "Enviando…" : c.error ? c.error : c.video ? "Video " + mmss(v.segundos()) + (v.estado == "muda" ? " sin sonido" : "") : v.estado == "graba" ? "● " + mmss(s) + (c.trazos.length ? "" : "  Hablá y dibujá con el gatillo") : v.estado == "lista" ? "Audio " + mmss(s) : v.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Sin micrófono: va la foto";
+      const t = c.envia ? "Enviando…" : c.error ? c.error : c.video ? "Video " + mmss(v.segundos()) + (v.estado == "muda" ? " sin sonido" : "") : v.estado == "graba" ? "● " + mmss(s) + (s > MAXSEG - 60 ? "  Se corta en " + mmss(MAXSEG - s) : c.trazos.length ? "" : "  Hablá y dibujá con el gatillo") : v.estado == "lista" ? "Audio " + mmss(s) : v.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Sin micrófono: va la foto";
       const F: any[] = [{ id: "", t, rojo: v.estado == "graba" || !!c.error }]; if (!c.envia) { F.push({ id: "enviar", t: c.error ? "Reintentar" : "Enviar", on: true }); if (c.trazos.length) F.push({ id: "borrar", t: "Borrar dibujo" }); F.push({ id: "cancelar", t: c.video ? "Descartar" : "Cancelar" }); }
       this.pie.malla.visible = true; this.pie.pintar(F, ids); this.arriba.malla.visible = !!c.en && !c.envia;
       if (c.en) this.arriba.pintar([{ id: "ancla", t: "Sobre: " + (!c.anclado ? "todo el Forest" : c.cual.length > 34 ? c.cual.slice(0, 32).trim() + "…" : c.cual), on: c.anclado }], ids);
     }
-    this.volar(hay && !c, p, d, dt, now); this.codigo.cuadro(vr, this.sobre.map((s) => s && s.abeja), r, p, now); if (c) this.codigo.malla.visible = false;
+    this.volar(hay && !c, p, d, dt, now); this.codigo.cuadro(vr, this.sobre.map((s) => s && s.abeja), r, p, now, this.sobre.map((s) => s && s.panel ? s.parte || "-" : "")); if (c) this.codigo.malla.visible = false;
   }
   /** el cartel se lee igual de cerca que de lejos */
   private escalaRot(l: number): number { return Math.max(1, l * .9); }
-  private molde: any = null; private bosqueAb: any = null;
+  private moldes: any = null; private bosqueAb: any = null;
   /** arma o rehace el enjambre: dos acompañan a quien camina; las demás rondan los árboles con comentarios o tareas, más cuanta más actividad reciente */
   private enjambre(p: any) {
-    const B = this.B, n = (k: string, d: number, a: number, b: number) => Math.max(a, Math.min(b, B.num(k, d))), ap = n("abeja_apertura", 28, 2, 90), ge = Math.round(n("abeja_generaciones", 6, 2, 8)), cu = n("abejas", 1, 0, 4), k = [ap.toFixed(1), ge, cu.toFixed(2), B.construidos].join();
-    if (this.bosqueAb === k) return; this.bosqueAb = k; for (const b of this.abejas) { this.enj.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.molde) { this.molde.hilos.dispose(); this.molde.puntas.dispose(); } if (cu <= 0) { this.molde = null; return; }
-    this.molde = abejaFractal(ap, ge); const r = azar(37), Q: any[] = []; for (let i = 0; i < Math.max(1, Math.round(2 * cu)); i++) Q.push({ de: null, rad: 2.4 + r() * 1.6, y: 3.3 + i * .7 });
-    for (const o of B.T) { const a = B.flores.filter((f: any) => f.o == o).reduce((s: number, f: any) => s + .4 + 2.2 * f.hu, 0); for (let i = 0; i < Math.min(5, Math.ceil(a * cu)); i++) Q.push({ de: o, rad: .9 + r() * 1.3, y: Math.max(3, o.A.alto * (.7 + .35 * r())) }); }
+    const B = this.B, n = (k: string, d: number, a: number, b: number) => Math.max(a, Math.min(b, B.num(k, d))), ap = n("abeja_apertura", 28, 2, 90), ge = Math.round(n("abeja_generaciones", 6, 2, 8)), cu = n("abejas", 1, 0, 4), cm = n("mariposas", 1, 0, 4), cc = n("colibries", 1, 0, 4), k = [ap.toFixed(1), ge, cu.toFixed(2), cm.toFixed(2), cc.toFixed(2), B.construidos].join();
+    if (this.bosqueAb === k) return; this.bosqueAb = k; for (const b of this.abejas) { this.enj.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.moldes) for (const e of Object.keys(this.moldes)) { this.moldes[e].hilos.dispose(); this.moldes[e].puntas.dispose(); } this.moldes = {}; if (cu + cm + cc <= 0) return;
+    const r = azar(37), Q: any[] = []; for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) for (let i = 0; i < Math.round(c); i++) Q.push({ e, de: null, rad: 1.9 + r() * 1.4, y: (e == "colibri" ? 3.2 : e == "mariposa" ? 3.5 : 4.1) + i * .6 });
+    // alrededor de los árboles: los comentarios traen abejas y las tareas mariposas, hasta que cada persona les ponga su palabra
+    for (const o of B.T) for (const [e, c] of [["abeja", cu], ["mariposa", cm]] as [Especie, number][]) { const a = B.flores.filter((f: any) => f.o == o && !!f.tarea == (e == "mariposa")).reduce((s: number, f: any) => s + .4 + 2.2 * f.hu, 0); for (let i = 0; i < Math.min(e == "abeja" ? 4 : 2, Math.ceil(a * c)); i++) Q.push({ e, de: o, rad: .9 + r() * 1.3, y: Math.max(3, o.A.alto * (.7 + .35 * r())) }); }
     if (B.plantado) for (const q of Q) { q.y = Math.min(q.y, (B.T[0] ? B.T[0].c.techo : 2.4) - .5) - .5 * r(); q.rad *= .5; }   // en el cuarto vuelan debajo del techo
     for (const q of Q.slice(0, 24)) {
-      const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, luz: { value: 1 }, px: B.un.px }, mat = (fs: string, es: string) => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: AV.replace("ES", es), fragmentShader: fs });
-      const o: any = new THREE.Group(), h = new THREE.LineSegments(this.molde.hilos, mat(AF, ".30+.45*forma")), u = new THREE.Points(this.molde.puntas, mat(AP, "1.1-.45*forma")); h.frustumCulled = u.frustumCulled = false; h.renderOrder = u.renderOrder = 12; o.add(h); o.add(u); this.enj.add(o);
-      const i = this.abejas.length; this.abejas.push({ o, U, de: q.de, a: i * 2.4 + r() * .5, rad: q.rad, y: q.y, w: (.16 + r() * .14) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, fo: .4, x: q.de ? q.de.x : p.x, z: q.de ? q.de.z : p.z, t: 0 });
+      const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, tarde: { value: 0 }, luz: { value: 1 }, px: B.un.px }, mat = (fs: string, es: string) => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: AV.replace("ES", es), fragmentShader: fs });
+      const M = this.moldes[q.e] = this.moldes[q.e] || animal(q.e, ap, ge), o: any = new THREE.Group(), h = new THREE.LineSegments(M.hilos, mat(AF, ".30+.45*forma")), u = new THREE.Points(M.puntas, mat(AP, "1.1-.45*forma")); h.frustumCulled = u.frustumCulled = false; h.renderOrder = u.renderOrder = 12; o.add(h); o.add(u); this.enj.add(o);
+      const i = this.abejas.length; this.abejas.push({ o, U, e: q.e, M, de: q.de, a: i * 2.4 + r() * .5, rad: q.rad, y: q.y, w: (.16 + r() * .14) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, fo: .4, x: q.de ? q.de.x : p.x, z: q.de ? q.de.z : p.z, t: 0 });
     }
   }
   private volar(hay: boolean, p: any, d: any, dt: number, now: number) {
-    if (hay) this.enjambre(p); const forma = Math.max(0, Math.min(1, this.B.num("abeja_forma", .5))), aleteo = Math.max(0, this.B.num("abeja_aleteo", 1)), tam = Math.max(.02, this.B.num("abeja_tamano", .42)) * (this.B.plantado ? .5 : 1);
+    if (hay) this.enjambre(p); const forma = Math.max(0, Math.min(1, this.B.num("abeja_forma", .9))), aleteo = Math.max(0, this.B.num("abeja_aleteo", 1)), tam = Math.max(.02, this.B.num("abeja_tamano", .42)) * (this.B.plantado ? .5 : 1);
     if (!this.rot && this.abejas.length) { this.rot = new Fila(.45); this.G.add(this.rot.malla); }
     let vista: any = null, mejor = 1; const v = new THREE.Vector3();
     for (const b of this.abejas) {
       b.o.visible = hay; if (!hay) continue; const l = v.copy(b.o.position).sub(p).length(), g = v.angleTo(d), ap = this.sobre.some((s) => s && s.abeja == b), mirada = b.t > 0 && l < LEJOS && (ap || g < (b.ve < .6 ? .20 : .13)); if (mirada && g < mejor) { mejor = ap ? 0 : g; vista = b; }
       b.ve += ((mirada ? .07 : 1) - b.ve) * (1 - Math.exp(-dt * (mirada ? 5 : 1.2))); b.t += dt * b.ve; const k = 1 - Math.exp(-dt * .5); if (!b.de) { b.x += (p.x - b.x) * k * b.ve; b.z += (p.z - b.z) * k * b.ve; }
-      const q = b.a + b.t * b.w, rr = b.rad + .5 * Math.sin(b.t * .43 + b.f), x = b.x + Math.cos(q) * rr, z = b.z + Math.sin(q) * rr, y = this.B.alto(x, z) + b.y + .22 * Math.sin(b.t * .9 + b.f) + .05 * Math.sin(b.t * 3.1); v.set(x, y, z);
-      const s = Math.sign(b.w); b.o.position.copy(v); b.o.rotation.set(0, Math.atan2(-Math.sin(q) * s, Math.cos(q) * s), 0); b.o.scale.setScalar(tam * (ap ? 1.25 : 1)); b.fo += ((mirada ? 1 : forma) - b.fo) * (1 - Math.exp(-dt * (mirada ? 2.2 : .8))); b.fase = (b.fase || 0) + dt * (10 + 50 * b.ve) * aleteo;   // mirarla la frena y le da forma
-      b.U.t.value += dt * (.3 + b.ve); b.U.forma.value = b.fo; b.U.bate.value = aleteo ? .2 + .7 * Math.sin(b.fase + b.f) : .15; b.U.luz.value = ap ? 1.5 : 1;
+      const V = VUELO[b.e], tr = b.t / 3, fr = tr - Math.floor(tr), li = b.e == "colibri" ? 3 * (Math.floor(tr) + (fr > .45 ? 1 : (fr / .45) * (fr / .45) * (3 - 2 * fr / .45))) : b.t, q = b.a + li * b.w, rr = b.rad + .5 * Math.sin(b.t * .43 + b.f), x = b.x + Math.cos(q) * rr, z = b.z + Math.sin(q) * rr, y = this.B.alto(x, z) + b.y + .22 * Math.sin(b.t * .9 + b.f) + .05 * Math.sin(b.t * 3.1); v.set(x, y, z);
+      const s = Math.sign(b.w); b.o.position.copy(v); b.o.rotation.set(-V.alza * (b.e == "colibri" ? .45 + .55 * Math.min(1, Math.max(0, fr - .3) * 3) : 1), Math.atan2(-Math.sin(q) * s, Math.cos(q) * s), b.e == "abeja" ? 0 : .10 * Math.sin(b.t * .7 + b.f), "YXZ"); b.o.scale.setScalar(tam * V.tam * (ap ? 1.25 : 1)); b.fo += ((mirada ? 1 : forma) - b.fo) * (1 - Math.exp(-dt * (mirada ? 2.2 : .8))); b.fase = (b.fase || 0) + dt * V.bate * (.25 + .75 * b.ve) * aleteo;   // mirarla la frena y le da forma
+      b.U.t.value += dt * (.3 + b.ve); b.U.forma.value = b.fo; const fa = b.fase + b.f; b.U.bate.value = aleteo ? V.base + V.amp * Math.sin(fa) : V.base; b.U.tarde.value = aleteo ? -V.flex * V.amp * Math.cos(fa) : 0; b.o.position.y -= tam * V.sube * Math.sin(fa) * 2; b.U.luz.value = ap ? 1.5 : 1;
     }
-    if (this.rot) { const m = this.rot.malla; m.visible = !!vista; if (vista) { this.rot.pintar([{ id: "", t: B_T(this.B.mirada) }], []); this.rot.medir(); m.position.copy(vista.o.position); m.position.y -= .26; m.rotation.set(0, Math.atan2(p.x - m.position.x, p.z - m.position.z), 0); m.scale.multiplyScalar(this.escalaRot(m.position.distanceTo(p))); } }
+    if (this.rot) { const m = this.rot.malla; m.visible = !!vista; if (vista) { this.rot.pintar([{ id: "", t: NOMBRE[vista.e] + " · " + (this.codigo.prendido ? "gatillo: cómo está " + HECHO[vista.e] : B_T(this.B.mirada)) }], []); this.rot.medir(); m.position.copy(vista.o.position); m.position.y -= .26; m.rotation.set(0, Math.atan2(p.x - m.position.x, p.z - m.position.z), 0); m.scale.multiplyScalar(this.escalaRot(m.position.distanceTo(p))); } }
   }
 }
 const LEJOS = 8;   // más lejos una abeja se ve, pero no tapa lo que se quiere señalar
-const B_T = (mirada: number) => mirada ? "Gatillo: volver a todo" : "Gatillo: modo abeja";
+const B_T = (mirada: number) => mirada ? "gatillo: volver a todo" : "gatillo: modo abeja";
