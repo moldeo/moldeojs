@@ -10,7 +10,17 @@ export const LENTE = { ancho: 72, baja: 0 };
 const esDeAdentro = (t: any): boolean => { const s = t.getSettings ? t.getSettings() : {}; return s.facingMode == "user" || /front|avatar|selfie|user/i.test(t.label || ""); };
 export class Fondo {
   v: any = document.createElement("video"); private constructor(private s: any) { this.v.srcObject = s; this.v.muted = true; this.v.playsInline = true; }
-  static pedir(): Promise<any> { return (navigator as any).mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 } } }); }
+  /**
+   * La cámara que ve el cuarto, EXIGIDA. En el Quest son dos permisos: con el de «cámara» solo, la lista trae nada más que la del avatar («camera 0, facing front») y un pedido con `ideal`
+   * la entrega sin avisar (le pasó a FCA el 26-dic). Con «Headset cameras» aparecen «camera 1» y «camera 2, facing back» (izquierda y derecha).
+   */
+  static pedir(): Promise<any> {
+    const M = (navigator as any).mediaDevices, q = (v: any) => M.getUserMedia({ video: { ...v, width: { ideal: 1280 }, height: { ideal: 960 } } });
+    return Fondo.afuera().then((L) => L.length ? q({ deviceId: { exact: L[L.length - 1].deviceId } }) : q({ facingMode: { exact: "environment" } }));
+  }
+  /** las cámaras que miran al cuarto; vacía si el navegador no las muestra (los nombres se ven sólo con permiso) */
+  static afuera(): Promise<any[]> { const M = (navigator as any).mediaDevices; return M && M.enumerateDevices ? M.enumerateDevices().then((L: any[]) => L.filter((d) => d.kind == "videoinput" && (/back|environment|passthrough/i.test(d.label) || /^camera 2 [12]$/i.test(d.label))), () => []) : Promise.resolve([]); }
+  static nombres(): Promise<string> { const M = (navigator as any).mediaDevices; return M && M.enumerateDevices ? M.enumerateDevices().then((L: any[]) => L.filter((d) => d.kind == "videoinput").map((d) => d.label || "?").join("; ") || "ninguna", () => "?") : Promise.resolve("?"); }
   static permiso(): Promise<string> { const n: any = navigator; if (!n.mediaDevices || !n.mediaDevices.getUserMedia || !n.permissions) return Promise.resolve("no"); return n.permissions.query({ name: "camera" }).then((e: any) => e.state, () => "no"); }
   /** null = no hay (sin permiso, sin cámara, o no es la de afuera): se graba igual, sin el cuarto */
   static abrir(avisa: (t: string) => void): Promise<Fondo> {

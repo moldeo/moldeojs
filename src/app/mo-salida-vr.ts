@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Fondo } from "../plugins/effects/bosque3d-fondo";
 import { calzar, leerCuartos, moCuarto, por } from "./mo-cuarto";
 import { moMano } from "./mo-manos";
 import { dejarDeMedir, medirSola } from "./mo-medida";
@@ -64,11 +65,14 @@ export class moSalidaVR {
       this.placa.insertBefore(b, this.placa.lastChild);
     }, () => 0);
     // la cámara del casco, sólo si hay modo cuarto: sin ella, la foto y el video salen sin la casa (FCA 26-dic, #177)
-    if (this.hayCuarto) n.permissions.query({ name: "camera" }).then((e: any) => {
-      this.avisar("permiso-camara=" + e.state); if (e.state != "prompt" || !this.placa) return; const b = document.createElement("button"); b.type = "button"; b.className = "mo-vr-cam"; b.textContent = this.es ? "Permitir la cámara para que tus videos muestren el cuarto" : "Allow the camera so your videos show the room";
-      b.style.cssText = "margin-top:12px;min-height:44px;padding:10px 24px;border:1px solid #7fe0d0;border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer";
-      b.onclick = () => n.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } }).then((s: any) => { const t = s.getVideoTracks()[0]; this.avisar("permitida=" + (t && t.label)); s.getTracks().forEach((t: any) => t.stop()); b.disabled = true; b.textContent = this.es ? "Cámara lista: se prende sólo al grabar" : "Camera ready: it turns on only while recording"; }, (x: any) => { this.avisar("permitida=no " + (x && x.name)); b.disabled = true; b.textContent = this.es ? "Sin cámara: los videos van a mostrar sólo el bosque" : "No camera: videos will show only the forest"; });
-      this.placa.insertBefore(b, this.placa.lastChild);
+    if (this.hayCuarto) Promise.all([n.permissions.query({ name: "camera" }), Fondo.afuera(), Fondo.nombres()]).then(([e, L, todas]: any[]) => {
+      this.avisar("permiso-camara=" + e.state + " " + todas); if (e.state == "denied" || L.length || !this.placa) return; const b = document.createElement("button"), a = document.createElement("div"); b.type = "button"; b.className = "mo-vr-cam"; b.textContent = this.es ? "Permitir la cámara para que tus videos muestren el cuarto" : "Allow the camera so your videos show the room";
+      b.style.cssText = "margin-top:12px;min-height:44px;padding:10px 24px;border:1px solid #7fe0d0;border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer"; a.className = "mo-vr-cam-ayuda"; a.setAttribute("role", "status"); a.style.cssText = "margin-top:10px;max-width:34em;line-height:1.45;display:none";
+      const listo = () => { b.disabled = true; b.textContent = this.es ? "Cámara lista: se prende sólo al grabar" : "Camera ready: it turns on only while recording"; a.style.display = "none"; };
+      const falta = () => { b.disabled = false; b.textContent = this.es ? "Ya la permití: probar otra vez" : "I allowed it: try again"; a.style.display = ""; a.textContent = this.es ? "Falta un permiso del casco. Tocá el candado, a la izquierda de la dirección, y en «Headset cameras» (cámaras del visor) elegí Permitir. Sin eso, los videos muestran sólo el bosque." : "One headset permission is missing. Tap the lock, left of the address, and set “Headset cameras” to Allow. Without it, videos show only the forest."; };
+      const mirar = (veces: number): Promise<boolean> => Fondo.afuera().then((q: any[]) => q.length ? true : veces ? new Promise<void>((si) => setTimeout(si, 500)).then(() => mirar(veces - 1)) : false);   // la lista puede tardar en ponerse al día
+      b.onclick = () => { b.disabled = true; Fondo.pedir().then((s: any) => { const t = s.getVideoTracks()[0]; this.avisar("permitida=" + (t && t.label)); s.getTracks().forEach((t: any) => t.stop()); listo(); }, (x: any) => mirar(5).then((hay) => { Fondo.nombres().then((q) => this.avisar("permitida=no " + (x && x.name) + " " + q)); if (hay) listo(); else falta(); })); };
+      this.placa.insertBefore(b, this.placa.lastChild); this.placa.insertBefore(a, this.placa.lastChild); if (e.state == "granted") falta();
     }, () => 0);
   }
   private cerrar(donde: HTMLElement) { if (!this.placa) return; const v = this.boton.style.display; this.boton.style.cssText = this.chico; this.boton.style.display = v; donde.appendChild(this.boton); if (this.boton2) { const u = this.boton2.style.display; this.boton2.style.cssText = this.chico2; this.boton2.style.display = u; donde.appendChild(this.boton2); } donde.removeChild(this.placa); this.placa = null; }
@@ -99,7 +103,15 @@ export class moSalidaVR {
    */
   mudar(real: boolean) {
     const s = this.sesion; if (!s || this.real == real) return; const t0 = Date.now(); this.avisar("muda=" + (real ? "cuarto" : "bosque"));
-    s.end().then(() => { this.entrar(real); const x = setInterval(() => { if (this.sesion || this.error || Date.now() - t0 > 8000) { clearInterval(x); this.avisar("mudo=" + (this.sesion ? "si " : "no ") + (Date.now() - t0)); } }, 100); }, (e: any) => { console.error("VR:", e); this.avisar("mudo=no-termina"); });
+    s.end().then(() => { this.entrar(real); let dicho = false; const x = setInterval(() => { const ms = Date.now() - t0; if (this.sesion) { clearInterval(x); this.pedirToque(null); this.avisar("mudo=si " + ms); return; } if (!this.toque && (this.error || ms > 1200)) { this.pedirToque(real); if (!dicho) { dicho = true; this.avisar("mudo=toque " + ms + " " + this.error); } } if (ms > 120000) { clearInterval(x); this.pedirToque(null); this.avisar("mudo=no"); } }, 100); }, (e: any) => { console.error("VR:", e); this.avisar("mudo=no-termina"); });
+  }
+
+  /** abrir una sesión exige un toque reciente, y el que se dio adentro del casco se gasta al cerrar la otra: se pide uno, grande y enseguida (en el Quest de FCA quedó 8 s sin decir nada) */
+  private toque: any = null;
+  private pedirToque(real: boolean) {
+    if (this.toque) { this.toque.remove(); this.toque = null; } if (real === null) return;
+    const b = this.toque = document.createElement("button"); b.type = "button"; b.className = "mo-vr-toque"; b.textContent = this.es ? (real ? "Tocá para entrar a tu cuarto" : "Tocá para volver al bosque") : (real ? "Tap to enter your room" : "Tap to go back to the forest");
+    b.style.cssText = "position:fixed;inset:0;z-index:60;width:100%;height:100%;border:0;background:#071016ee;color:#eafff9;font:600 34px system-ui,sans-serif;cursor:pointer"; b.onclick = () => { b.disabled = true; this.error = ""; this.entrar(real); setTimeout(() => { if (this.toque == b && !this.sesion) b.disabled = false; }, 1500); }; document.body.appendChild(b);
   }
 
   entrar(real = false) {
