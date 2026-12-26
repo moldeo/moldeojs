@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { azar } from "./bosque3d-arbol";
 import { Codigo } from "./bosque3d-codigo";
+import { Lector } from "./bosque3d-lector";
 import { Cine, enTexto, VMAX } from "./bosque3d-video";
 
 /**
@@ -9,6 +10,7 @@ import { Cine, enTexto, VMAX } from "./bosque3d-video";
  *  COMENTAR: foto de lo que se tiene enfrente + voz + dibujo con el gatillo sobre la foto. Se guarda como un comentario más del Studio
  *    (rutas de odoo_moldeo_editable). «Comentar» sale sólo si el servidor deja comentar a esa persona.
  *  GRABAR: A o X del control, o el menú: video de lo que se ve, con la voz (bosque3d-video.ts). Se mira ahí mismo y sale recién con «Enviar».
+ *  LEER: en la mirada abeja, los comentarios de a uno, con su foto, su video y su audio (bosque3d-lector.ts).
  *  ABEJAS: vuelan a distintas alturas; si se las mira van más lento, y con el gatillo sobre una se entra a la mirada abeja (y se vuelve).
  *  CÓDIGO: bosque3d-codigo.ts (qué plugin, .cfg, función y parámetros hacen lo que se señala).
  * El micrófono se pide al comentar y se suelta siempre: al enviar, al cancelar, a los 3 minutos o al salir del casco.
@@ -139,9 +141,11 @@ export class BosqueVR {
     if (id == "salir") { this.saliendo = performance.now() + 15000; return; } if (id == "quedarme") { this.saliendo = 0; return; }
     if (id == "si-salir") { this.saliendo = 0; const v = (window as any).moSalidaVR; if (v && v.sesion) v.sesion.end().catch((e: any) => console.error("bosque VR:", e)); return; }
     if (id == "todo") this.B.ponerMirada(0); else if (id == "abeja") this.B.ponerMirada(1);
+    else if (id == "leer") this.leer(null);
     else if (id == "comentar") { if (!this.aviso || this.aviso.fin) this.pedirFoto = true; }
     else if (!c || c.envia) return;
     else if (id == "cancelar") this.cerrarComentario();
+    else if (c.lee) { if (id == "sonar") c.lee.sonar(); else if (id == "antes" || id == "despues") c.lee.ir(c.lee.i + (id == "antes" ? -1 : 1)); }
     else if (id == "borrar") { c.trazos = []; c.sucio = true; }
     else if (id == "enviar") this.enviar(c);
   }
@@ -157,6 +161,13 @@ export class BosqueVR {
     const el: any = document.createElement("video"); el.src = URL.createObjectURL(b); el.loop = true; el.playsInline = true; el.play().catch(() => { el.muted = true; return el.play(); }).catch((e: any) => console.warn("bosque video:", e));
     const tex = new THREE.VideoTexture(el); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; const d = new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion);
     this.poner(tex, .70, this.B.cam.position, d); this.com = { video: el, tex, trazos: [], mano: [null, null], sucio: false, audio: enTexto(b).then((data) => ({ kind: "video", data, secs: Math.max(1, Math.round(q.largo)) })), voz: { estado: q.conVoz ? "lista" : "muda", cancelar: () => 0, segundos: () => q.largo, parar: () => 0 }, envia: false, error: "", lugar: donde }; this.B.cerrar3D();
+  }
+
+  // ------------------------------------------------------------ leer
+  /** los comentarios, de a uno. `s` = por cuál empezar (la flor que se tocó) */
+  leer(s: any): boolean {
+    const B = this.B, S = B.pendientes().filter((x: any) => x.s.t != "tarea"); if (this.com || this.cine || !S.length) return false; const l = new Lector(S, Math.max(0, S.findIndex((x: any) => x.s === s)), B);
+    this.poner(l.tex, .93, B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion)); this.com = { lee: l, tex: l.tex, trazos: [], mano: [null, null], voz: { cancelar: () => l.cortar() } }; B.cerrar3D(); return true;
   }
 
   // ------------------------------------------------------------ comentar
@@ -213,20 +224,21 @@ export class BosqueVR {
     const B = this.B, p = B.cam.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), hay = !!(B.datos && (B.datos.sueltas || B.datos.arboles.some((a: any) => a.senales)));
     this.hubo = true; if (this.G.parent != B.Scene) B.Scene.add(this.G);
     if (this.pedirFoto) try { this.tomar(); } catch (e) { console.error("bosque VR:", e); this.aviso = { t: "No se pudo tomar la foto", hasta: now + 3500 }; }
-    if (vr.tecla) { if (this.com && this.com.video) { /* ya terminó: decide con Enviar o Descartar */ } else this.grabar(); } if (this.cine) this.cine.cuadro(B, vr, [this.G, vr.rig], dt, now);
+    if (vr.tecla) { if (this.com && this.com.video) { /* ya terminó: decide con Enviar o Descartar */ } else { if (this.com && this.com.lee) this.cerrarComentario(); this.grabar(); } } if (this.cine) this.cine.cuadro(B, vr, [this.G, vr.rig], dt, now);
     const c = this.com, ids = this.sobre.map((s) => s && s.id).filter((s) => s);
     // la mesa: a la altura de la cintura, se ve al bajar la mirada (FCA 26-dic); los avisos salen un momento adelante. Acompaña el giro recién cuando quedó a un costado
     const mira = Math.atan2(-d.x, -d.z); if (Math.hypot(d.x, d.z) > .3) { if (this.rumbo === null) this.rumbo = mira; let e = Math.atan2(Math.sin(mira - this.rumbo), Math.cos(mira - this.rumbo)); if (Math.abs(e) > .6) this.rumbo += (e - Math.sign(e) * .45) * (1 - Math.exp(-dt * 5)); }
     const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; if (this.aviso && now > this.aviso.hasta) this.aviso = null; if (this.saliendo && now > this.saliendo) this.saliendo = 0;
     const le = this.aviso ? 1.0 : .48, ba = this.aviso ? .30 : .62; m.position.set(p.x - Math.sin(r) * le, p.y - ba, p.z - Math.cos(r) * le); m.rotation.set(-Math.atan2(ba, le), r, 0, "YXZ");
     const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : [], menu = !this.aviso && !this.saliendo;
-    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); } if (menu) L.push({ id: "salir", t: "Salir" });
+    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); } if (menu) L.push({ id: "salir", t: "Salir" });
     const k = this.cine, l = this.luz.malla; l.visible = !!k && !c; if (k) {
       const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (k.conVoz ? "" : " sin sonido") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; L.length = 0; L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" });
       const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + "  A = terminar" : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");
     }
     if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids);
-    if (c) {
+    if (c && c.lee) { c.lee.cuadro(now); this.pie.malla.visible = true; this.pie.pintar(c.lee.botones(), ids); if (this.foto.position.distanceTo(p) > 4) this.cerrarComentario(); }
+    else if (c) {
       if (!c.video) this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
       const t = c.envia ? "Enviando…" : c.error ? c.error : c.video ? "Video " + mmss(v.segundos()) + (v.estado == "muda" ? " sin sonido" : "") : v.estado == "graba" ? "● " + mmss(s) + (c.trazos.length ? "" : "  Hablá y dibujá con el gatillo") : v.estado == "lista" ? "Audio " + mmss(s) : v.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Sin micrófono: va la foto";
       const F: any[] = [{ id: "", t, rojo: v.estado == "graba" || !!c.error }]; if (!c.envia) { F.push({ id: "enviar", t: c.error ? "Reintentar" : "Enviar", on: true }); if (c.trazos.length) F.push({ id: "borrar", t: "Borrar dibujo" }); F.push({ id: "cancelar", t: c.video ? "Descartar" : "Cancelar" }); }

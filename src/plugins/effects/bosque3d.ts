@@ -270,11 +270,19 @@ export class moEffectBosque3d extends MO.moEffect {
     for (const f of this.flores) { const g = (.30 + .70 * this.mi) * a * (f.sin ? 1 + .18 * Math.sin(this.un.t.value * 2.4) : .85); f.F.material.uniforms.g.value = g; f.N.material.uniforms.g.value = g * (.15 + .85 * this.mi) * (.35 + .65 * f.hu); f.F.quaternion.copy(this.cam.quaternion); }
   }
   public ponerMirada(m: number) { this.mirada = m > 0 ? 1 : 0; this.cerrar(); this.botones(); }
+  /** comentarios y tareas abiertas, lo sin responder primero: el mismo orden en la lista y en el casco. Se arma una vez por .json */
+  private pend: any = null;
+  pendientes(): any[] {
+    if (this.pend && this.pend.D === this.datos && this.pend.F === this.flores && this.pend.n == this.flores.length) return this.pend.L; const D = this.datos || {};
+    const L = this.flores.reduce((a: any[], f: any) => a.concat(f.L.map((s: any) => ({ s, f }))), []).concat((D.sueltas || []).map((s: any) => ({ s, f: null })));
+    L.sort((x: any, y: any) => (x.s.atendida ? 1 : 0) - (y.s.atendida ? 1 : 0) || (x.s.t == "tarea" ? 1 : 0) - (y.s.t == "tarea" ? 1 : 0) || (y.s.u || y.s.f || "").localeCompare(x.s.u || x.s.f || ""));
+    this.pend = { D: this.datos, F: this.flores, n: this.flores.length, L }; return L;
+  }
   private botones() {
     if (this.barra) { this.barra.remove(); this.barra = null; } if (this.lista) { this.lista.remove(); this.lista = null; }
     const D = this.datos; if (!D || this.soySalida || !(D.sueltas || D.arboles.some((a: any) => a.senales))) return;
     const nuevo = (t: string, css: string, txt = "", de: HTMLElement = null) => { const e: any = document.createElement(t); e.style.cssText = css; if (txt) e.textContent = txt; if (de) de.appendChild(e); return e; };
-    const todas = this.flores.reduce((a, f) => a.concat(f.L.map((s: any) => ({ s, f }))), []).concat((D.sueltas || []).map((s: any) => ({ s, f: null }))), sin = todas.filter((x: any) => !x.s.atendida).length;
+    const todas = this.pendientes(), sin = todas.filter((x: any) => !x.s.atendida).length;
     const b = this.barra = nuevo("div", "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px;z-index:40;font:500 14px/1.2 system-ui,sans-serif"); b.id = "bosque3d-miradas"; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Cómo mirar el bosque");
     const ico = ["M12 21v-7M12 14c-4 0-6-2.6-6-5.5S8.500 3 12 3s6 2.600 6 5.500S16 14 12 14z", "M9 8.500a3 3 0 0 1 6 0M8.500 9h7v6a3.500 3.500 0 0 1-7 0zM8.500 12h7M8.500 10C6 6.500 3 7.500 3.500 10s3 3 5 2M15.500 10c2.500-3.500 5.500-2.500 5 0s-3 3-5 2"];
     [["Todo", 0], ["Abeja", 1]].forEach(([t, m]: any) => {
@@ -286,7 +294,6 @@ export class moEffectBosque3d extends MO.moEffect {
     const chico = window.innerWidth < 640, p = this.lista = nuevo("div", "position:fixed;z-index:39;background:rgba(11,21,27,.92);color:#d6efe9;border-radius:12px;padding:14px 8px 8px;box-sizing:border-box;overflow:auto;font:400 14px/1.4 system-ui,sans-serif;" + (chico ? "left:10px;right:10px;bottom:76px;max-height:34vh" : "left:18px;top:18px;width:310px;max-height:calc(100vh - 110px)"));
     p.id = "bosque3d-lista"; p.setAttribute("role", "region"); p.setAttribute("aria-label", "Para atender");
     nuevo("h2", "margin:0 10px 8px;font-size:16px;font-weight:650;color:#f1fbf8", !todas.length ? "No hay nada pendiente" : sin ? "Para atender" : "Todo respondido", p);
-    todas.sort((x: any, y: any) => (x.s.atendida ? 1 : 0) - (y.s.atendida ? 1 : 0) || (x.s.t == "tarea" ? 1 : 0) - (y.s.t == "tarea" ? 1 : 0) || (y.s.u || y.s.f || "").localeCompare(x.s.u || x.s.f || ""));
     for (const { s, f } of todas.slice(0, 40)) {
       const x = nuevo("button", "display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;min-height:44px;color:inherit;font:inherit;cursor:pointer", "", p); x.onmouseenter = () => x.style.background = "rgba(255,255,255,.07)"; x.onmouseleave = () => x.style.background = "none";
       const t = s.t == "tarea" ? s.n : this.dicho(s); nuevo("span", "display:block;color:#f1fbf8", t.length > 84 ? t.slice(0, 82).trim() + "…" : t, x);
@@ -588,7 +595,7 @@ export class moEffectBosque3d extends MO.moEffect {
     x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;
     if (m.gatillo >= 0 && this.adentro.tocar(m.gatillo)) m.gatillo = -1;
     let o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
-    if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrir3D(f); else if (abierta) this.cerrar3D(); }
+    if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrirEn(f); else if (abierta) this.cerrar3D(); }
     if (this.ficha3d && this.ficha3d.o.position.distanceTo(this.cam.position) > 3) this.cerrar3D();   // se fue: la ficha no queda colgada en el bosque
     if (o && o.A && this.huella) this.caminoA(o);
     if (m.avanza || m.lado) this.vuelo = null;   // la palanca corta el viaje
@@ -607,7 +614,7 @@ export class moEffectBosque3d extends MO.moEffect {
   /** en el cuarto se camina con los pies: la escena no se mueve nunca (si no, los árboles se correrían de su lugar). El gatillo sigue abriendo fichas y usando el menú */
   private quedarse(vr: any) {
     const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; if (m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
-    const f = this.piezaAp[m.gatillo], ab = this.ficha3d; if (f && !(ab && ab.a == f)) this.abrir3D(f); else if (ab) this.cerrar3D();
+    const f = this.piezaAp[m.gatillo], ab = this.ficha3d; if (f && !(ab && ab.a == f)) this.abrirEn(f); else if (ab) this.cerrar3D();
   }
   /** los pies siguen el terreno, sin escalones. En el casco cuenta el centro del cuarto: los pasos de verdad no suben ni bajan (marea menos) */
   private pisar(dt: number) { const p = this.pos, y = this.alto(p.x, p.z); this.piso = this.piso === null || !dt ? y : this.piso + (y - this.piso) * (1 - Math.exp(-dt * 6)); p.y = this.piso + this.num("altura_ojos", 1.6); }
@@ -640,6 +647,8 @@ export class moEffectBosque3d extends MO.moEffect {
     }
     if (f.cuadro != o.cuadro) { f.cuadro = o.cuadro; f.p.material.map.needsUpdate = true; }
   }
+  /** gatillo en el bosque: una flor con voz o video va al lector (ahí se escucha); lo demás, a su ficha */
+  private abrirEn(f: any) { const v = f.flor && f.flor.L.filter((s: any) => this.adjuntos(s).some((m) => m.k != "capture"))[0]; if (!(v && this.adentro.leer(v))) this.abrir3D(f); }
   private cerrar3D() { const f = this.ficha3d; if (!f) return; this.ficha3d = null; if (f.p) { this.Scene.remove(f.p); f.p.geometry.dispose(); f.p.material.map.dispose(); f.p.material.dispose(); } this.Scene.remove(f.o); f.o.geometry.dispose(); f.o.material.map.dispose(); f.o.material.dispose(); }
   /** la ficha dentro del casco: un panel de 90 cm a 1,4 m, de frente a quien mira y quieto en el mundo. Mismos datos que `abrir`; si la pieza tiene obra .mol se la ve corriendo, y si no la viñeta (del mismo servidor) */
   private abrir3D(a: any) {
