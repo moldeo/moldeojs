@@ -141,7 +141,13 @@ export class BosqueVR {
     // marco: separa la foto del bosque que sigue atrás
     const k: any = this.marco = new THREE.Mesh(new THREE.PlaneBufferGeometry(1.28, .97), new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, blending: THREE.NoBlending, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); k.renderOrder = 20.5; k.frustumCulled = false; k.position.copy(m.position); k.rotation.copy(m.rotation); this.G.add(k);
     const q = this.pie.malla; q.position.set(p.x - Math.sin(a) * 1.30, p.y - .60, p.z - Math.cos(a) * 1.30); q.rotation.set(-.35, a, 0, "YXZ");
-    this.com = { fondo: cv, t, tex, trazos: [], mano: [null, null], sucio: true, voz: new Voz(), envia: false, error: "" }; B.cerrar3D();
+    this.com = { fondo: cv, t, tex, trazos: [], mano: [null, null], sucio: true, voz: new Voz(), envia: false, error: "", lugar: this.lugar(p, d) }; B.cerrar3D();
+  }
+  /** qué se tenía enfrente, en palabras: la página sola no alcanza para ubicar un comentario hecho adentro */
+  private lugar(p: any, d: any): string {
+    let m: any = null, mg = .5, c: any = null, mc = 1e9; const v = new THREE.Vector3();
+    for (const o of this.B.T) { if (!o.A) continue; const l = Math.hypot(o.x - p.x, o.z - p.z); if (l < mc) { mc = l; c = o; } v.set(o.x - p.x, 0, o.z - p.z); const g = v.angleTo(new THREE.Vector3(d.x, 0, d.z)) * (1 + l * .02); if (g < mg) { mg = g; m = o; } }
+    const o = m || c; return "Adentro del Forest, con el casco" + (o ? (m ? " · mirando a «" : " · cerca de «") + o.d.nombre + "»" : "") + (this.B.mirada ? " · modo abeja" : "");
   }
   private pintarFoto(c: any) {
     const x = c.t.getContext("2d"); x.drawImage(c.fondo, 0, 0, FW, FH); x.lineJoin = x.lineCap = "round";
@@ -157,7 +163,7 @@ export class BosqueVR {
   private enviar(c: any) {
     c.envia = true; c.error = ""; this.pintarFoto(c); const foto = { kind: "capture", data: c.t.toDataURL("image/jpeg", .88) };
     c.audio = c.audio || c.voz.datos();
-    c.audio.catch((): any => null).then((voz: any) => llamar("/moldeo/editable/comment/create", { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", url: RUTA, client_info: FW + "\u00d7" + FH, media: voz ? [foto, voz] : [foto] }))
+    c.audio.catch((): any => null).then((voz: any) => llamar("/moldeo/editable/comment/create", { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.lugar, url: RUTA, client_info: FW + "\u00d7" + FH, media: voz ? [foto, voz] : [foto] }))
       .then(() => { if (this.com == c) this.cerrarComentario(); this.aviso = { t: "Comentario enviado", hasta: performance.now() + 3500 }; }, (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = "No se pudo enviar"; });
   }
   private cerrarComentario() {

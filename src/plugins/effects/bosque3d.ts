@@ -19,6 +19,7 @@ import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosqu
  *   `hilos` por pieza · `savia` velocidad de la luz que sube · `bruma` · `etiquetas` · `velocidad` al caminar · `altura_ojos` · `giro` automático.
  * DIBUJOS: la viñeta de cada pieza hecha línea en la punta de su rama (`vineta` = url de su imagen: la dibuja el navegador; o ya hecha: `url_dibujo` con {id} + `dibujo: true`); sin imagen = espiral. `dibujos` 0 los apaga; `obras_vivas` 0 apaga las obras.
  * VIENTO (FCA 26-dic): `viento` = cuánto se doblan árboles y ramas (0 = quietos). OBRAS: `ciclo_obra` = segundos de cada vuelta: se construye, imagen completa, vuelve a empezar (0 = sin ciclo).
+ * VIAJE en el casco: `viaje` = velocidad máxima, en m/s, al ir a un árbol con el gatillo (0 = salto).
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * SENDEROS (FCA 24-dic): todos los proyectos están unidos por un rizoma a ras del suelo; lo que pasa entre dos suma en cada tramo del camino. Al caminar se marcan (huella: sólo en este navegador). `senderos` = brillo, 0 los apaga.
  * MIRADAS: `mirada` 0 = todo · 1 = abeja (el bosque se atenúa y se encienden las flores = comentarios y tareas abiertas: `senales` de cada árbol y `sueltas`). Los botones salen sólo si el .json trae `senales`.
@@ -300,7 +301,7 @@ export class moEffectBosque3d extends MO.moEffect {
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
     this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
-    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (enVR) this.caminarVR(vr, dt); else this.caminar(dt);
+    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; this.caminar(dt); }
     this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mecer(); this.mirar(dt);
     if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi);
     // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
@@ -515,8 +516,8 @@ export class moEffectBosque3d extends MO.moEffect {
     const r = Math.hypot(p.x, p.z); if (r > 34) { p.x *= 34 / r; p.z *= 34 / r; }
   }
   private apuntado: any[] = [null, null]; private piezaAp: any[] = [null, null]; private ficha3d: any = null;
-  /** en el casco: palanca = caminar hacia donde se mira, palanca derecha a los lados = girar 30° alrededor de la cabeza, gatillo = saltar al árbol apuntado
-   *  (sin deslizar: marea menos). `pos` es el centro del cuarto; todo se calcula sobre la CABEZA, que puede estar corrida */
+  /** en el casco: palanca = caminar hacia donde se mira, palanca derecha a los lados = girar 30° alrededor de la cabeza, gatillo = viajar al árbol apuntado
+   *  (`viaje` = velocidad máxima en m/s; 0 = salto, que marea menos). `pos` es el centro del cuarto; todo se calcula sobre la CABEZA, que puede estar corrida */
   private caminarVR(vr: any, dt: number) {
     const m = vr.mando(), p = this.pos, r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
     this.viaje = null; p.y = this.num("altura_ojos", 1.6);
@@ -528,12 +529,24 @@ export class moEffectBosque3d extends MO.moEffect {
     if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrir3D(f); else if (abierta) this.cerrar3D(); }
     if (this.ficha3d && this.ficha3d.o.position.distanceTo(this.cam.position) > 3) this.cerrar3D();   // se fue: la ficha no queda colgada en el bosque
     if (o && o.A && this.huella) this.caminoA(o);
-    if (o && o.A) { const k = o.A.brote ? 1.7 : 3.2, dx = x - o.x, dz = z - o.z, l = Math.hypot(dx, dz) || 1; if (l > k) { x = o.x + dx / l * k; z = o.z + dz / l * k; } }
+    if (m.avanza || m.lado) this.vuelo = null;   // la palanca corta el viaje
+    if (o && o.A) {
+      const k = o.A.brote ? 1.7 : 3.2, dx = x - o.x, dz = z - o.z, l = Math.hypot(dx, dz) || 1, vm = Math.max(0, Math.min(40, this.num("viaje", 9)));
+      if (l > k) { const X = o.x + dx / l * k, Z = o.z + dz / l * k; if (vm > 0) { this.vuelo = this.trazar(x, z, X, Z, vm); o = null; } else { x = X; z = Z; } }
+    }
+    const V = this.vuelo; if (V) { const a0 = V.en(V.t); V.t = Math.min(V.T, V.t + dt); const b0 = V.en(V.t); x += b0[0] - a0[0]; z += b0[1] - a0[1]; if (V.t >= V.T) this.vuelo = null; }   // se suma lo avanzado: los pasos de verdad en el cuarto siguen valiendo
     if (m.avanza || m.lado || o) {   // sólo al moverse con el control: el paso de verdad, en el cuarto, no se corrige (marea)
       for (const t of this.T) { if (!t.A) continue; const dx = x - t.x, dz = z - t.z, l = Math.hypot(dx, dz), q = t.A.radio * 1.8 + .3; if (l < q && l > 0) { x = t.x + dx / l * q; z = t.z + dz / l * q; } }
       const l = Math.hypot(x, z); if (l > 34) { x *= 34 / l; z *= 34 / l; }
     }
     p.x = x - h[0]; p.z = z - h[1];
+  }
+  private vuelo: any = null;
+  /** viaje animado a un árbol (FCA 26-dic): acelera en 0,7 s, va a `vm` m/s como mucho y frena en otros 0,7; cuanto más lejos, más tarda. Bordea los troncos que quedan en el camino */
+  private trazar(x0: number, z0: number, x1: number, z1: number, vm: number): any {
+    const D = Math.hypot(x1 - x0, z1 - z0) || 1e-6, ta = .7, v = Math.min(vm, D / ta), T = D / v + ta, ux = (x1 - x0) / D, uz = (z1 - z0) / D, Q: number[][] = [];
+    for (const t of this.T) { if (!t.A) continue; const s = (t.x - x0) * ux + (t.z - z0) * uz, l = (t.x - x0) * -uz + (t.z - z0) * ux, q = t.A.radio * 1.8 + .9; if (s > 0 && s < D && Math.abs(l) < q) Q.push([s, l > 0 ? l - q : l + q, q]); }
+    return { t: 0, T, en: (t: number) => { const s = t < ta ? v * t * t / 2 / ta : t > T - ta ? D - v * (T - t) * (T - t) / 2 / ta : v * (t - ta / 2), b = Math.min(1, s / 1.5) * Math.min(1, (D - s) / 1.5); let l = 0; for (const q of Q) l += q[1] * Math.exp(-Math.pow((s - q[0]) / (q[2] * 1.6), 2)); l *= b * b * (3 - 2 * b); return [x0 + ux * s - uz * l, z0 + uz * s + ux * l]; } };
   }
   /** qué árbol señala cada mano: el tronco más cercano al rayo, con un margen de unos 5° */
   private apuntar(vr: any) {
@@ -610,7 +623,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"]];
+    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
