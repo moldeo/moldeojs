@@ -18,6 +18,7 @@ import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosqu
  * PARÁMETROS: `tronco` proporción del tronco (alto desnudo y grosor; 1 = primer dibujo) · `apertura` de las ramas · `torsion` ·
  *   `hilos` por pieza · `savia` velocidad de la luz que sube · `bruma` · `etiquetas` · `velocidad` al caminar · `altura_ojos` · `giro` automático.
  * DIBUJOS: la viñeta de cada pieza hecha línea en la punta de su rama (`vineta` = url de su imagen: la dibuja el navegador; o ya hecha: `url_dibujo` con {id} + `dibujo: true`); sin imagen = espiral. `dibujos` 0 los apaga; `obras_vivas` 0 apaga las obras.
+ * VIENTO (FCA 26-dic): `viento` = cuánto se doblan árboles y ramas (0 = quietos). OBRAS: `ciclo_obra` = segundos de cada vuelta: se construye, imagen completa, vuelve a empezar (0 = sin ciclo).
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * SENDEROS (FCA 24-dic): todos los proyectos están unidos por un rizoma a ras del suelo; lo que pasa entre dos suma en cada tramo del camino. Al caminar se marcan (huella: sólo en este navegador). `senderos` = brillo, 0 los apaga.
  * MIRADAS: `mirada` 0 = todo · 1 = abeja (el bosque se atenúa y se encienden las flores = comentarios y tareas abiertas: `senales` de cada árbol y `sueltas`). Los botones salen sólo si el .json trae `senales`.
@@ -26,12 +27,19 @@ import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosqu
 export enum moBosque3dParamIndex { B3_INLET = 0, B3_OUTLET, B3_SCRIPT, B3_ALPHA, B3_COLOR, B3_SYNC, B3_PHASE, B3_BLENDING, B3_FIRST_CUSTOM }
 
 const BR = `uniform float niebla;float bruma(float z){return exp(-max(0.,z-6.)*niebla);}`;
-const VH = `attribute vec3 c;attribute float u,f;uniform float t,g,fino;uniform vec3 tinte;varying vec3 v;${BR}void main(){float s=fract(u*.9-t*.06+f);float p=smoothstep(.93,1.,s);float b=mix(.10,.032,smoothstep(.04,.24,u))+.075*smoothstep(.56,.82,u);vec4 m=modelViewMatrix*vec4(position,1.);v=c*tinte*(b+p*mix(.5,.22,step(.2,u)*step(u,.58)))*g*fino*bruma(-m.z);gl_Position=projectionMatrix*m;}`;
+/** VIENTO: el mismo soplo en la placa (hilos) y acá (nombres, flores, dibujos). `p` = punto del árbol, `b` = dónde está plantado; la ráfaga recorre el bosque */
+const SO = `uniform float viento;vec3 soplo(vec3 p,float t){vec2 b=vec2(modelMatrix[3].x,modelMatrix[3].z);float h=max(0.,p.y),f=dot(b,vec2(.8,.6))*.22,s=.55+.45*sin(t*.55-f)+.25*sin(t*1.9-f*2.),k=.5*s*pow(h*.25,1.6);return viento*vec3(.8*k,.13*length(p.xz)*min(1.,h*.4)*sin(t*1.4+p.x*.9-p.z*.7-f),.6*k);}`;
+function soplo(v: any, x: number, y: number, z: number, bx: number, bz: number, t: number, viento: number) {
+  const h = Math.max(0, y), px = x - bx, pz = z - bz, f = (bx * .8 + bz * .6) * .22, k = .5 * (.55 + .45 * Math.sin(t * .55 - f) + .25 * Math.sin(t * 1.9 - f * 2)) * Math.pow(h * .25, 1.6);
+  v.set(x + viento * .8 * k, y + viento * .13 * Math.hypot(px, pz) * Math.min(1, h * .4) * Math.sin(t * 1.4 + px * .9 - pz * .7 - f), z + viento * .6 * k);
+}
+const VT = `uniform float t;${SO}void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position+soplo(position,t),1.);}`;
+const VH = `attribute vec3 c;attribute float u,f;uniform float t,g,fino;uniform vec3 tinte;varying vec3 v;${BR}${SO}void main(){float s=fract(u*.9-t*.06+f);float p=smoothstep(.93,1.,s);float b=mix(.10,.032,smoothstep(.04,.24,u))+.075*smoothstep(.56,.82,u);vec4 m=modelViewMatrix*vec4(position+soplo(position,t),1.);v=c*tinte*(b+p*mix(.5,.22,step(.2,u)*step(u,.58)))*g*fino*bruma(-m.z);gl_Position=projectionMatrix*m;}`;
 const FH = `varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}`;
 const VS = `attribute float u,f;uniform float t,g,m,fino;uniform vec3 c,tinte;varying vec3 v;${BR}void main(){float s=fract(u-t*.05+f);float p=smoothstep(.94,1.,s);vec4 q=modelViewMatrix*vec4(position,1.);v=mix(c,vec3(1.,.95,.6),p*.5)*tinte*(.035+.13*m+p*(.10+.42*m))*g*fino*bruma(-q.z);gl_Position=projectionMatrix*q;}`;
 const VF = `uniform float t,g,f;uniform vec3 c;varying vec3 v;${BR}void main(){vec3 p=position*(1.+.05*sin(t*1.6+f*40.));vec4 q=modelViewMatrix*vec4(p,1.);v=c*g*bruma(-q.z*.6);gl_Position=projectionMatrix*q;}`;
 const VA = `attribute float f;uniform float t,px,g;uniform vec3 c;varying vec3 v;${BR}void main(){float s=fract(t*.10+f);vec3 p=position*(.4+1.5*s)+vec3(.22*sin(t*.7+f*50.),s*1.3,.22*cos(t*.6+f*37.));vec4 q=modelViewMatrix*vec4(p,1.);v=c*g*sin(s*3.1416)*bruma(-q.z*.6);gl_PointSize=min(px*22.,px*70./-q.z);gl_Position=projectionMatrix*q;}`;
-const VP = `attribute vec3 c;attribute float f;uniform float t,px,g,w;uniform vec3 tinte;varying vec3 v;${BR}void main(){vec3 p=position+w*.03*vec3(sin(t*17.+f*90.),.4*sin(t*21.+f*70.),cos(t*19.+f*60.))+.03*vec3(sin(t*.8+f*40.),cos(t*.7+f*31.),sin(t*.6+f*23.));vec4 m=modelViewMatrix*vec4(p,1.);v=c*tinte*(.42+.3*sin(t*(1.3+w*11.)+f*50.))*g*bruma(-m.z);gl_PointSize=min(px*26.,px*(1.+fract(f*7.)*2.2)*30./-m.z);gl_Position=projectionMatrix*m;}`;
+const VP = `attribute vec3 c;attribute float f;uniform float t,px,g,w;uniform vec3 tinte;varying vec3 v;${BR}${SO}void main(){vec3 p=position+soplo(position,t)+w*.03*vec3(sin(t*17.+f*90.),.4*sin(t*21.+f*70.),cos(t*19.+f*60.))+.03*vec3(sin(t*.8+f*40.),cos(t*.7+f*31.),sin(t*.6+f*23.));vec4 m=modelViewMatrix*vec4(p,1.);v=c*tinte*(.42+.3*sin(t*(1.3+w*11.)+f*50.))*g*bruma(-m.z);gl_PointSize=min(px*26.,px*(1.+fract(f*7.)*2.2)*30./-m.z);gl_Position=projectionMatrix*m;}`;
 const FP = `varying vec3 v;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(v*pow(max(0.,1.-r),1.8),1.);}`;
 const mezcla = (a: number[], b: number[], t: number) => a.map((x, i) => x + (b[i] - x) * t);
 
@@ -62,7 +70,7 @@ export class moEffectBosque3d extends MO.moEffect {
   public datos: any = null; public datosUrl: string = null; public error = ""; public construidos = 0;
   public yaw = 0; public pitch = 0.1; public pos = new THREE.Vector3(0, 1.6, 19); public E: any = Object.assign({}, ESPECIE);
   private cam: any; private bosque: any; private T: any[] = []; private carteles: any[] = [];
-  private un: any = { t: { value: 0 }, px: { value: 1 }, fino: { value: 1 }, niebla: { value: 0.045 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
+  private un: any = { t: { value: 0 }, px: { value: 1 }, fino: { value: 1 }, niebla: { value: 0.045 }, viento: { value: .35 }, tinte: { value: new THREE.Vector3(1, 1, 1) } };
   private sen: any[] = []; private huella: any = null; private flores: any[] = []; private mirada = 0; private miradaPar = 0; private mi = 0; private barra: HTMLElement = null; private lista: HTMLElement = null; private pisada: any = null;
   private clave = ""; private armado = 0; private lastT = 0; private drawT = 0; private bound = false;
   private tecla: any = {}; private dedos: any = {}; private viaje: any = null; private toque: any = null; private panel: HTMLElement = null; private viva: any = null; private dib: any[] = []; private espectros: any = {}; private dibT = 0; private elegidaT = 0; private soySalida = /[?&]salida=bosque/.test(window.location.search); private tam = { w: 1, h: 1 };
@@ -141,16 +149,17 @@ export class moEffectBosque3d extends MO.moEffect {
     this.bosque = new THREE.Group(); this.Scene.add(this.bosque); this.carteles = []; this.dib = [];
     const tactil = window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
     for (const o of this.T) {
-      const A: any = o.A = arbol(o.d, this.E), G: any = new THREE.LOD(); G.addLevel(this.malla(A, 1, 1, 1), 0); G.addLevel(this.malla(A, 3, 3, 2.4), tactil ? 7 : 13);
+      const n0 = this.carteles.length, A: any = o.A = arbol(o.d, this.E), G: any = new THREE.LOD(); G.addLevel(this.malla(A, 1, 1, 1), 0); G.addLevel(this.malla(A, 3, 3, 2.4), tactil ? 7 : 13);
       G.position.set(o.x, 0, o.z); this.bosque.add(G);
       for (const q of colonia(o.d, this.E)) { const H: any = new THREE.LOD(); H.addLevel(this.malla(q.A, 1, 2, 1.3), 0); H.addLevel(this.malla(q.A, 3, 4, 3), tactil ? 5 : 9); H.position.set(o.x + q.x, 0, o.z + q.z); this.bosque.add(H); }   // temblón: muchos troncos, una raíz
       for (const h of A.trepadoras) {
-        const inv = h.estado == "invited", n = h.pts.length, l = new THREE.Line(this.geo({ position: [h.pts, 3] }), new THREE.LineBasicMaterial({ color: 0xff7fb4, transparent: true, depthWrite: false, opacity: inv ? .55 : .95 }));
+        const inv = h.estado == "invited", n = h.pts.length, l = new THREE.Line(this.geo({ position: [h.pts, 3] }), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: this.un.t, viento: this.un.viento, o: { value: inv ? .55 : .95 } }, vertexShader: VT, fragmentShader: "uniform float o;void main(){gl_FragColor=vec4(1.,.498,.706,o);}" }));
         l.position.copy(G.position); this.bosque.add(l); this.cartel(h.n, "#f3a6c8", .13, o.x + h.pts[n - 3], h.pts[n - 2], o.z + h.pts[n - 1], 5, { ir: o });
       }
       this.cartel(o.d.nombre, "#f1fbf8", .2, o.x, A.alto + (A.brote ? .35 : 1.9), o.z, 60, { ir: o });
       for (const x of A.ramas) this.cartel(x.n, "#d6efe9", .14, o.x + x.punta[0], x.punta[1] + .5, o.z + x.punta[2], 9, { ficha: Object.assign({}, x, this.piezaDe(o.d, x)), de: o.d, punta: new THREE.Vector3(o.x + x.punta[0], x.punta[1], o.z + x.punta[2]) });
       if (o.d.raices.length) for (const x of A.raices) this.cartel(x.n.length > 38 ? x.n.slice(0, 36).trim() + "…" : x.n, "#e9b888", .12, o.x + x.punta[0], Math.max(.12, x.punta[1]), o.z + x.punta[2], 5.5, { ficha: x, de: o.d, raiz: true });
+      for (let i = n0; i < this.carteles.length; i++) { const s = this.carteles[i], u = s.userData; if (u.max == 60) continue; u.o = o; u.p0 = s.position.clone(); if (u.accion && u.accion.punta) u.punta0 = u.accion.punta.clone(); }
     }
     this.sembrarSenderos(); this.florecer(); this.botones();
     this.construidos++;
@@ -192,11 +201,16 @@ export class moEffectBosque3d extends MO.moEffect {
         for (let j = 0; j < n; j++) { P.push((r() - .5) * .5, (r() - .5) * .3, (r() - .5) * .5); K.push(r()); }
         const N: any = new THREE.Points(this.geo({ position: [P, 3], f: [K, 1] }), ma); F.position.set(q.x, q.y, q.z); N.position.copy(F.position); F.scale.setScalar(tam); F.renderOrder = N.renderOrder = 7; F.frustumCulled = N.frustumCulled = false; this.bosque.add(F); this.bosque.add(N);
         const fl = { o, L, sin, tarea: q.tarea, F, N, hu, punta: F.position }; this.flores.push(fl);
-        this.cartel(this.resumen(fl), sin ? "#ffb3a4" : "#ffe59a", .13, q.x, q.y - tam - .20, q.z, 11, { flor: fl }); this.carteles[this.carteles.length - 1].userData.abeja = true;
+        this.cartel(this.resumen(fl), sin ? "#ffb3a4" : "#ffe59a", .13, q.x, q.y - tam - .20, q.z, 11, { flor: fl }); const cu = this.carteles[this.carteles.length - 1]; cu.userData.abeja = true; if (!q.tarea) { cu.userData.o = o; cu.userData.p0 = cu.position.clone(); cu.userData.flor0 = F.position.clone(); }
       });
     }
   }
   private resumen(f: any): string { const n = f.L.length; if (!f.tarea && n == 1) return f.sin ? "1 comentario sin responder" : "1 comentario respondido"; return f.tarea ? "tarea: " + (f.L[0].n.length > 30 ? f.L[0].n.slice(0, 28).trim() + "…" : f.L[0].n) : n + (n == 1 ? " comentario" : " comentarios") + (f.sin ? " · " + f.sin + " sin responder" : ""); }
+  /** los nombres, las flores y las puntas de las ramas van con el viento */
+  private mecer() {
+    const k = this.un.viento.value = Math.max(0, Math.min(2, this.num("viento", .35))), t = this.un.t.value;
+    for (const s of this.carteles) { const u = s.userData, o = u.o; if (!o) continue; soplo(s.position, u.p0.x, u.p0.y, u.p0.z, o.x, o.z, t, k); if (u.punta0) soplo(u.accion.punta, u.punta0.x, u.punta0.y, u.punta0.z, o.x, o.z, t, k); if (u.flor0) { const f = u.accion.flor; soplo(f.F.position, u.flor0.x, u.flor0.y, u.flor0.z, o.x, o.z, t, k); f.N.position.copy(f.F.position); } }
+  }
   private mirar(dt: number) {
     const q = Math.round(this.num("mirada", 0)); if (q !== this.miradaPar) { this.miradaPar = q; this.ponerMirada(q); }
     this.mi += (this.mirada - this.mi) * (1 - Math.exp(-dt * 3)); if (Math.abs(this.mirada - this.mi) < .002) this.mi = this.mirada;
@@ -287,7 +301,7 @@ export class moEffectBosque3d extends MO.moEffect {
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
     this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
     const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (enVR) this.caminarVR(vr, dt); else this.caminar(dt);
-    this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mirar(dt);
+    this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mecer(); this.mirar(dt);
     if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi);
     // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
     const pie = enVR ? this.pos.clone() : null;
@@ -343,7 +357,7 @@ export class moEffectBosque3d extends MO.moEffect {
   /** pixels de la obra viva. En el casco nace ya grande: allí el navegador puede no avisarle a la obra que cambió de tamaño */
   private ancho(): number { return this.enVR ? 1024 : 512; }
   private chica(v: any) { v.f.style.width = v.w + "px"; v.f.style.height = v.h + "px"; }
-  private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.memo && v.memo.dispose(); v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); }
+  private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.memo && v.memo.dispose(); if (v.nitida) { v.nitida.parent && v.nitida.parent.remove(v.nitida); v.nitida.geometry.dispose(); v.nitida.material.dispose(); } v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); }
   /** qué obra vive: la de la pieza más cercana que se está mirando (una sola a la vez, para no fundir la máquina) */
   private injertar(dt: number, now: number) {
     if (now - this.elegidaT > 400 && !(this.viva && this.viva.abierta)) {
@@ -365,9 +379,9 @@ export class moEffectBosque3d extends MO.moEffect {
       v.malla.frustumCulled = false; v.gen = 0;
       v.malla.position.copy(v.a.punta); v.malla.renderOrder = 5; this.bosque.add(v.malla);
     }
-    v.luz = Math.min(1, v.luz + dt * .8); v.malla.material.uniforms.luz.value = v.luz; v.malla.quaternion.copy(this.cam.quaternion);
+    v.luz = Math.min(1, v.luz + dt * .8); v.malla.position.copy(v.a.punta); v.malla.quaternion.copy(this.cam.quaternion);
     // cercanía ⇒ generaciones vivas: lejos la recuerda en grueso, cerca se subdivide
-    const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)); v.gen += (g - v.gen) * (1 - Math.exp(-dt * 1.4)); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.foco.value = this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan((this.enVR ? 60 : this.cam.fov) * Math.PI / 360);
+    const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)), flash = this.ciclar(v, g, l, dt); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.luz.value = v.luz * (1 - .9 * flash); U.foco.value = this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan((this.enVR ? 60 : this.cam.fov) * Math.PI / 360);
     if (this.ficha3d && this.ficha3d.a == v.a && this.ficha3d.obra) this.pantalla(o);
     if (o.cuadro != v.cuadro && o.lienzo.width == v.w && o.lienzo.height == v.h) { v.cuadro = o.cuadro; v.malla.material.uniforms.map.value.needsUpdate = true; this.medirBrillo(v, o.lienzo, now); v.escribir = true; }
     if (v.memo) {
@@ -375,6 +389,17 @@ export class moEffectBosque3d extends MO.moEffect {
       if (v.escribir || gr > 0 || fi > 0) { v.memo.escribir(this.RM.m_Renderer, U.map.value, dt, gr, fi); v.escribir = false; }
       U.tMemo.value = v.memo.tex; U.uMemG.value = v.gen;
     }
+  }
+  /** FCA 26-dic: de cerca la obra se construye (cada célula se parte en dos), un momento se la ve COMPLETA y nítida, y vuelve a empezar. `ciclo_obra` = segundos de cada vuelta (0 = sin ciclo). Devuelve cuánto se ve la imagen entera, 0–1 */
+  private ciclar(v: any, g: number, l: number, dt: number): number {
+    const T = Math.max(0, this.num("ciclo_obra", 11)), su = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }; let k = 0;
+    if (!T || l > 6.5) { v.ciclo = 0; v.gen += (g - v.gen) * (1 - Math.exp(-dt * 1.4)); }
+    else { v.ciclo = ((v.ciclo || 0) + dt / T) % 1; const c = v.ciclo, m = 3 + (g - 3) * su(0, .55, c); v.gen += ((c > .93 ? 3 : m) - v.gen) * (1 - Math.exp(-dt * 4)); k = su(.56, .62, c) * (1 - su(.84, .95, c)); }
+    let n = v.nitida; if (k > 0 && !n) {
+      n = v.nitida = new THREE.Mesh(new THREE.PlaneBufferGeometry(1.5, .86), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { map: v.malla.material.uniforms.map, k: { value: 0 } }, vertexShader: "varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+        fragmentShader: "uniform sampler2D map;uniform float k;varying vec2 q;void main(){vec2 e=abs(q-.5)*2.;float b=(1.-smoothstep(.9,1.,e.x))*(1.-smoothstep(.86,1.,e.y));vec3 c=texture2D(map,q).rgb;float d=max(0.,k-.75)*.5;gl_FragColor=vec4(c+c*d,b*k);}" })); n.frustumCulled = false; n.renderOrder = 6.5; this.bosque.add(n);
+    }
+    if (n) { n.visible = k > 0; n.material.uniforms.k.value = k * v.luz; n.position.copy(v.a.punta); n.quaternion.copy(this.cam.quaternion); } return k;
   }
   /** espectro del dibujo de una pieza: de su `vineta` (url de la imagen; la dibuja este navegador) o ya hecho (`dibujo: true` + `url_dibujo` con {id}). Sólo del mismo servidor. Sin imagen o si falla = espiral; null = todavía no está */
   private espectroDe(x: any): any {
@@ -411,8 +436,8 @@ export class moEffectBosque3d extends MO.moEffect {
       if (fft2 > 0 && Math.abs(Math.log(h / (o.h || 1e-6))) > .03) {
         fft2--; o.h = h; const [A, B] = sumar(e, h), P = o.l.geometry.attributes.position; for (let i = 0; i < e.N; i++) { P.array[i * 3] = A[i]; P.array[i * 3 + 1] = B[i]; } P.needsUpdate = true;
       }
-      const obra = w && w.a == o.a && w.malla ? w.luz * Math.max(0, Math.min(1, ((w.brillo || 0) - 5) / 25)) : 0, meta = o.va ? (1 - .92 * obra) * Math.min(1, (14 - d) / 4) : 0;
-      o.luz += (Math.max(0, meta) - o.luz) * (1 - Math.exp(-dt * 2.2)); const U = o.l.material.uniforms; U.luz.value = o.luz * .8 * tint.x; U.ver.value = Math.max(0, Math.min(1, (m - .35) * 2.2)); o.l.quaternion.copy(this.cam.quaternion);
+      const obra = w && w.a == o.a && w.malla ? w.luz * Math.max(0, Math.min(1, ((w.brillo || 0) - 5) / 25)) : 0, meta = o.va ? (1 - .92 * Math.max(obra, w && w.a == o.a && w.nitida && w.nitida.visible ? w.nitida.material.uniforms.k.value : 0)) * Math.min(1, (14 - d) / 4) : 0;
+      o.luz += (Math.max(0, meta) - o.luz) * (1 - Math.exp(-dt * 2.2)); const U = o.l.material.uniforms; U.luz.value = o.luz * .8 * tint.x; U.ver.value = Math.max(0, Math.min(1, (m - .35) * 2.2)); o.l.position.copy(o.a.punta); o.l.quaternion.copy(this.cam.quaternion);
       if (!o.va && o.luz < .01) { this.bosque.remove(o.l); o.l.geometry.dispose(); o.l.material.dispose(); this.dib.splice(this.dib.indexOf(o), 1); }
     }
   }
