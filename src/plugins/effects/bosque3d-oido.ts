@@ -35,8 +35,10 @@ export class OidoBosque {
       if (!nace) { const n = (i: number, piso: number) => L[i] < piso ? 0 : Math.max(0, Math.min(1, (L[i] - F[i] - 6) / 24)); v = n(0, -75); g = n(1, -75); }
     }
     this.voz += (v - this.voz) * (1 - Math.exp(-dt * (v > this.voz ? 7 : 1.3))); this.agudo += (g - this.agudo) * (1 - Math.exp(-dt * (g > this.agudo ? 14 : 1.1)));
-    const m = this.marca; m.visible = !!this.flujo; if (m.visible) { m.position.set(0, .36, -1).applyQuaternion(cam.quaternion).add(cam.position); m.quaternion.copy(cam.quaternion); }
+    this.mostrar(!!this.flujo, cam);
   }
   /** al salir del casco */
+  /** la marca roja: siempre a la vista mientras algo escucha (también cuando se le habla, bosque3d-habla.ts) */
+  mostrar(si: boolean, cam: any) { const m = this.marca; m.visible = si; if (si) { m.position.set(0, .36, -1).applyQuaternion(cam.quaternion).add(cam.position); m.quaternion.copy(cam.quaternion); } }
   apagar() { this.prendido = false; this.soltar(); this.estado = "apagado"; this.voz = this.agudo = 0; this.marca.visible = false; }
 }

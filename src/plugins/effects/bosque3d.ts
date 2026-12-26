@@ -617,6 +617,7 @@ export class moEffectBosque3d extends MO.moEffect {
     let o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
     if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrirEn(f); else if (abierta) this.cerrar3D(); }
     if (this.ficha3d && this.ficha3d.o.position.distanceTo(this.cam.position) > 3) this.cerrar3D();   // se fue: la ficha no queda colgada en el bosque
+    if (this.quiere) { o = this.quiere; this.quiere = null; this.cerrar3D(); }   // se lo pidieron hablando
     if (o && o.A && this.huella) this.caminoA(o);
     if (m.avanza || m.lado) this.vuelo = null;   // la palanca corta el viaje
     if (o && o.A) {
@@ -637,6 +638,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const f = this.piezaAp[m.gatillo], ab = this.ficha3d; if (f && !(ab && ab.a == f)) this.abrirEn(f); else if (ab) this.cerrar3D();
   }
   /** los pies siguen el terreno, sin escalones. En el casco cuenta el centro del cuarto: los pasos de verdad no suben ni bajan (marea menos) */
+  quiere: any = null;
   private pisar(dt: number) { const p = this.pos, y = this.alto(p.x, p.z); this.piso = this.piso === null || !dt ? y : this.piso + (y - this.piso) * (1 - Math.exp(-dt * 6)); p.y = this.piso + this.num("altura_ojos", 1.6); }
   /** viaje animado a un árbol (FCA 26-dic): acelera en 0,7 s, va a `vm` m/s como mucho y frena en otros 0,7; cuanto más lejos, más tarda. Bordea los troncos que quedan en el camino */
   private trazar(x0: number, z0: number, x1: number, z1: number, vm: number): any {
