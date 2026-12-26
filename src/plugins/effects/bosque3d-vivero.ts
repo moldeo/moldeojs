@@ -1,0 +1,60 @@
+import * as THREE from "three";
+import { azar, escalar } from "./bosque3d-arbol";
+/**
+ * EL VIVERO (FCA 26-dic-2026: «las mismas funcionalidades que teníamos antes, pero utilizando partículas fractales en el entrar al forest»).
+ * Una ESPECIE es un .cfg de Partículas Fractales con `especie` = 1, anotado en la escena «bosque». No se dibuja a sí misma: de ella nace un individuo distinto por proyecto (misma semilla ⇒ mismo árbol).
+ * bosque3d sigue mandando en todo lo demás. Acá se decide qué especie le toca a cada proyecto y de qué PUNTA real de rama (o de raíz) cuelga cada obra (o tarea): nombres, dibujos, obras y flores van a esa punta.
+ * Especies por nombre del .cfg: gomero, arbol, arbusto, alamo y raices. El porte que eligió el autor manda; si no eligió, el proyecto con más actividad es el gomero.
+ */
+const PORTE: any = { grande: "gomero", mediano: "arbol", arbusto: "arbusto", alamo_negro: "alamo", alamo_blanco: "alamo", alamo_temblon: "alamo" };
+export class Vivero {
+  private M: any[] = []; private nacio: { [k: string]: number } = {}; private t = 0; private desde = 0;
+  constructor(private escena: any) {}
+  especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
+  /** cambia cuando nace una especie o termina de crecer un individuo: ahí se rehace el bosque, una vez */
+  firma(): string { const E = this.especies(); if (!this.quieto()) return "creciendo"; return Object.keys(E).map((n) => n + E[n].version()).join(); }
+  quieto(): boolean { const E = this.especies(), L = Object.keys(E); return L.length > 0 && L.every((n) => E[n].criados()); }
+  /** para no quedarse esperando si algo falla */
+  tarde(now: number): boolean { if (!this.desde) this.desde = now; return now - this.desde > 9000; }
+  static vida(d: any): number { return (d.actividad || []).reduce((a: number, b: number) => a + b, 0) + d.piezas.length + d.raices.length + (d.senales || []).length; }
+  /** le da a cada árbol su individuo y, si ya creció, pone las obras en sus puntas. Antes de levantar el terreno */
+  sembrar(T: any[], todos: any[]) {
+    const E = this.especies(), uso: any = {}, pide = (n: string, s: number) => { const e = E[n] || E.arbol || E[Object.keys(E)[0]], k = "" + s; (uso[n] = uso[n] || {})[k] = 1; return { e, i: e.individuo(k, s) }; };
+    let mayor: any = null; for (const o of todos) if (o.d.piezas.length > 2 && (!mayor || Vivero.vida(o.d) > Vivero.vida(mayor))) mayor = o.d;
+    for (const o of todos) {   // todos, también los que no están plantados ahora: así no vuelven a crecer
+      const d = o.d, n = PORTE[d.porte] || (d === mayor ? "gomero" : d.piezas.length < 3 ? "arbusto" : "arbol"); d.pf = { n, copa: pide(E[n] ? n : "arbol", d.semilla), raiz: E.raices ? pide("raices", d.semilla) : null, gira: azar(d.semilla * 53 + 9)() * 6.2832, mayor: d === mayor };
+    }
+    for (const n of Object.keys(E)) E[n].soltar(uso[n] || {});
+    for (const o of T) this.colgar(o);
+  }
+  private colgar(o: any) {
+    const A = o.A, q = o.d.pf, I = q.copa.i, r = azar(o.d.semilla * 17 + 3); if (!I.listo) return; if (q.mayor && !A.vida) escalar(A, 1.35);
+    const s = A.alto / I.alto, c = Math.cos(q.gira), d = Math.sin(q.gira), giro = (x: number, y: number, z: number) => [(x * c - z * d) * s, y * s, (x * d + z * c) * s]; A.vasto = I.vasto * s;
+    const elegir = (L: any[], P: Float32Array, k: number, dy: number, vasto: number, aire: number) => {
+      const C: number[][] = []; for (let i = 0; i < P.length; i += 3) { const p = giro(P[i] * k, P[i + 1] * k + dy, P[i + 2] * k); C.push(p); } const U: number[][] = [];
+      for (const R of L) { const a = Math.atan2(R.punta[2], R.punta[0]), y = R.punta[1]; let m = -1e9, e = C[0]; for (const p of C) { const l = Math.hypot(p[0], p[2]); let v = Math.cos(Math.atan2(p[2], p[0]) - a) + .7 * l / vasto - .5 * Math.abs(p[1] - y) / A.alto; for (const u of U) { const w = Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]); if (w < aire) v -= 2 * (1 - w / aire); } if (v > m) { m = v; e = p; } } U.push(e); R.punta = e.slice(); R.L = Math.hypot(e[0], e[2]); }
+    };
+    elegir(A.ramas, I.puntas, 1, 0, A.vasto, Math.max(.5, 2.6 * A.vasto / Math.sqrt(A.ramas.length + 3)));
+    const Z = q.raiz && q.raiz.i; if (Z && Z.listo) { A.kr = this.kRaiz(o); elegir(A.raices, Z.puntas, A.kr, Z.base * A.kr, Z.vasto * A.kr * s, .8); }
+    const ra = q.copa.e.grosor() * s, t = I.tronco * s, f = ra * .95 / Math.max(.01, A.radio); for (const h of A.trepadoras) for (let i = 0; i < h.pts.length; i += 3) { h.pts[i] *= f; h.pts[i + 2] *= f; h.pts[i + 1] *= Math.min(1, t / (A.alto * .78)); } A.radio = ra * .8;   // el tronco es otro: quien trepa se abraza a éste
+  }
+  /** las raíces, en proporción a la copa */
+  private kRaiz(o: any): number { const q = o.d.pf; return q.copa.i.vasto / q.raiz.i.vasto * (q.n == "gomero" ? .85 : .5); }
+  limpiar() { for (const m of this.M) { if (m.o.parent) m.o.parent.remove(m.o); m.o.material.dispose(); } this.M = []; }
+  /** los dibuja: uno por árbol y otro por sus raíces. `un` = los uniformes del bosque (tiempo, viento, bruma, luz) */
+  plantar(o: any, G: any, E: any, un: any, x: number, y: number, z: number, alto: number, giraMas = 0, raiz = true) {
+    const q = o.d.pf; if (!q || !q.copa.i.listo) return; const V: any = o.A.vida ? o.A.vida.P : {}, s = alto / q.copa.i.alto, c = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]), clave = q.n + o.d.semilla; if (!(clave in this.nacio)) this.nacio[clave] = this.t;
+    const pone = (p: any, k: number, hoja: number[], palo: number[], pie: number, es: boolean) => {
+      const m = p.e.malla(p.i); Object.assign(m.material.uniforms, { t: un.t, viento: un.viento, tinte: un.tinte }); const U = m.material.uniforms; U.uColor.value = c(hoja); U.uMadera.value = c(palo); U.uEsc.value = k; U.uGira.value = q.gira + giraMas; U.uSube.value = pie; U.uApoya.value = es ? 1 : 0; U.uRas.value = es && o.c ? 1 : 0; U.uBase.value.set(x, -z); m.userData.brillo = raiz ? 1 : .3;
+      m.position.set(x, y, z); G.add(m); this.M.push({ o: m, e: p.e, clave, dir: new THREE.Vector3(x, y + alto * .4, z) });
+    };
+    pone(q.copa, s, V.hoja || E.colorHoja, V.corteza || E.colorTronco, 0, false);
+    if (raiz && q.raiz && q.raiz.i.listo && !o.A.brote) { const k = this.kRaiz(o) * s; pone(q.raiz, k, E.colorRaiz, E.colorRaiz, q.raiz.i.base * k, true); }
+  }
+  /** cada cuadro: crecen al aparecer, y de lejos se dibujan con menos hebras */
+  cuadro(dt: number, cam: any) {
+    this.t += dt; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), v = new THREE.Vector3(), R = this.escena.texturas.relieve;
+    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R); }
+  }
+  estado() { return { plantas: this.M.length, visibles: this.M.filter((m) => m.o.visible).length, especies: Object.keys(this.especies()), quieto: this.quieto() }; }
+}

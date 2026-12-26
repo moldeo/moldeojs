@@ -1,4 +1,4 @@
-import { moEscena } from "../../app/mo-escena";
+import { moEscena, SOPLO } from "../../app/mo-escena";
 import * as MO from "moldeojs";
 import * as THREE from "three";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
@@ -170,7 +170,7 @@ void main() {
  *  (uAngZ = 0 ⇒ ψ = 0 ⇒ el árbol plano de Fase 1, idéntico). La primera división (gen 1) queda siempre en el plano. */
 const MOTION_FS = `
 uniform sampler2D tState; uniform sampler2D tMotion; uniform sampler2D tHead; uniform sampler2D tGene; uniform sampler2D tTgt;
-uniform float uList, uTgtAsp, uTgtW, uTgtDX, uTgtDY, uPass, uReset, uSpeed, uVisc, uTheta0, uLRep, uRRep, uLMovMin, uLMovMax, uRMovMin, uRMovMax, uSeed, uN, uAngZ, uRepo, uAcorta, uSerp, uRulo, uPaso, uTiende, uTiendeA, uOndea;
+uniform float uList, uTgtAsp, uTgtW, uTgtDX, uTgtDY, uPass, uReset, uSpeed, uVisc, uTheta0, uLRep, uRRep, uLMovMin, uLMovMax, uRMovMin, uRMovMax, uSeed, uN, uAngZ, uRepo, uAcorta, uSerp, uRulo, uPaso, uTiende, uTiendeA, uOndea, uIndi;
 varying vec2 vUv;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec4 outp(vec3 p, float w, float th, float ph) { return uPass < 0.5 ? vec4(p, w) : vec4(th, ph, 0.0, 0.0); }
@@ -195,7 +195,7 @@ void main() {
   hd.x += d * pl.x; hd.y += d * pl.y;
 #ifdef PF_RUMBO
   {   // el rumbo dobla suave (no es ruido por paso): cada linaje a su manera
-    float a = 6.2832 * h(vUv * uN + 3.1), b = 6.2832 * h(vUv * uN + 7.7);
+    float a = 6.2832 * h(vUv * uN + 3.1 + uIndi), b = 6.2832 * h(vUv * uN + 7.7 + uIndi);
     hd.x += uSerp * sin(uPaso * 0.13 + a); hd.y += uSerp * sin(uPaso * 0.17 + b);
     hd.x += uRulo * (a > 3.1416 ? 1.0 : -1.0) * smoothstep(0.1, 0.6, sin(uPaso * 0.03 + b));   // rulo: ráfagas de giro parejo, como un marcador
     if (uTiende > 0.0) {   // TROPISMO: lo que crece tiende a una altura (1 arriba, 0 tendida, -1 abajo), más cuanto más nueva es la rama; con uOndea sube y baja, cada linaje a su tiempo
@@ -306,6 +306,21 @@ void main() {
 #ifdef PF_PERFIL
   v = uColor * (0.22 + 0.16 * smoothstep(0.95, 1.0, s)) * (uRayas > 0.0 ? mix(0.12, 1.0, smoothstep(-0.35, 0.35, sin(aEst.y * uRayas * 6.2832))) : 1.0) * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
 #endif
+  gl_Position = projectionMatrix * q;
+}`;
+/* UN INDIVIDUO de una especie (`especie` 1): el mismo trazo, con su propio recorrido, puesto en metros y mirando al mundo. `uApoya`: raíz, sigue la altura real del terreno · `uRas`: en un cuarto, acostada sobre el piso */
+const ARBOL_VS = SUELO + SOPLO + `
+uniform sampler2D tHist; uniform float uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;
+void main() {
+  if (aEst.y > uFilas) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float a = uTorsion * aEst.y, c = cos(a), d = sin(a), g = uHaz * uAncho * (pow(0.62, aEst.z) + 0.8 * exp(-aEst.y * 26.0));
+  vec3 m = texture2D(tHist, aEst.xy).xyz * uAncho + vec3(aHilo.x * c - aHilo.z * d, aHilo.y * 0.25, aHilo.x * d + aHilo.z * c) * g;
+  m *= uEsc; c = cos(uGira); d = sin(uGira); m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c);
+  if (uApoya > 0.5) m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho);
+  if (uRas > 0.5) m.y = 0.015 + 0.25 * max(0.0, m.y); else m += soplo(m, t);
+  vec4 q = modelViewMatrix * vec4(m, 1.0);
+  float s = fract(aEst.y - t * 0.07 + aEst.w), luz = mix(0.07, 0.34, pow(aEst.y, 1.3)) + 0.16 * smoothstep(0.95, 1.0, s);
+  v = mix(uMadera, uColor, smoothstep(0.1, 0.55, aEst.y)) * tinte * luz * min(1.0, 0.2 + 1.1 * uEsc) * (uApoya > 0.5 ? smoothstep(-0.05, 0.4, aEst.y) : 1.0) * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
   gl_Position = projectionMatrix * q;
 }`;
 /* EL RELIEVE INTERPRETADO (FCA 26-dic: «un shader que interpreta los vértices, las texturas y las alturas, y después renderiza, por ejemplo, líneas de nivel»): no hay líneas en la geometría, las decide cada pixel.
@@ -629,6 +644,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     for (const rt of this.stateRT.concat(this.motionRT, this.headRT)) rt.dispose();
     this.stateRT = []; this.motionRT = []; this.headRT = [];
     if (this.geneTex) this.geneTex.dispose();
+    for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } if (this.cria) this.cria = this.histRT = null; this.histM = null; this.niveles3 = null;
     if (this.memoTex) { this.memoTex.dispose(); this.memoTex = null; } this.memoIm = null;
     if (this.tgtTex) { this.tgtTex.dispose(); this.tgtTex = null; }
     for (const o of [this.pts, this.lines, this.tela, this.tese]) if (o) { o.geometry.dispose(); o.material.dispose(); }
@@ -655,22 +671,63 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   /** cuántos pasos recuerda (`estela`, 0 = no recuerda) */
   private memoria(): number { return Math.max(0, Math.min(512, Math.round(this.num("estela", 0)))); }
-  private armarEstela(M: number) {
-    const N = this.N, N2 = N * N, g = this.gene, pad = (k: number) => g.fj[k] * N + g.fi[k]; this.filas = M;
-    this.histRT = new THREE.WebGLRenderTarget(N2, M, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false });
-    this.histM = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { m: { value: null }, n: { value: N } }, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: "precision highp float;uniform sampler2D m;uniform float n;void main(){float c=floor(gl_FragCoord.x);float j=floor((c+.5)/n);gl_FragColor=texture2D(m,vec2(c-j*n+.5,j+.5)/n);}" })); this.histM.frustumCulled = false; this.histE = new THREE.Scene(); this.histE.add(this.histM);
+  /** los caminos de todas las hojas, listos para leer una memoria de M pasos. Barajados: con los primeros mil o con los primeros cien se ve el mismo árbol, más o menos tupido */
+  private hilosDe(M: number, baraja = false): any {
+    const N = this.N, N2 = N * N, g = this.gene, pad = (k: number) => g.fj[k] * N + g.fi[k];
     // el reloj de la simulación, igual que STATE_FS: todas las células van por la misma generación ⇒ se sabe de antemano cuándo se divide cada una
     const G: number[] = [], f = Math.fround, inc = f(this.P.inc), lim = f(1 - inc - 1e-4); let ge = 0, ma = 0; for (let i = 0; i < M; i++) { if (i == 0) { ge = 0; ma = inc; } else if (ma >= lim) { ge++; ma = inc; } else ma = f(ma + inc); G.push(ge + ma); }
+    const orden = Array.from({ length: N2 }, (_, k) => k); if (baraja) for (let k = N2 - 1, z = 7; k > 0; k--) { z = (z * 1103515245 + 12345) & 0x7fffffff; const w = (z >> 8) % (k + 1), q = orden[k]; orden[k] = orden[w]; orden[w] = q; }
     const E: number[] = [], H: number[] = [], sal = 3; let a = 0x51A7E; const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
-    for (let k = 0; k < N2; k++) {
+    for (const k of orden) {
       const an = rnd() * 6.2832, ra = Math.sqrt(rnd()), dx = Math.cos(an) * ra, dy = rnd() * 2 - 1, dz = Math.sin(an) * ra, fa = rnd(), col: number[] = []; let q = k;
       for (let i = M - 1; i >= 0; i--) { while (q && g.gb[q] > Math.floor(G[i])) q = pad(q); col[i] = q; }
       for (let i = 0; i + sal < M; i += sal) for (const j of [i, i + sal]) { E.push((col[j] + .5) / N2, (j + .5) / M, Math.min(this.K, G[j]), fa); H.push(dx, dy, dz); }
     }
     const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(E.length / 4 * 3), 3)); B.setAttribute("aEst", new THREE.BufferAttribute(new Float32Array(E), 4)); B.setAttribute("aHilo", new THREE.BufferAttribute(new Float32Array(H), 3));
+    return B;
+  }
+  private memoriaNueva(M: number) {
+    const N = this.N, N2 = N * N; this.filas = M; this.anotado = -1;
+    this.histRT = new THREE.WebGLRenderTarget(N2, M, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false });
+    if (!this.histM) {
+    this.histM = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { m: { value: null }, n: { value: N } }, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: "precision highp float;uniform sampler2D m;uniform float n;void main(){float c=floor(gl_FragCoord.x);float j=floor((c+.5)/n);gl_FragColor=texture2D(m,vec2(c-j*n+.5,j+.5)/n);}" })); this.histM.frustumCulled = false; this.histE = new THREE.Scene(); this.histE.add(this.histM);
+    }
+  }
+  private armarEstela(M: number) {
+    this.memoriaNueva(M); const B = this.hilosDe(M);
     Object.assign(this.uE, { tHist: { value: this.histRT.texture }, uFilas: { value: 0 }, uHaz: { value: .02 }, uTorsion: { value: 0 } });
     const forma = this.perfil(); if (forma) Object.assign(this.uE, { uPerfil: { value: forma }, uRayas: { value: 0 }, uAplana: { value: 0 } });
     this.hebras = new THREE.LineSegments(B, new THREE.ShaderMaterial({ defines: forma ? { PF_PERFIL: 1 } : {}, vertexShader: ESTELA_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.hebras.frustumCulled = false; this.hebras.renderOrder = -9; this.grupo.add(this.hebras); this.anotado = -1;
+  }
+  // ---------------------------------------------------------------- ESPECIE: de un mismo .cfg nacen muchos individuos
+  private ind: { [clave: string]: any } = {}; private cria: any = null; private forma = ""; private ver = 0; private niveles3: any[] = null;
+  /** `especie` 1: no se dibuja. Cría de a un individuo por vez y guarda su recorrido; quien dirige la escena los planta */
+  esEspecie(): boolean { return this.num("especie", 0) > .5; }
+  version(): number { return this.ver; }
+  criados(): boolean { const K = Object.keys(this.ind); return !!this.N && K.every((k) => this.ind[k].listo); }
+  individuo(clave: string, semilla: number): any { return this.ind[clave] || (this.ind[clave] = { semilla, hist: null, listo: false, puntas: null, alto: 1, vasto: 1, tronco: 0, base: 0 }); }
+  soltar(uso: any) { for (const k of Object.keys(this.ind)) if (!uso[k]) { if (this.ind[k].hist) this.ind[k].hist.dispose(); if (this.cria === this.ind[k]) this.cria = this.histRT = null; delete this.ind[k]; } }
+  /** radio del tronco, en metros, sin escalar */
+  grosor(): number { return Math.max(.001, this.num("haz", .02)) * Math.max(.01, this.num("ancho", 1)); }
+  private criar() {
+    const f = ["angulo", "angulo_z", "largo", "acorta", "serpentea", "rulo", "tiende", "tiende_a", "ondea", "estela", "ancho", "incremento_madurez", "lugar_y"].map((n) => this.num(n, 0)).join() + this.N;
+    if (f != this.forma) { this.forma = f; this.cria = this.histRT = null; this.niveles3 = null; for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } }   // otra forma: vuelven a crecer
+    const k = Object.keys(this.ind).find((n) => !this.ind[n].listo); if (!k) return; const q = this.ind[k], P = this.P, M = this.memoria() || 180, az = (n: number) => { const x = Math.sin(q.semilla * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+    P.lRep *= .85 + .3 * az(1); P.rRep *= .85 + .3 * az(2); P.angZ += (az(3) - .5) * .5; P.acorta = 1 + (P.acorta - 1) * (.9 + .2 * az(4)); P.indi = 1 + Math.floor(az(5) * 60);   // hermanos, no copias
+    if (this.cria !== q) { this.cria = q; this.memoriaNueva(M); q.hist = this.histRT; this.step(true); this.step(); this.recordarPaso(); }
+    for (let i = 0; i < 12 && this.anotado < this.filas - 1; i++) { this.step(); this.recordarPaso(); } P.indi = 0; if (this.anotado < this.filas - 1) return;
+    const n = this.N * this.N, b = new Float32Array(n * 4), a = Math.max(.01, this.num("ancho", 1)), L: number[] = [], p = new Float32Array(n * 3); this.R.readRenderTargetPixels(q.hist, 0, M - 1, n, 1, b); let alto = .01;
+    for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) p[i * 3 + j] = b[i * 4 + j] * a; alto = Math.max(alto, p[i * 3 + 1]); L.push(Math.hypot(p[i * 3], p[i * 3 + 2])); } L.sort((x, y) => x - y);
+    q.puntas = p; q.alto = alto; q.vasto = Math.max(.01, L[Math.floor(n * .97)]); q.tronco = this.num("largo", .1) * a; q.base = this.num("lugar_y", 0); q.listo = true; this.cria = this.histRT = null; if (this.criados()) this.ver++;
+  }
+  malla(q: any): any {
+    const M = this.filas || this.memoria(); if (!this.niveles3) { const B = this.hilosDe(M, true), T = B.attributes.aEst.count, uno = T / (this.N * this.N); this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of ["position", "aEst", "aHilo"]) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
+    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino };
+    const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
+  }
+  /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
+  vestir(m: any, crecio: number, nivel: number, r: any) {
+    nivel = Math.min(2, nivel); const U = m.material.uniforms; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uLuzE.value = [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
   }
   /** anota dónde está cada partícula en este paso: una fila de la memoria */
   private recordarPaso() {
@@ -737,7 +794,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
         this.stateMat = mk(STATE_FS, { tState: { value: null }, tGene: { value: null }, uInc: { value: 0.05 }, uReset: { value: 0 } });
         const mu: any = { tState: { value: null }, tMotion: { value: null }, tHead: { value: null }, tGene: { value: null } };
         mu.tTgt = { value: null };
-        for (const n of ["uAcorta", "uSerp", "uRulo", "uTiende", "uTiendeA", "uOndea", "uPaso", "uList", "uTgtAsp", "uTgtW", "uTgtDX", "uTgtDY", "uPass", "uAngZ", "uRepo", "uReset", "uSpeed", "uVisc", "uTheta0", "uLRep", "uRRep", "uLMovMin", "uLMovMax", "uRMovMin", "uRMovMax", "uSeed", "uN"]) mu[n] = { value: 0 };
+        for (const n of ["uAcorta", "uSerp", "uRulo", "uTiende", "uTiendeA", "uOndea", "uIndi", "uPaso", "uList", "uTgtAsp", "uTgtW", "uTgtDX", "uTgtDY", "uPass", "uAngZ", "uRepo", "uReset", "uSpeed", "uVisc", "uTheta0", "uLRep", "uRRep", "uLMovMin", "uLMovMax", "uRMovMin", "uRMovMax", "uSeed", "uN"]) mu[n] = { value: 0 };
         this.motionMat = mk(MOTION_FS, mu);
         this.simMesh = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), this.stateMat);
         this.simMesh.frustumCulled = false; this.simScene.add(this.simMesh);
@@ -1049,7 +1106,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     this.simMesh.material = this.stateMat; R.setRenderTarget(this.stateRT[b]); R.render(this.simScene, this.simCam);
     mu.tState.value = this.stateRT[b].texture; mu.tMotion.value = this.motionRT[a].texture; mu.tHead.value = this.headRT[a].texture;
     { const ru = P.acorta != 1 || P.serp > 0 || P.rulo > 0 || P.tiende > 0, D: any = this.motionMat.defines || (this.motionMat.defines = {}); if (!!D.PF_RUMBO != ru) { if (ru) D.PF_RUMBO = 1; else delete D.PF_RUMBO; this.motionMat.needsUpdate = true; } }   // sin usar, el shader es letra por letra el de antes: hasta un ×1 cambia el redondeo
-    mu.uAcorta.value = P.acorta; mu.uSerp.value = P.serp; mu.uRulo.value = P.rulo; mu.uTiende.value = P.tiende; mu.uTiendeA.value = P.tiendeA; mu.uOndea.value = P.ondea; mu.uPaso.value = this.pasos;
+    mu.uAcorta.value = P.acorta; mu.uSerp.value = P.serp; mu.uRulo.value = P.rulo; mu.uTiende.value = P.tiende; mu.uTiendeA.value = P.tiendeA; mu.uOndea.value = P.ondea; mu.uIndi.value = P.indi || 0; mu.uPaso.value = this.pasos;
     mu.uAngZ.value = P.angZ; mu.uRepo.value = P.repo; mu.uList.value = this.U.uList.value; mu.uTgtAsp.value = this.tgtAsp; mu.uTgtW.value = this.tgtW; mu.uTgtDX.value = this.tgtDX; mu.uTgtDY.value = this.tgtDY;
     mu.uReset.value = reset ? 1 : 0; mu.uSpeed.value = P.speed; mu.uVisc.value = P.visc; mu.uTheta0.value = P.theta0;
     mu.uLRep.value = P.lRep; mu.uRRep.value = P.rRep; mu.uLMovMin.value = P.lMovMin; mu.uLMovMax.value = P.lMovMax;
@@ -1387,6 +1444,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (pu != this.listaUrl) this.cargarLista(pu);
     this.aplicarLista();
 
+    if (!suelta && this.esEspecie()) { if (this.modo == "gpu") this.criar(); this.EndDraw(); return; }
+
     // si el tiempo del efecto vuelve atrás (rewind / reinicio) ⇒ de nuevo a la semilla
     try { const d = Number((this as any).m_EffectState.tempo.Duration()); if (d < this.lastDur - 200) this.needReset = true; this.lastDur = d; } catch (e) {}
 
@@ -1668,7 +1727,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
+    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
