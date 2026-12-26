@@ -54,7 +54,7 @@ class Voz {
 const IC: any = {
   sonar: "M7 4.5l12 7.5-12 7.5z", pausa: "M8 5v14M16 5v14", antes: "M15 5l-7 7 7 7", despues: "M9 5l7 7-7 7", 
   todo: "M12 21v-7M12 14c-5 0-8-2-8-5.5 0-3 2.5-4.5 4-4.5 1-1.5 2.5-2 4-2s3 .5 4 2c1.5 0 4 1.5 4 4.5 0 3.5-3 5.5-8 5.5M8 21h8", abeja: "M12 9c2.5 0 3.5 2.5 3.5 5.5S14 21 12 21s-3.5-3.5-3.5-6.5S9.5 9 12 9zM8.7 13h6.6M8.7 17h6.6M12 9c-2-4-8-6-9-3s4 5 8 5M12 9c2-4 8-6 9-3s-4 5-8 5",
-  comentar: "M4 4h16v12h-9l-5 4v-4H4zM8 8.5h8M8 12h5", grabar: "M3 7h11v10H3zM14 11l7-4v10l-7-4z", codigo: "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14", salir: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4", otro: "M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5",
+  comentar: "M4 4h16v12h-9l-5 4v-4H4zM8 8.5h8M8 12h5", grabar: "M3 7h11v10H3zM14 11l7-4v10l-7-4z", fondo: "M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18", codigo: "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14", salir: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4", otro: "M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5",
   escanear: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16", guardar: "M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v4h16v-4", leer: "M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14", enviar: "M3 11l18-8-7 18-3.5-7.5zM10.5 13.5L21 3", borrar: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", cancelar: "M6 6l12 12M18 6L6 18", terminar: "M6 6h12v12H6z", tirar: "M6 6l12 12M18 6L6 18", "g-no": "M6 6l12 12M18 6L6 18", "g:0": "M12 5v14M5 12h14", quedarme: "M4 12.5l5 5L20 6.5", "si-salir": "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
 };
 function icono(c: any, id: string, x: number, y: number, lado: number, color: string): boolean { const t = IC[id]; if (!t) return false; c.save(); c.translate(x - lado / 2, y - lado / 2); c.scale(lado / 24, lado / 24); c.lineWidth = 1.9; c.lineCap = c.lineJoin = "round"; c.strokeStyle = color; c.stroke(new Path2D(t)); c.restore(); return true; }
@@ -128,27 +128,27 @@ export function abejaFractal(apertura: number, gens: number): any {
 }
 
 export class BosqueVR {
-  private G: any = new THREE.Group(); private mesa = new Fila(.50, true); private pie = new Fila(.80, true); private enj: any = new THREE.Group(); private arriba = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
+  private G: any = new THREE.Group(); private mesa = new Fila(.30, true); private pie = new Fila(.80, true); private bajo = new Fila(.55, true); private enj: any = new THREE.Group(); private arriba = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
   private rumbo: number = null; private sobre: any[] = [null, null]; private pagina: any = null; private consulta = 0;
   private com: any = null; private pedirFoto = false; private aviso: any = null; private camFoto = new THREE.PerspectiveCamera(70, FW / FH, .05, 1000); private rayo3 = new THREE.Raycaster(); private codigo: Codigo = null; private cine: Cine = null; private luz = new Fila(.80); private hubo = false; private saliendo = 0; private elige: any = null; private usado = false;
 
-  /** el aro de la muñeca: `mano` = la contraria a la última que apretó el gatillo (1 izquierda); `abre` 0..1 */
+  /** el aro de la muñeca, siempre en la izquierda (FCA 26-dic: «si miro mi mano izquierda, automáticamente aparece el disco»); `abre` 0..1 */
   private aro = new Aro(.25); private mano = 1; private abre = 0; private mirando = 0; private alza = 0; private dedo: any[] = [null, null];
   /** tocar un botón con la mano (o la punta del control): acciona al llegar, una sola vez; para repetir hay que sacar la mano */
   private dedos(vr: any) {
     vr.rayos().forEach((q: any, i: number) => {
-      let id = "", cerca = false; if (q) for (const f of [this.aro, this.mesa] as any[]) { const m = f.malla; if (!m.visible || (f == this.aro && i == this.mano)) continue; m.updateMatrixWorld(true); const l = m.worldToLocal(q.de.clone()), z = Math.abs(l.z), x = f.en({ x: l.x + .5, y: l.y + .5 }); if (Math.abs(l.x) > .5 || Math.abs(l.y) > .5) continue; if (z < .06) cerca = true; if (z < .025 && x) { id = x; break; } }
-      if (!cerca) this.dedo[i] = null; else if (id && !this.dedo[i]) { this.dedo[i] = id; this.mano = 1 - i; vr.pulso(i); this.hacer(id); }
+      let id = "", cerca = false; if (q) for (const f of [this.aro, this.bajo, this.mesa] as any[]) { const m = f.malla; if (!m.visible || (f == this.aro && i == this.mano)) continue; m.updateMatrixWorld(true); const l = m.worldToLocal(q.de.clone()), z = Math.abs(l.z), x = f.en({ x: l.x + .5, y: l.y + .5 }); if (Math.abs(l.x) > .5 || Math.abs(l.y) > .5) continue; if (z < .06) cerca = true; if (z < .025 && x) { id = x; break; } }
+      if (!cerca) this.dedo[i] = null; else if (id && !this.dedo[i]) { this.dedo[i] = id; vr.pulso(i); this.hacer(id); }
     });
   }
   private muneca(vr: any, L: any[], ids: any[], p: any, d: any, dt: number) {
     const Q = vr.rayos(), q = Q[this.mano], m = this.aro.malla; let ve = false; const h = new THREE.Vector3();
-    if (q && Q[1 - this.mano] && L.length) { h.copy(q.de).addScaledVector(q.hacia, -.06); const v = h.clone().sub(p), l = v.length(), a = v.angleTo(d), otra = this.sobre[1 - this.mano]; ve = l < (this.abre ? .85 : .7) && (a < (this.abre ? .62 : .38) || !!(otra && otra.aro)); }
-    this.mirando = ve ? this.mirando + dt : 0; const meta = ve && (this.abre > 0 || this.mirando > .25) ? 1 : 0; this.abre = meta ? Math.min(1, this.abre + dt * 6) : ve ? this.abre : Math.max(0, this.abre - dt * 8); m.visible = this.abre > 0 && !!q; if (!m.visible) { this.abre = 0; return; }
+    if (q && L.length) { h.copy(q.de).addScaledVector(q.hacia, -.06); const v = h.clone().sub(p), l = v.length(), a = v.angleTo(d), otra = this.sobre[1 - this.mano]; ve = l < (this.abre ? .85 : .7) && (a < (this.abre ? .72 : .50) || !!(otra && otra.aro)); }
+    this.mirando = ve ? this.mirando + dt : 0; const meta = ve && (this.abre > 0 || this.mirando > .06) ? 1 : 0; this.abre = meta ? Math.min(1, this.abre + dt * 6) : ve ? this.abre : Math.max(0, this.abre - dt * 8); m.visible = this.abre > 0 && !!q; if (!m.visible) { this.abre = 0; return; }
     if (L.length) this.aro.pintar(L, ids); this.aro.tam(.4 + .6 * this.abre); if (ve) { const n = p.clone().sub(h).normalize(); h.addScaledVector(n, .03); if (this.abre < .3) m.position.copy(h); else m.position.lerp(h, 1 - Math.exp(-dt * 14)); } m.lookAt(p);
   }
   /** B = el efecto bosque3d */
-  constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); }
+  constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); }
 
   /** ¿el servidor deja comentar a esta persona? Se pregunta una vez, sólo donde hay casco */
   private preguntar(vr: any) {
@@ -160,7 +160,7 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
@@ -169,7 +169,7 @@ export class BosqueVR {
     this.sobre[i] = null; if (!this.G.parent) return false; this.rayo3.set(q.de, q.hacia);
     const toca = (m: any) => m && m.visible ? this.rayo3.intersectObject(m)[0] : null;
     if (this.aro.malla.visible && !this.com) { if (i == this.mano) { vr.largo(i, .02, false); return true; } const u = toca(this.aro.malla); if (u && Math.hypot(u.uv.x - .5, u.uv.y - .5) < .5) { this.sobre[i] = { id: this.aro.en(u.uv), aro: true }; vr.largo(i, u.distance, !!this.sobre[i].id); return true; } }
-    const fila = this.com ? this.pie : this.mesa, a = toca(fila.malla), e = this.com && toca(this.arriba.malla);
+    const fila = this.com ? this.pie : toca(this.bajo.malla) ? this.bajo : this.mesa, a = toca(fila.malla), e = this.com && toca(this.arriba.malla);
     // la fila va delante de la vista: no tapa lo que se está mirando y señalando a la vez, y entre botones el rayo sigue de largo
     const c = this.B.cam, frente = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), fijo = !this.com && this.abejas.some((b) => { const v = b.o.position.clone().sub(c.position); return v.length() < LEJOS && v.angleTo(frente) < .15 && b.o.position.clone().sub(q.de).angleTo(q.hacia) < .10; });
     if (a && (this.com || (!fijo && fila.en(a.uv)))) { this.sobre[i] = { id: fila.en(a.uv) }; vr.largo(i, a.distance, !!this.sobre[i].id); return true; }
@@ -183,7 +183,7 @@ export class BosqueVR {
   tocar(i: number): boolean {
     if (this.dedo[i]) return true;   // esa mano ya está tocando un botón
     const s = this.sobre[i]; if (this.com) { if (s && s.id) this.hacer(s.id); return true; }
-    if (this.aro.malla.visible && (i == this.mano || (s && s.aro))) { if (i != this.mano && s && s.id) this.hacer(s.id); return true; } this.mano = 1 - i;
+    if (this.aro.malla.visible && (i == this.mano || (s && s.aro))) { if (i != this.mano && s && s.id) this.hacer(s.id); return true; }
     if (this.codigo.prendido && !(s && s.id)) { this.codigo.completo = !this.codigo.completo; return true; }
     if (!s) return false; if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.id) this.hacer(s.id); return true;
   }
@@ -201,6 +201,7 @@ export class BosqueVR {
     this.usado = true; const c = this.com;
     if (id == "codigo") { this.codigo.prendido = !this.codigo.prendido; this.codigo.completo = false; this.B.cerrar3D(); return; }
     if (id == "grabar" || id == "terminar") { this.grabar(); return; } if (id == "tirar") { if (this.cine) this.cine.cancelar(); this.cine = null; return; }
+    if (id == "fondo") { this.codigo.cambiarFondo(); return; }
     if (id == "otro") { this.B.otroArbol(); return; }
     if (id == "escanear") { const v = (window as any).moSalidaVR; v.escanear().then(() => { this.aviso = { t: "Leyendo el cuarto…", hasta: performance.now() + 3000 }; }, (e: any) => { console.error("bosque VR:", e); this.aviso = { t: "El casco no abrió el escaneo", hasta: performance.now() + 3500 }; }); return; }
     if (id == "guardar" || id == "g-no" || id.slice(0, 2) == "g:") { this.guardarCuarto(id); return; }
@@ -249,11 +250,11 @@ export class BosqueVR {
 
   // ------------------------------------------------------------ comentar
   private tomar() {
-    this.pedirFoto = false; const B = this.B, R: any = B.RM.m_Renderer, vr = (window as any).moSalidaVR, cam = this.camFoto, K = 1.5, w = FW * K, h = FH * K;
-    const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter }), antes = R.getRenderTarget(), px = B.un.px.value, fino = B.un.fino.value, rig = vr.rig, buf = new Uint8Array(w * h * 4);
-    cam.position.copy(B.cam.position); cam.quaternion.copy(B.cam.quaternion); cam.updateMatrixWorld(true); this.G.visible = rig.visible = false; B.un.px.value = h / 900; B.un.fino.value = 1;
+    this.pedirFoto = false; const B = this.B, R: any = B.RM.m_Renderer, cam = this.camFoto, K = 1.5, w = FW * K, h = FH * K;
+    const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter }), antes = R.getRenderTarget(), px = B.un.px.value, fino = B.un.fino.value, buf = new Uint8Array(w * h * 4);
+    cam.position.copy(B.cam.position); cam.quaternion.copy(B.cam.quaternion); cam.updateMatrixWorld(true); this.luz.malla.visible = false; B.un.px.value = h / 900; B.un.fino.value = 1;
     try { R.setRenderTarget(rt); R.setClearColor(0x000000, 1); R.clear(); R.render(B.Scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, buf); }
-    finally { R.setRenderTarget(antes); R.setClearColor(0x000000, 0); this.G.visible = rig.visible = true; B.un.px.value = px; B.un.fino.value = fino; rt.dispose(); }
+    finally { R.setRenderTarget(antes); R.setClearColor(0x000000, 0); B.un.px.value = px; B.un.fino.value = fino; rt.dispose(); }
     const cv = document.createElement("canvas"), t = document.createElement("canvas"); cv.width = w; cv.height = h; t.width = FW; t.height = FH; const x = cv.getContext("2d"), im = x.createImageData(w, h);
     for (let y = 0; y < h; y++) im.data.set(buf.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; x.putImageData(im, 0, 0);
     const tex = new THREE.CanvasTexture(t); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
@@ -310,15 +311,18 @@ export class BosqueVR {
     const mira = Math.abs(d.y) < .97 || this.rumbo === null ? Math.atan2(-d.x, -d.z) : this.rumbo, alza = Math.asin(Math.max(-1, Math.min(1, d.y))), sigue = (v: number, meta: number, tol: number) => { const e = Math.atan2(Math.sin(meta - v), Math.cos(meta - v)); return Math.abs(e) > tol ? v + (e - Math.sign(e) * tol) * (1 - Math.exp(-dt * 9)) : v; };
     if (this.rumbo === null) { this.rumbo = mira; this.alza = alza; } this.rumbo = sigue(this.rumbo, mira, .16); this.alza = sigue(this.alza, Math.max(-1.2, Math.min(1.45, alza)), .10);
     const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; if (this.aviso && now > this.aviso.hasta) this.aviso = null; if (this.saliendo && now > this.saliendo) this.saliendo = 0;
-    const le = this.aviso ? 1.0 : .56, el = Math.max(-.72, this.alza - (this.aviso ? .25 : .36)), ce = Math.cos(el); m.position.set(p.x - Math.sin(r) * ce * le, p.y + Math.sin(el) * le, p.z - Math.cos(r) * ce * le); m.rotation.set(el, r, 0, "YXZ"); if (!c) this.dedos(vr);
+    const le = this.aviso ? .90 : .75, el = Math.max(-.72, this.alza - (this.aviso ? .25 : .36)), ce = Math.cos(el); m.position.set(p.x - Math.sin(r) * ce * le, p.y + Math.sin(el) * le, p.z - Math.cos(r) * ce * le); m.rotation.set(el, r, 0, "YXZ"); if (!c) this.dedos(vr);
     const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : this.elige ? [{ id: "g:0", t: "Cuarto nuevo", on: true }].concat(this.elige.map((q: any) => ({ id: "g:" + q.id, t: "Actualizar " + (q.name.length > 18 ? q.name.slice(0, 17) + "…" : q.name) } as any)), [{ id: "g-no", t: "Cancelar" } as any]) : [], menu = !this.aviso && !this.saliendo && !this.elige;
     if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); if (this.pagina && vr.hayEscaneo()) L.push({ id: "guardar", t: "Guardar cuarto" }); } if (menu) L.push({ id: "salir", t: "Salir" });
-    if (menu && this.conTexto()) { L.length = 0; L.push({ id: "texto", ic: "leer", t: "Leer", on: true }, { id: "escuchar", ic: "sonar", t: "Escuchar" }); if (this.pagina) L.push({ id: "comentar", t: "Comentar" }); L.push({ id: "cerrar-ficha", ic: "cancelar", t: "Cerrar" }); }
+    if (menu && this.codigo.prendido) L.splice(L.length - 1, 0, { id: "fondo", t: "Fondo " + Math.round(this.codigo.fondo * 100) + "%" });
+    const ft = !c && !this.cine && this.conTexto(), u = this.bajo.malla; u.visible = !!ft; if (ft) {   // debajo de la ficha, y quieta con ella
+      const o = B.ficha3d.o; u.position.copy(o.position); u.position.y -= o.scale.y / 2 + .09; u.rotation.copy(o.rotation); this.bajo.pintar([{ id: "texto", ic: "leer", t: "Leer", on: true }, { id: "escuchar", ic: "sonar", t: "Escuchar" }].concat(this.pagina ? [{ id: "comentar", t: "Comentar" } as any] : [], [{ id: "cerrar-ficha", ic: "cancelar", t: "Cerrar" } as any]) as any[], ids);
+    }
     const k = this.cine, l = this.luz.malla; l.visible = !!k && !c; if (k) {
       const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (k.conVoz ? "" : " sin sonido") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; L.length = 0; L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" });
       const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + "  A = terminar" : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");
     }
-    if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; } if (this.abre > 0) m.visible = false;   // uno solo a la vez
+    if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; } if (this.abre > 0 || (!this.aviso && vr.rayos()[1])) m.visible = false;   // la fila queda para los avisos, y para cuando el casco no ve la mano izquierda
     if (c && c.lee) { c.lee.cuadro(now); this.pie.malla.visible = true; this.pie.pintar(c.lee.botones(), ids); if (this.foto.position.distanceTo(p) > 4) this.cerrarComentario(); }
     else if (c) {
       if (!c.video) this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();

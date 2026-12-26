@@ -30,8 +30,11 @@ export function leerEfecto(e: any): any {
 }
 
 export class Codigo {
-  prendido = false; completo = false; malla: any; que: any = null; texto: string[] = []; private cv = document.createElement("canvas"); private tex: any; private clave = ""; private t = 0;
+  prendido = false; completo = false; fondo = .55; malla: any; que: any = null; texto: string[] = []; private cv = document.createElement("canvas"); private tex: any; private clave = ""; private t = 0;
+  /** qué tan opaco es el fondo del panel: lo elige la persona y queda en su casco */
+  cambiarFondo() { const N = [.15, .35, .55, .75, 1], i = N.findIndex((n) => n > this.fondo + .01); this.fondo = N[i < 0 ? 0 : i]; this.clave = ""; try { localStorage.setItem("mo_codigo_fondo", "" + this.fondo); } catch (e) { /* sin guardar */ } }
   constructor(private B: any) {
+    try { const f = parseFloat(localStorage.getItem("mo_codigo_fondo")); if (f >= .1 && f <= 1) this.fondo = f; } catch (e) { /* el de siempre */ }
     this.tex = new THREE.CanvasTexture(this.cv); this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
     this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.malla.renderOrder = 23; this.malla.frustumCulled = false; this.malla.visible = false;
   }
@@ -60,7 +63,7 @@ export class Codigo {
   cuadro(vr: any, abejas: any[], rumbo: number, p: any, now: number) {
     this.malla.visible = this.prendido; if (!this.prendido) { this.que = null; return; }
     const R = vr.rayos(); let q: any = null; for (let i = 0; i < 2 && !q; i++) if (R[i] && !(this.B.adentro.sobre[i] && this.B.adentro.sobre[i].id !== undefined)) q = this.senala(i, R[i], abejas[i]); if (q) this.que = q;
-    const a = rumbo + .52, m = this.malla; m.position.set(p.x - Math.sin(a) * 1.15, p.y - .06, p.z - Math.cos(a) * 1.15); m.rotation.set(0, a, 0, "YXZ"); if (now - this.t > 150) { this.t = now; try { this.pintar(); } catch (e) { this.prendido = false; console.error("bosque3d código:", e); } }
+    const a = rumbo, m = this.malla; m.position.set(p.x - Math.sin(a) * 1.15, p.y - .06, p.z - Math.cos(a) * 1.15); m.rotation.set(0, a, 0, "YXZ"); if (now - this.t > 150) { this.t = now; try { this.pintar(); } catch (e) { this.prendido = false; console.error("bosque3d código:", e); } }
   }
   private pintar() {
     const q = this.que, W = 920, m = 36, L: any[] = [], ti = (t: string) => L.push({ t, f: "650 40" + F, c: "#f1fbf8", h: 54 }), su = (t: string) => L.push({ t, f: "600 25" + F, c: "#8ff0d8", h: 44, a: 12 }), fi = (a: string, b: string, c = "#f1fbf8") => L.push({ t: a, b, f: "400 27" + M, c: "#a9c6c2", d: c, h: 36 });
@@ -74,7 +77,7 @@ export class Codigo {
       const O = this.obra(q); if (O.length) { su("La obra que corre acá: " + q.a.ficha.mol + ".mol"); for (const e of O) fi(e.plugin, e.cfg + " · " + e.P.length + " parámetros"); }
     }
     L.push({ t: this.completo ? "Gatillo: volver" : "Gatillo: todos los parámetros", f: "400 25" + F, c: "#8ff0d8", h: 40, a: 16 });
-    const k = JSON.stringify(L); if (k == this.clave) return; this.clave = k; this.texto = L.map((l) => l.t + (l.b !== undefined ? " | " + l.b : "")); const c = this.cv.getContext("2d"), H = 2 * m + L.reduce((s, l) => s + l.h + (l.a || 0), 0); this.cv.width = W; this.cv.height = H; c.fillStyle = "#0b151b"; c.fillRect(0, 0, W, H); c.strokeStyle = "#2f5a58"; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, H - 4); c.textBaseline = "top";
+    const k = JSON.stringify(L); if (k == this.clave) return; this.clave = k; this.texto = L.map((l) => l.t + (l.b !== undefined ? " | " + l.b : "")); const c = this.cv.getContext("2d"), H = 2 * m + L.reduce((s, l) => s + l.h + (l.a || 0), 0); this.cv.width = W; this.cv.height = H; c.fillStyle = "rgba(11,21,27," + this.fondo + ")"; c.fillRect(0, 0, W, H); c.strokeStyle = "#2f5a58"; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, H - 4); c.textBaseline = "top";
     const corta = (t: string, w: number) => { if (c.measureText(t).width <= w) return t; while (t.length > 1 && c.measureText(t + "…").width > w) t = t.slice(0, -1); return t + "…"; };
     let y = m; for (const l of L) { y += l.a || 0; c.font = l.f; c.fillStyle = l.c; c.fillText(corta(l.t, l.b === undefined ? W - 2 * m : 330), m, y); if (l.b !== undefined) { c.fillStyle = l.d; c.fillText(corta("" + l.b, W - 2 * m - 350), m + 350, y); } y += l.h; }
     const e = Math.min(.74 / W, 1.25 / H); this.malla.scale.set(W * e, H * e, 1); this.tex.needsUpdate = true;
