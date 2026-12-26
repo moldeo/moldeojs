@@ -141,6 +141,10 @@ PluginsDefinitions.push( new moPluginDefinition( "arbol_carta", "/plugins/effect
 import { moEffectBosque3d } from "../plugins/effects/bosque3d";
 PluginsDefinitions.push( new moPluginDefinition( "bosque3d", "/plugins/effects/bosque3d.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectBosque3d ) );
 
+/// Effect Escena: varios .cfg con una misma cámara y un mismo z-buffer (FCA 26-dic-2026) ==========
+import { moEffectEscena } from "../plugins/effects/escena";
+PluginsDefinitions.push( new moPluginDefinition( "escena", "/plugins/effects/escena.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectEscena ) );
+
 /// Effect Sonido (Web Audio, sin librerías) =========================================
 import { moEffectSonido } from "../plugins/effects/sonido";
 PluginsDefinitions.push( new moPluginDefinition( "sonido", "/plugins/effects/sonido.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectSonido ) );

@@ -34,6 +34,30 @@
                 <D type="NUM">1</D>
                 <D type="TXT">S</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">arbol</D>
+                <D type="TXT">arbol</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">rama</D>
+                <D type="TXT">rama</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">escena</D>
+                <D type="TXT">escena</D>
+                <D type="TXT">escena</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />

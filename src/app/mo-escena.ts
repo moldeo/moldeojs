@@ -3,9 +3,9 @@
  * Contrato mínimo: una escena tiene nombre, hijos y texturas con nombre.
  *  · Un efecto se anota con `escena` = nombre en su .cfg. Desde ahí simula como siempre, pero no dibuja con su cámara: ofrece su `grupo` (THREE.Group) y la escena lo pone en su mundo, con su cámara y su z-buffer.
  *  · Una textura se publica con un nombre y la lee quien la pida (p. ej. `altura_de` = relieve). No importa de dónde salga: un shader, una imagen, una medición u otra obra.
- * Hoy hace de escena bosque3d. El que dirige decide qué hijo está prendido: apagado no calcula ni dibuja.
+ * Hacen de escena el plugin `escena` y bosque3d. El que dirige decide qué hijo está prendido: apagado no calcula ni dibuja.
  */
-export interface moHijo { grupo: any; prendido: boolean; intensidad: number; reset(): void; }
+export interface moHijo { grupo: any; prendido: boolean; intensidad: number; reset(): void; sitio?(): { x: number, y: number, z: number, gira: number, tamano: number, madre: string }; radio?(): number; }
 export class moEscena {
   hijos: { [nombre: string]: moHijo } = {};
   texturas: { [nombre: string]: { t: any, ancho: number } } = {};   // ancho = metros de mundo que cubre la textura

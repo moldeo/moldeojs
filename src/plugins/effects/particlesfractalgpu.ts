@@ -249,7 +249,7 @@ export function pfMemoria(px: ArrayLike<number>, N: number): Float32Array {
 
 /* EN UNA ESCENA (param `escena`, ver mo-escena.ts): x,y de la partícula = plano del suelo; altura = textura con nombre (`altura_de`). Cada hilo madre-hija va partido celda por celda para apoyarse en el terreno */
 const SUELO = `
-uniform sampler2D tMotion, tState, tRel; uniform float uAncho, uRelOn, uRelAncho, niebla, t, uLuzE, fino; uniform vec3 uColor;
+uniform sampler2D tMotion, tState, tRel; uniform float uAncho, uRelOn, uRelAncho, niebla, t, uLuzE, fino, uPie; uniform vec2 uBase; uniform vec3 uColor;
 float rel(vec2 u) { if (uRelOn < 0.5) return 0.0; u = (u * uAncho / uRelAncho + 0.5) * 256.0 - 0.5; vec2 i = floor(u), f = u - i; i = (i + 0.5) / 256.0; vec2 e = vec2(1.0 / 256.0, 0.0);
   return mix(mix(texture2D(tRel, i).r, texture2D(tRel, i + e.xy).r, f.x), mix(texture2D(tRel, i + e.yx).r, texture2D(tRel, i + e.xx).r, f.x), f.y); }
 `;
@@ -257,9 +257,9 @@ const SUELO_VS = SUELO + `
 attribute vec2 aCell, aPad; attribute float aT, aGen; varying vec3 v;
 void main() {
   if (texture2D(tState, aCell).b < 0.5) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  vec2 p = mix(texture2D(tMotion, aCell).xy, texture2D(tMotion, aPad).xy, aT);
-  vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.02, -p.y * uAncho, 1.0);
-  float r = length(p) * 2.0, s = fract(aGen - t * 0.05), luz = mix(1.0, 0.5, aGen) + 1.2 * smoothstep(0.94, 1.0, s);   // las primeras generaciones, más claras; una luz baja por el linaje con la savia
+  vec3 m = mix(texture2D(tMotion, aCell).xyz, texture2D(tMotion, aPad).xyz, aT); vec2 p = m.xy;
+  vec4 q = modelViewMatrix * (uPie > 0.5 ? vec4(m.x * uAncho, m.y * uAncho + rel(uBase / uAncho), m.z * uAncho, 1.0) : vec4(p.x * uAncho, rel(p) + 0.02, -p.y * uAncho, 1.0));
+  float r = uPie > 0.5 ? 0.0 : length(p) * 2.0, s = fract(aGen - t * 0.05), luz = mix(1.0, 0.5, aGen) + 1.2 * smoothstep(0.94, 1.0, s);   // las primeras generaciones, más claras; una luz baja por el linaje con la savia
   v = uColor * luz * uLuzE * fino * (1.0 - smoothstep(0.78, 1.0, r)) * exp(-max(0.0, -q.z * 1.3 - 6.0) * niebla);
   gl_Position = projectionMatrix * q;
 }`;
@@ -585,20 +585,25 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const n = this.texto("escena"); if (!n || n == "default") return false;
     this.enEsc = moEscena.de(n); const yo = "" + this.GetLabelName(); if (this.enEsc.hijos[yo] !== (this as any)) this.enEsc.hijos[yo] = this as any; return true;
   }
+  sitio() { return { x: this.num("lugar_x", 0), y: this.num("lugar_y", 0), z: this.num("lugar_z", 0), gira: this.num("gira", 0), tamano: this.num("tamano_3d", 1), madre: this.texto("madre") }; }
+  radio(): number { return Math.max(.01, this.num("ancho", 1)) * 1.2; }
+  /** acostada: los hilos se apoyan en el terreno (suelo). `de_pie` 1: crece hacia arriba desde el terreno (árbol), con los x, y, z de la simulación */
   private armarSuelo() {
+    const pie = this.num("de_pie", 0) > .5;
     const N = this.N, g = this.gene, C: number[] = [], D: number[] = [], T: number[] = [], G: number[] = [], K = Math.max(1, this.K), gb = (k: number) => Math.max(0, g.gb[k]) / K;
     for (let k = 1; k < N * N; k++) {
-      const i = k % N, j = Math.floor(k / N), f = g.fj[k] * N + g.fi[k], n = Math.max(1, Math.abs(i - g.fi[k]), Math.abs(j - g.fj[k]));
+      const i = k % N, j = Math.floor(k / N), f = g.fj[k] * N + g.fi[k], n = pie ? 1 : Math.max(1, Math.abs(i - g.fi[k]), Math.abs(j - g.fj[k]));
       for (let s = 0; s < n; s++) for (const q of [s / n, (s + 1) / n]) { C.push((i + .5) / N, (j + .5) / N); D.push((g.fi[k] + .5) / N, (g.fj[k] + .5) / N); T.push(q); G.push(gb(k) + (gb(f) - gb(k)) * q); }
     }
-    const e = this.enEsc.entorno; this.uE = { tMotion: { value: null }, tState: { value: null }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: { value: 0 }, uRelAncho: { value: 1 }, uLuzE: { value: 1 }, uColor: { value: new THREE.Color(1, 1, 1) }, niebla: e.niebla, t: e.t, fino: e.fino };
+    const e = this.enEsc.entorno; this.uE = { tMotion: { value: null }, tState: { value: null }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: { value: 0 }, uRelAncho: { value: 1 }, uLuzE: { value: 1 }, uPie: { value: pie ? 1 : 0 }, uBase: { value: new THREE.Vector2() }, uColor: { value: new THREE.Color(1, 1, 1) }, niebla: e.niebla, t: e.t, fino: e.fino };
     const L = new THREE.BufferGeometry(), at = (n: string, a: number[], k: number) => L.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); at("position", new Array(T.length * 3).fill(0), 3); at("aCell", C, 2); at("aPad", D, 2); at("aT", T, 1); at("aGen", G, 1);
     const hilos = new THREE.LineSegments(L, new THREE.ShaderMaterial({ vertexShader: SUELO_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })), tapa = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 96, 96), new THREE.ShaderMaterial({ vertexShader: TAPA_VS, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: this.uE, colorWrite: false, side: THREE.DoubleSide }));
-    hilos.frustumCulled = tapa.frustumCulled = false; tapa.renderOrder = -20; hilos.renderOrder = -10; this.grupo = new THREE.Group(); this.grupo.name = "hijo"; this.grupo.add(tapa); this.grupo.add(hilos);
+    hilos.frustumCulled = tapa.frustumCulled = false; tapa.renderOrder = -20; hilos.renderOrder = -10; this.grupo = new THREE.Group(); this.grupo.name = "hijo"; if (!pie) this.grupo.add(tapa); this.grupo.add(hilos);
   }
   private enEscena() {
     if (!this.grupo) this.armarSuelo(); const U = this.uE, r = this.enEsc.texturas[this.texto("altura_de")], c: any = this.m_Config.EvalColor("color");
     U.tMotion.value = this.motionRT[this.ic].texture; U.tState.value = this.stateRT[this.ic].texture; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
+    const o = this.grupo.position; U.uBase.value.set(o.x, -o.z); if (this.texto("madre")) U.uRelOn.value = 0;   // colgado de otro: su lugar ya es relativo a él
     U.uColor.value.setRGB(c.r, c.g, c.b); U.uLuzE.value = this.intensidad * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1));
   }
 
@@ -1564,7 +1569,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["escena", "altura_de"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); p_configdefinition.Add("ancho", F, idx++, new MO.moValue("1", "FUNCTION"));
+    for (const n of ["escena", "altura_de", "madre"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["tamano_3d", "1"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
