@@ -7,6 +7,7 @@ import { Sonido } from "./bosque3d-sonido";
 import { animal, Especie, HECHO, NOMBRE, VUELO } from "./bosque3d-animales";
 import { Lector } from "./bosque3d-lector";
 import { Texto } from "./bosque3d-texto";
+import { Fondo } from "./bosque3d-fondo";
 import { Cine, enTexto, VMAX } from "./bosque3d-video";
 
 /**
@@ -260,7 +261,7 @@ export class BosqueVR {
   /** A/X o el menú: empieza, o termina y muestra lo grabado */
   private grabar() {
     const k = this.cine; if (k) { if (k.estado == "graba") k.parar(); return; } if (this.com || !this.pagina || !Cine.puede()) return;
-    const q = this.cine = new Cine(this.B.cam); this.usado = true; const donde = this.ancla(this.B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion)); this.B.cerrar3D();
+    const q = this.cine = new Cine(this.B.cam, this.paraFondo()); this.usado = true; const donde = this.ancla(this.B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion)); this.B.cerrar3D();
     q.resultado.then((b) => { if (this.cine != q) return; this.cine = null; if (!b) { this.aviso = { t: "No se pudo grabar", hasta: performance.now() + 3500 }; return; } this.mostrarVideo(q, b, donde); });
   }
   private mostrarVideo(q: Cine, b: Blob, donde: any) {
@@ -287,14 +288,26 @@ export class BosqueVR {
   }
 
   // ------------------------------------------------------------ comentar
+  private camara: Fondo = null; private abriendo = false; private sinCamara = false;
+  /** en el cuarto propio: con qué avisar, y qué decir si el video va a salir sin el cuarto */
+  private paraFondo(): any { const v = (window as any).moSalidaVR; return v && v.real ? { avisar: (t: string) => v.avisar(t), fondo: (si: boolean) => { if (!si) this.decir("Va sin tu cuarto: falta permitir la cámara antes de entrar", 5000); } } : null; }
   private tomar() {
+    const Q = this.paraFondo(); if (Q && !this.camara) {   // la foto espera a la cámara; si no hay, sale como siempre
+      if (!this.abriendo) { this.abriendo = true; Fondo.abrir(Q.avisar).then((f) => { this.abriendo = false; if (!f) { Q.fondo(false); this.sinCamara = true; } else if (!this.hubo) f.cerrar(); else this.camara = f; }); }
+      if (!this.sinCamara) return;
+    }
+    const F = this.camara; this.camara = null; this.sinCamara = false; const campo = this.camFoto.fov; if (F) { this.camFoto.fov = F.campo(FW / FH, campo); this.camFoto.updateProjectionMatrix(); }
     this.pedirFoto = false; const B = this.B, R: any = B.RM.m_Renderer, cam = this.camFoto, K = 1.5, w = FW * K, h = FH * K;
     const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter }), antes = R.getRenderTarget(), px = B.un.px.value, fino = B.un.fino.value, buf = new Uint8Array(w * h * 4);
     cam.position.copy(B.cam.position); cam.quaternion.copy(B.cam.quaternion); cam.updateMatrixWorld(true); this.luz.malla.visible = false; B.un.px.value = h / 900; B.un.fino.value = 1;
-    try { R.setRenderTarget(rt); R.setClearColor(0x000000, 1); R.clear(); R.render(B.Scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, buf); }
+    try { R.setRenderTarget(rt); R.setClearColor(0x000000, F ? (window as any).moSalidaVR.penumbra : 1); R.clear(); R.render(B.Scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, buf); }
     finally { R.setRenderTarget(antes); R.setClearColor(0x000000, 0); B.un.px.value = px; B.un.fino.value = fino; rt.dispose(); }
     const cv = document.createElement("canvas"), t = document.createElement("canvas"); cv.width = w; cv.height = h; t.width = FW; t.height = FH; const x = cv.getContext("2d"), im = x.createImageData(w, h);
-    for (let y = 0; y < h; y++) im.data.set(buf.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; x.putImageData(im, 0, 0);
+    for (let y = 0; y < h; y++) im.data.set(buf.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); if (F) {
+      F.pintar(x, w, h, cam.fov); F.cerrar(); const a = im.data, b = x.getImageData(0, 0, w, h).data; for (let i = 0; i < a.length; i += 4) { const k = 1 - a[i + 3] / 255; a[i] += b[i] * k; a[i + 1] += b[i + 1] * k; a[i + 2] += b[i + 2] * k; }
+      cam.fov = campo; cam.updateProjectionMatrix();
+    }
+    for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; x.putImageData(im, 0, 0);
     const tex = new THREE.CanvasTexture(t); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
     const d = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), p = cam.position; this.poner(tex, .93, p, d);
     this.com = { fondo: cv, t, tex, trazos: [], mano: [null, null], sucio: true, voz: new Voz(), envia: false, error: "", ...this.ancla(p, d) }; B.cerrar3D();

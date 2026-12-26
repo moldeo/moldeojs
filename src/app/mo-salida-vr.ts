@@ -63,6 +63,13 @@ export class moSalidaVR {
       b.onclick = () => n.mediaDevices.getUserMedia({ audio: true }).then((s: any) => { s.getTracks().forEach((t: any) => t.stop()); b.disabled = true; b.textContent = this.es ? "Micrófono listo" : "Microphone ready"; }, () => { b.disabled = true; b.textContent = this.es ? "Sin micrófono: vas a poder comentar con foto y dibujo" : "No microphone: you can still comment with a photo and a drawing"; });
       this.placa.insertBefore(b, this.placa.lastChild);
     }, () => 0);
+    // la cámara del casco, sólo si hay modo cuarto: sin ella, la foto y el video salen sin la casa (FCA 26-dic, #177)
+    if (this.hayCuarto) n.permissions.query({ name: "camera" }).then((e: any) => {
+      this.avisar("permiso-camara=" + e.state); if (e.state != "prompt" || !this.placa) return; const b = document.createElement("button"); b.type = "button"; b.className = "mo-vr-cam"; b.textContent = this.es ? "Permitir la cámara para que tus videos muestren el cuarto" : "Allow the camera so your videos show the room";
+      b.style.cssText = "margin-top:12px;min-height:44px;padding:10px 24px;border:1px solid #7fe0d0;border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer";
+      b.onclick = () => n.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } }).then((s: any) => { const t = s.getVideoTracks()[0]; this.avisar("permitida=" + (t && t.label)); s.getTracks().forEach((t: any) => t.stop()); b.disabled = true; b.textContent = this.es ? "Cámara lista: se prende sólo al grabar" : "Camera ready: it turns on only while recording"; }, (x: any) => { this.avisar("permitida=no " + (x && x.name)); b.disabled = true; b.textContent = this.es ? "Sin cámara: los videos van a mostrar sólo el bosque" : "No camera: videos will show only the forest"; });
+      this.placa.insertBefore(b, this.placa.lastChild);
+    }, () => 0);
   }
   private cerrar(donde: HTMLElement) { if (!this.placa) return; const v = this.boton.style.display; this.boton.style.cssText = this.chico; this.boton.style.display = v; donde.appendChild(this.boton); if (this.boton2) { const u = this.boton2.style.display; this.boton2.style.cssText = this.chico2; this.boton2.style.display = u; donde.appendChild(this.boton2); } donde.removeChild(this.placa); this.placa = null; }
 
