@@ -1,3 +1,4 @@
+import { medir } from "../mo-medida";
 import { moSalidaVR } from "../mo-salida-vr";
 import {
   Component, OnInit, OnChanges, ElementRef, Input, Output, EventEmitter,
@@ -249,6 +250,7 @@ export class MoldeojsViewComponent implements OnInit {
             RenderMan.m_Renderer.clear();
             if (this.salida) { this.salida.lienzo = this.rendererElement; this.test = this.testmax; (window as any).moSalidaBosque = this.salida; }
             else this.test = 0;
+            if (/[?&]medir=1/.test(window.location.search)) setTimeout(() => medir((window as any).MoldeoJSView.MoldeoCS.m_Console, RenderMan.m_Renderer).then((m) => { (window as any).moMedida = m; if (window.parent != window) window.parent.postMessage({ moMedida: m }, window.location.origin); }, (e) => console.error("medida:", e)), 2500);
             if (moSalidaVR.pedida()) { this.test = this.testmax; this.vr = (window as any).moSalidaVR = new moSalidaVR(RenderMan, this.hostElement.nativeElement); RenderMan.m_Renderer.setAnimationLoop(() => this.cuadro()); }
             else this.animate();
           }

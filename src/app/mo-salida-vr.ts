@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { leerCuartos, moCuarto } from "./mo-cuarto";
 import { moMano } from "./mo-manos";
+import { dejarDeMedir, medirSola } from "./mo-medida";
 
 /**
  * SALIDA «VR» (FCA 22-dic-2026): con `?salida=vr` CUALQUIER .mol, sin tocarlo, se ve en un casco (WebXR). Modo SUPERFICIE: el cuadro que el
@@ -38,7 +39,7 @@ export class moSalidaVR {
     const b = this.boton = document.createElement("button"); b.className = "mo-vr"; b.type = "button";
     b.style.cssText = "position:fixed;left:50%;" + (this.auto() ? "top:18px" : "bottom:24px") + ";transform:translateX(-50%);z-index:9999;min-height:44px;padding:10px 22px;border:1px solid rgba(255,255,255,.6);border-radius:24px;background:rgba(0,0,0,.65);color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer";
     b.onclick = () => this.entrar(); donde.appendChild(b);
-    if (this.auto()) { const c = this.boton2 = document.createElement("button"); c.type = "button"; c.className = "mo-vr-cuarto"; c.textContent = this.es ? "En tu cuarto" : "In your room"; c.style.cssText = b.style.cssText; c.style.top = "74px"; c.style.display = "none"; c.onclick = () => this.entrar(true); donde.appendChild(c); } if (this.auto()) this.cartel(donde); this.ofrecer();
+    if (this.auto()) { const c = this.boton2 = document.createElement("button"); c.type = "button"; c.className = "mo-vr-cuarto"; c.textContent = this.es ? "En tu cuarto" : "In your room"; c.style.cssText = b.style.cssText; c.style.top = "74px"; c.style.display = "none"; c.onclick = () => this.entrar(true); donde.appendChild(c); } if (this.auto()) { this.cartel(donde); if (/OculusBrowser|Quest/.test(navigator.userAgent)) medirSola((t) => this.avisar(t)); } this.ofrecer();
   }
 
   /** el mismo gesto de las galerías VR de Folio: un cartel grande antes de entrar. «Continuar sin VR» lo cierra y queda el botón chico arriba. */
@@ -95,7 +96,7 @@ export class moSalidaVR {
   }
 
   entrar(real = false) {
-    if (this.sesion) return; this.error = ""; this.boton.disabled = true; if (this.boton2) this.boton2.disabled = true; this.cuartos = null; this.firma = "";
+    if (this.sesion) return; dejarDeMedir(); this.error = ""; this.boton.disabled = true; if (this.boton2) this.boton2.disabled = true; this.cuartos = null; this.firma = "";
     // con piso (local-floor) la altura es la real de quien mira; si el casco no lo da, "local" (la cabeza es el origen) y la altura la pone el efecto
     (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", { optionalFeatures: real ? ["local-floor", "hand-tracking", "plane-detection", "mesh-detection"] : ["local-floor", "hand-tracking"] }).then((s: any) => {
       this.sesion = s; this.real = real; this.centrar = true; this.cerrar(this.donde); this.boton.style.display = "none"; this.avisar(real ? "entro cuarto" : "entro"); this.avisar("palabras=" + ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition ? "si" : "no")); if (this.boton2) this.boton2.style.display = "none"; const c0 = this.cuadros, t0 = Date.now(); setTimeout(() => { if (this.sesion == s) this.avisar("cps=" + ((this.cuadros - c0) / (Date.now() - t0) * 1000).toFixed(1)); }, 15000); this.boton.style.display = "none";
