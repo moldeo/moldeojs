@@ -281,15 +281,27 @@ void main() { vec2 p = position.xy; gl_Position = projectionMatrix * modelViewMa
 /* ESTELA: el trazo es la MEMORIA DEL RECORRIDO (FCA 26-dic: «¿es compatible lo de los trazos?»). tHist = una columna por partícula, una fila por paso.
    Una hija nace donde estaba su madre ⇒ el camino completo de una hoja es el de sus antepasados y después el propio: `aCol` ya trae qué antepasado es cada tramo. Muchos caminos juntos son un tronco; al dividirse, ramas */
 const ESTELA_VS = SUELO + `
-uniform sampler2D tHist; uniform float uFilas, uHaz, uTorsion; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;   // aEst = columna, fila 0..1, generación (fraccional), fase · aHilo = dirección dentro del haz
+uniform sampler2D tHist; uniform float uFilas, uHaz, uTorsion; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;
+#ifdef PF_PERFIL
+uniform float uPerfil[12], uRayas, uAplana;
+float perfil(float y) { float p = clamp(y, 0.0, 0.9999) * 11.0, r = 0.0; for (int i = 0; i < 12; i++) r += uPerfil[i] * smoothstep(1.0, 0.0, abs(p - float(i))); return r; }
+#endif
+// aEst = columna, fila 0..1, generación (fraccional), fase · aHilo = dirección dentro del haz
 void main() {
   if (aEst.y > uFilas) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 m = texture2D(tHist, vec2(aEst.x, aEst.y)).xyz * uAncho;
   float a = uTorsion * aEst.y, c = cos(a), d = sin(a), g = uHaz * uAncho * (pow(0.62, aEst.z) + 0.8 * exp(-aEst.y * 26.0)); m += vec3(aHilo.x * c - aHilo.z * d, aHilo.y * 0.25, aHilo.x * d + aHilo.z * c) * g;
   m.xz += 0.012 * m.y * vec2(sin(t * 0.7 + m.y * 0.6 + aEst.w), cos(t * 0.6 + m.y * 0.5 + aEst.w * 1.7));
+#ifdef PF_PERFIL
+  /* un CUERPO: el haz se abre y se cierra según uPerfil, y las hebras van por la superficie */
+  { vec2 h = normalize(aHilo.xz + 1e-4) * (0.7 + 0.3 * length(aHilo.xz)) * uHaz * uAncho * perfil(aEst.y); m = texture2D(tHist, vec2(aEst.x, aEst.y)).xyz * uAncho + vec3(h.x * c - h.y * d, 0.0, (h.x * d + h.y * c) * (1.0 - uAplana)); }
+#endif
   vec4 q = modelViewMatrix * vec4(m.x, m.y + rel(uBase / uAncho), m.z, 1.0);
   float s = fract(aEst.y - t * 0.07 + aEst.w), luz = mix(0.028, 0.34, pow(aEst.y, 1.6)) + 0.16 * smoothstep(0.95, 1.0, s);
   v = mix(vec3(1.0, 0.85, 0.65), uColor, smoothstep(0.0, 0.3, aEst.y)) * luz * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
+#ifdef PF_PERFIL
+  v = uColor * (0.22 + 0.16 * smoothstep(0.95, 1.0, s)) * (uRayas > 0.0 ? mix(0.12, 1.0, smoothstep(-0.35, 0.35, sin(aEst.y * uRayas * 6.2832))) : 1.0) * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
+#endif
   gl_Position = projectionMatrix * q;
 }`;
 /* EL RELIEVE INTERPRETADO (FCA 26-dic: «un shader que interpreta los vértices, las texturas y las alturas, y después renderiza, por ejemplo, líneas de nivel»): no hay líneas en la geometría, las decide cada pixel.
@@ -628,10 +640,15 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const n = this.texto("escena"); if (!n || n == "default") return false;
     this.enEsc = moEscena.de(n); const yo = "" + this.GetLabelName(); if (this.enEsc.hijos[yo] !== (this as any)) this.enEsc.hijos[yo] = this as any; return true;
   }
-  sitio() { return { x: this.num("lugar_x", 0), y: this.num("lugar_y", 0), z: this.num("lugar_z", 0), gira: this.num("gira", 0), tamano: this.num("tamano_3d", 1), madre: this.texto("madre") }; }
+  sitio() { return { x: this.num("lugar_x", 0), y: this.num("lugar_y", 0), z: this.num("lugar_z", 0), gira: this.num("gira", 0), inclina: this.num("inclina", 0), ladea: this.num("ladea", 0), tamano: this.num("tamano_3d", 1), madre: this.texto("madre") }; }
   radio(): number { return Math.max(.01, this.num("ancho", 1)) * 1.2; }
   /** acostada: los hilos se apoyan en el terreno (suelo). `de_pie` 1: crece hacia arriba desde el terreno (árbol), con los x, y, z de la simulación */
   private histRT: any = null; private histM: any = null; private histE: any = null; private filas = 0; private anotado = -1; private hebras: any = null; private piel: any = null;
+  /** `perfil` = hasta 12 grosores separados por espacios, del comienzo a la punta («0.1 0.8 1 0.3»): el haz deja de ser rama y pasa a ser cuerpo. Vacío = no hay */
+  private perfil(): number[] {
+    const L = this.texto("perfil").split(/[\s,;]+/).map(Number).filter((n) => n >= 0); if (L.length < 2) return null;
+    return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => { const p = i / 11 * (L.length - 1), a = Math.floor(p), b = Math.min(L.length - 1, a + 1); return L[a] + (L[b] - L[a]) * (p - a); });
+  }
   /** cuántos pasos recuerda (`estela`, 0 = no recuerda) */
   private memoria(): number { return Math.max(0, Math.min(512, Math.round(this.num("estela", 0)))); }
   private armarEstela(M: number) {
@@ -648,7 +665,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
     }
     const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(E.length / 4 * 3), 3)); B.setAttribute("aEst", new THREE.BufferAttribute(new Float32Array(E), 4)); B.setAttribute("aHilo", new THREE.BufferAttribute(new Float32Array(H), 3));
     Object.assign(this.uE, { tHist: { value: this.histRT.texture }, uFilas: { value: 0 }, uHaz: { value: .02 }, uTorsion: { value: 0 } });
-    this.hebras = new THREE.LineSegments(B, new THREE.ShaderMaterial({ vertexShader: ESTELA_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.hebras.frustumCulled = false; this.hebras.renderOrder = -9; this.grupo.add(this.hebras); this.anotado = -1;
+    const forma = this.perfil(); if (forma) Object.assign(this.uE, { uPerfil: { value: forma }, uRayas: { value: 0 }, uAplana: { value: 0 } });
+    this.hebras = new THREE.LineSegments(B, new THREE.ShaderMaterial({ defines: forma ? { PF_PERFIL: 1 } : {}, vertexShader: ESTELA_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.hebras.frustumCulled = false; this.hebras.renderOrder = -9; this.grupo.add(this.hebras); this.anotado = -1;
   }
   /** anota dónde está cada partícula en este paso: una fila de la memoria */
   private recordarPaso() {
@@ -675,7 +693,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (!this.grupo) this.armarSuelo(); const U = this.uE, r = this.enEsc.texturas[this.texto("altura_de")], c: any = this.m_Config.EvalColor("color");
     U.tMotion.value = this.motionRT[this.ic].texture; U.tState.value = this.stateRT[this.ic].texture; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
     const o = this.grupo.position; U.uBase.value.set(o.x, -o.z); if (this.texto("madre")) U.uRelOn.value = 0;   // colgado de otro: su lugar ya es relativo a él
-    if (this.histRT) { U.uFilas.value = Math.min(this.filas, this.anotado + 1) / this.filas; U.uHaz.value = Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); }
+    if (this.histRT) { U.uFilas.value = Math.min(this.filas, this.anotado + 1) / this.filas; U.uHaz.value = Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); if (U.uPerfil) { U.uPerfil.value = this.perfil() || U.uPerfil.value; U.uRayas.value = this.num("rayas", 0); U.uAplana.value = Math.max(0, Math.min(1, this.num("aplana", 0))); } }
     if (this.piel) { U.uCurvas.value = this.intensidad * Math.max(0, this.num("curvas", 0)); U.uCada.value = Math.max(.02, this.num("curvas_cada", .2)); U.uOrg.value = Math.max(0, Math.min(1, this.num("organico", 0))); this.piel.visible = U.uCurvas.value > .001; }
     U.uColor.value.setRGB(c.r, c.g, c.b); U.uLuzE.value = this.intensidad * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1));
   }
@@ -1646,7 +1664,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["escena", "altura_de", "madre"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
+    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));

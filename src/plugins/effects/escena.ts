@@ -7,7 +7,8 @@ import { moEscena, moHijo } from "../../app/mo-escena";
  *
  * `nombre` (TEXT): los .cfg que quieran entrar ponen `escena` = ese nombre. En el .mol, la escena va DESPUÉS de sus hijos: dibuja lo que ellos calcularon en el mismo cuadro.
  * CÁMARA: `ojo_x|y|z`, `mira_x|y|z` en metros, `campo` en grados, `giro` radianes por segundo alrededor de lo que mira. Son funciones: se pueden mover con el tiempo. En el casco la cámara es la persona, parada en `ojo_x`, `ojo_z`.
- * HIJOS (en el .cfg de cada uno): `lugar_x|y|z`, `gira` (grados), `tamano_3d`, `madre` = otro hijo: su lugar pasa a ser relativo a ella.
+ * HIJOS (en el .cfg de cada uno): `lugar_x|y|z`, `gira`, `inclina`, `ladea` (grados), `tamano_3d`, `madre` = otro hijo: su lugar pasa a ser relativo a ella.
+ * UN ANIMAL es una jerarquía: cuerpo (`perfil`), y alas que cuelgan de él con `madre`. Aletear y volar son funciones de `t` en su .cfg.
  * RELIEVE: `alturas` (TEXTURE; rojo = byte alto, verde = byte bajo) se vuelve la textura con nombre «relieve»: `alturas_alto` metros en el blanco, `alturas_ancho` metros de lado. Los hijos la leen con `altura_de`.
  * ÓPTIMO: el hijo que queda fuera de cámara no calcula ni dibuja; al volver sigue desde donde estaba.
  */
@@ -36,7 +37,7 @@ export class moEffectEscena extends MO.moEffect {
     for (const n of Object.keys(H)) {
       const h: moHijo = H[n], q = h.sitio ? h.sitio() : null; if (!h.grupo) { h.prendido = true; h.intensidad = 1; continue; }
       let m: any = q && q.madre && H[q.madre]; for (let x: any = m, i = 0; x; i++) { if (x === h || i > 32) { m = null; break; } const s = x.sitio && x.sitio(); x = s && s.madre && H[s.madre]; }
-      const p = m && m.grupo ? m.grupo : T; if (h.grupo.parent !== p) p.add(h.grupo); if (q) { h.grupo.position.set(q.x, q.y, q.z); h.grupo.rotation.set(0, q.gira * Math.PI / 180, 0); h.grupo.scale.setScalar(Math.max(.001, q.tamano)); }
+      const p = m && m.grupo ? m.grupo : T; if (h.grupo.parent !== p) p.add(h.grupo); if (q) { h.grupo.position.set(q.x, q.y, q.z); const g = Math.PI / 180; h.grupo.rotation.set((q.inclina || 0) * g, q.gira * g, (q.ladea || 0) * g, "YXZ"); h.grupo.scale.setScalar(Math.max(.001, q.tamano)); }
     }
     T.updateMatrixWorld(true);
   }
