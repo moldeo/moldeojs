@@ -17,7 +17,7 @@ export class moSalidaVR {
   private piso = true; private rig = new THREE.Group(); private lugar: any = null;
   private es = /^es/i.test(navigator.language || "");
 
-  private manos: any[] = []; private gatillo = -1; private armada = true;
+  apretado = [false, false]; private manos: any[] = []; private gatillo = -1; private armada = true;
 
   static pedida(): boolean { try { return new URLSearchParams(window.location.search).get("salida") == "vr"; } catch (e) { return false; } }
 
@@ -46,13 +46,23 @@ export class moSalidaVR {
     this.boton.style.cssText = "min-height:72px;min-width:320px;padding:18px 48px;border:0;border-radius:14px;background:#7fe0d0;color:#04070b;font:700 22px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 28px rgba(127,224,208,.35)";
     d.appendChild(h); d.appendChild(t); d.appendChild(this.boton); d.appendChild(s); donde.appendChild(d);
   }
+  /** en el cartel: dar permiso al micrófono antes de entrar (adentro del casco la pregunta del navegador puede no verse). Sólo si todavía no se contestó. */
+  pedirMicrofono() {
+    const n: any = navigator; if (!this.placa || !n.mediaDevices || !n.permissions) return;
+    n.permissions.query({ name: "microphone" }).then((e: any) => {
+      if (e.state != "prompt" || !this.placa) return; const b = document.createElement("button"); b.type = "button"; b.className = "mo-vr-mic"; b.textContent = this.es ? "Permitir el micrófono para comentar con la voz" : "Allow the microphone to comment by voice";
+      b.style.cssText = "margin-top:20px;min-height:44px;padding:10px 24px;border:1px solid #7fe0d0;border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer";
+      b.onclick = () => n.mediaDevices.getUserMedia({ audio: true }).then((s: any) => { s.getTracks().forEach((t: any) => t.stop()); b.disabled = true; b.textContent = this.es ? "Micrófono listo" : "Microphone ready"; }, () => { b.disabled = true; b.textContent = this.es ? "Sin micrófono: vas a poder comentar con foto y dibujo" : "No microphone: you can still comment with a photo and a drawing"; });
+      this.placa.insertBefore(b, this.placa.lastChild);
+    }, () => 0);
+  }
   private cerrar(donde: HTMLElement) { if (!this.placa) return; const v = this.boton.style.display; this.boton.style.cssText = this.chico; this.boton.style.display = v; donde.appendChild(this.boton); donde.removeChild(this.placa); this.placa = null; }
 
   private auto(): boolean { return this.q.get("vr_boton") == "auto"; }
   private decir(es: string, en: string, puede: boolean) { this.boton.textContent = this.es ? es : en; this.boton.disabled = !puede; this.boton.style.display = ""; if (this.placa) this.placa.style.display = "flex"; }
 
   /** navegador de un casco: ahí el botón está siempre, conteste lo que conteste isSessionSupported (FCA 25-dic: en el Quest 3 real no aparecía) */
-  private casco = /OculusBrowser|Quest|Pico|Wolvic|\bVR\b/i.test(navigator.userAgent || "");
+  casco = /OculusBrowser|Quest|Pico|Wolvic|\bVR\b/i.test(navigator.userAgent || "");
   /** sólo en un casco: deja en el registro del server qué contestó y a cuántos cuadros corre. Sin datos de la persona. */
   private avisar(que: string) { if (this.casco) try { fetch(window.location.pathname + "?mo_vr=" + encodeURIComponent(que.slice(0, 160)), { method: "HEAD", cache: "no-store" }).catch(() => 0); } catch (e) { /* sin aviso */ } }
 
@@ -72,8 +82,9 @@ export class moSalidaVR {
     (navigator as any).xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }).then((s: any) => {
       this.sesion = s; this.centrar = true; this.cerrar(this.donde); this.boton.style.display = "none"; this.avisar("entro"); const c0 = this.cuadros, t0 = Date.now(); setTimeout(() => { if (this.sesion == s) this.avisar("cps=" + ((this.cuadros - c0) / (Date.now() - t0) * 1000).toFixed(1)); }, 15000); this.boton.style.display = "none";
       s.addEventListener("select", (e: any) => { this.centrar = true; this.gatillo = e.inputSource.handedness == "left" ? 1 : 0; });
+      for (const [n, v] of [["selectstart", true], ["selectend", false]] as any[]) s.addEventListener(n, (e: any) => { this.apretado[e.inputSource.handedness == "left" ? 1 : 0] = v; });
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
-      s.addEventListener("end", () => { this.sesion = null; this.gatillo = -1; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
+      s.addEventListener("end", () => { this.sesion = null; this.gatillo = -1; this.apretado = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
       const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); };
       s.requestReferenceSpace("local-floor").then(() => seguir(true), () => seguir(false));
     }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });

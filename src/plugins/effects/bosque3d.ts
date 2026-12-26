@@ -5,6 +5,7 @@ import { arbol, colonia, sembrar, azar, ESPECIE } from "./bosque3d-arbol";
 import { MEMO, pfGenealogia } from "./particlesfractalgpu";
 import { MemoriaViva } from "./memoria-viva";
 import { dibujoDe } from "./bosque3d-dibujo";
+import { BosqueVR } from "./bosque3d-vr";
 import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosque3d-senderos";
 
 /**
@@ -285,7 +286,7 @@ export class moEffectBosque3d extends MO.moEffect {
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
     this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
-    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (enVR) this.caminarVR(vr, dt); else this.caminar(dt);
+    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (enVR) this.caminarVR(vr, dt); else this.caminar(dt);
     this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mirar(dt);
     if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi);
     // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
@@ -300,7 +301,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const ver = this.num("etiquetas", 1) > .5;
     for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
     this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
-    if (enVR) { this.pos.copy(pie); this.EndDraw(); return; }
+    if (enVR) { this.adentro.cuadro(vr, dt, now); this.pos.copy(pie); this.EndDraw(); return; }
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();
@@ -338,7 +339,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const v: any = this.viva = { a, d, f, w: this.ancho(), h: this.ancho() / 2, cuadro: -1, luz: 0, malla: null, abierta: false }; this.chica(v); d.appendChild(f); document.body.appendChild(d);
     f.onload = () => { try { f.contentWindow.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); }); } catch (e) {} };
   }
-  private enVR = false;
+  private enVR = false; private adentro = new BosqueVR(this);
   /** pixels de la obra viva. En el casco nace ya grande: allí el navegador puede no avisarle a la obra que cambió de tamaño */
   private ancho(): number { return this.enVR ? 1024 : 512; }
   private chica(v: any) { v.f.style.width = v.w + "px"; v.f.style.height = v.h + "px"; }
@@ -497,6 +498,7 @@ export class moEffectBosque3d extends MO.moEffect {
     let h = r(this.yaw); if (m.giro) { const n = r(this.yaw + m.giro); p.x += h[0] - n[0]; p.z += h[1] - n[1]; this.yaw += m.giro; h = n; }
     const a = this.yaw + m.mira, v = Math.min(2, this.num("velocidad", 3.2)) * dt; let x = p.x + h[0], z = p.z + h[1];
     x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;
+    if (m.gatillo >= 0 && this.adentro.tocar(m.gatillo)) m.gatillo = -1;
     let o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
     if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrir3D(f); else if (abierta) this.cerrar3D(); }
     if (this.ficha3d && this.ficha3d.o.position.distanceTo(this.cam.position) > 3) this.cerrar3D();   // se fue: la ficha no queda colgada en el bosque
@@ -512,9 +514,9 @@ export class moEffectBosque3d extends MO.moEffect {
   private apuntar(vr: any) {
     const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null];
     vr.rayos().forEach((q: any, i: number) => {
-      if (!q) return; let m = .09, lejos = 3, dp = 1e9;
+      if (!q || this.adentro.rayo(vr, i, q)) return; let m = .09, lejos = 3, dp = 1e9;
       for (const s of this.carteles) {   // primero los nombres de piezas y raíces: son más chicos que un tronco
-        const a = s.userData.accion; if (!s.visible || !a || !a.ficha) continue; const l = s.position.distanceTo(q.de); if (l > dp) continue;
+        const a = s.userData.accion; if (!s.visible || !a || !(a.ficha || a.flor)) continue; const l = s.position.distanceTo(q.de); if (l > dp) continue;
         v.copy(q.hacia).multiplyScalar(l).add(q.de).sub(s.position); if (Math.abs(v.y) < s.scale.y / 2 + l * .025 && Math.hypot(v.x, v.z) < s.scale.x / 2 + l * .015) { dp = l; this.piezaAp[i] = a; }
       }
       if (this.piezaAp[i]) { vr.largo(i, dp, true); return; }
@@ -534,11 +536,16 @@ export class moEffectBosque3d extends MO.moEffect {
   private cerrar3D() { const f = this.ficha3d; if (!f) return; this.ficha3d = null; if (f.p) { this.Scene.remove(f.p); f.p.geometry.dispose(); f.p.material.map.dispose(); f.p.material.dispose(); } this.Scene.remove(f.o); f.o.geometry.dispose(); f.o.material.map.dispose(); f.o.material.dispose(); }
   /** la ficha dentro del casco: un panel de 90 cm a 1,4 m, de frente a quien mira y quieto en el mundo. Mismos datos que `abrir`; si la pieza tiene obra .mol se la ve corriendo, y si no la viñeta (del mismo servidor) */
   private abrir3D(a: any) {
-    this.cerrar3D(); const x = a.ficha, W = 900, m = 48, cv = document.createElement("canvas"), c = cv.getContext("2d"), F = "px system-ui, 'DejaVu Sans', sans-serif";
+    this.cerrar3D(); const S = a.flor, x = S ? { n: S.L[0].n } as any : a.ficha, W = 900, m = 48, cv = document.createElement("canvas"), c = cv.getContext("2d"), F = "px system-ui, 'DejaVu Sans', sans-serif";
     const partir = (t: string, f: string, max: number) => { c.font = f; const R: string[] = []; let l = ""; for (const q of ("" + t).split(/\s+/)) { if (l && c.measureText(l + " " + q).width > W - 2 * m) { R.push(l); l = q; } else l = l ? l + " " + q : q; } R.push(l); if (R.length > max) { R.length = max; R[max - 1] += "…"; } return R; };
     const T: any[] = [], poner = (t: string, f: string, color: string, alto: number, max = 2) => { if (t) for (const l of partir(t, f, max)) T.push({ l, f, color, alto }); };
-    poner(x.n, "650 54" + F, "#f1fbf8", 66, 3); poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);
-    if (!a.raiz) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); }
+    poner(x.n, "650 54" + F, "#f1fbf8", 66, 3);
+    if (S) {   // mirada abeja: lo comentado, con sus respuestas (las 3 últimas conversaciones)
+      poner((S.tarea ? "Tarea de " : "Pieza de ") + S.o.d.nombre, "400 34" + F, "#a9c6c2", 52);
+      for (const s of S.L.slice(-3)) { if (s.t == "tarea") { poner(s.atendida ? "Asignada" : "Sin asignar", "400 34" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 52); continue; }
+        poner(s.texto || "", "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of (s.resp || []).slice(-2)) poner(q.q + ": " + q.texto, "400 34" + F, "#d6efe9", 46, 4); poner(s.atendida ? "Respondido" : "Sin responder", "600 32" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 60); }
+    } else poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);
+    if (!a.raiz && !S) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); }
     const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
     const o: any = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); o.renderOrder = 20; o.frustumCulled = false;
     const obra = !a.raiz && !!this.urlObra(x) && this.num("obras_vivas", 1) > .5, pintar = (im: any, aviso: string) => {
@@ -548,7 +555,7 @@ export class moEffectBosque3d extends MO.moEffect {
       c.font = "400 28" + F; c.fillStyle = "#8ff0d8"; c.fillText(aviso + "Gatillo: cerrar", m, y + 18); o.scale.set(.9, .9 * cv.height / W, 1); tex.needsUpdate = true;
     };
     pintar(null, obra ? "Cargando la obra… · " : "");
-    const de = this.cam.position, q = a.punta || new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion).add(de), dx = q.x - de.x, dz = q.z - de.z, l = Math.hypot(dx, dz) || 1;
+    const de = this.cam.position, q = a.punta || S && S.punta || new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion).add(de), dx = q.x - de.x, dz = q.z - de.z, l = Math.hypot(dx, dz) || 1;
     o.position.set(de.x + dx / l * 1.4, Math.max(.7, de.y - (obra ? .4 : .05)), de.z + dz / l * 1.4); o.rotation.y = Math.atan2(-dx, -dz); this.Scene.add(o); const f: any = this.ficha3d = { a, o, obra, p: null, pintar, vineta: false }; if (obra) this.elegidaT = 0;
     if (x.vineta && !obra) { let u: URL; try { u = new URL(x.vineta, window.location.href); } catch (e) { return; } if (u.origin != window.location.origin) return; const im = new Image(); im.onload = () => { if (this.ficha3d == f && im.naturalWidth) { pintar(im, ""); f.vineta = true; } }; im.src = u.href; }
   }
