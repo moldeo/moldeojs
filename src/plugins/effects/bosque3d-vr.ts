@@ -225,7 +225,7 @@ export class BosqueVR {
   private leerTexto(suena: boolean) {
     const x = this.conTexto(), B = this.B; if (!x || this.com || this.cine) return; this.decir("Abriendo el texto…", 20000);
     llamar(RUTA + "/text", { work_id: x.id }).then((r) => {
-      this.aviso = null; if (this.com || this.cine || !this.hubo) return; if (!r.parrafos.length) { this.decir("Esta pieza no tiene texto"); return; } const v = (window as any).moSalidaVR, l = new Texto(r.n, r.parrafos, (t) => v.avisar(t));
+      this.aviso = null; if (this.com || this.cine || !this.hubo) return; if (!r.parrafos.length) { this.decir("Esta pieza no tiene texto"); return; } const v = (window as any).moSalidaVR, l = new Texto(r.n, r.parrafos, (t) => v.avisar(t), (de, lengua) => llamar(RUTA + "/voice", { work_id: x.id, de, lengua }));
       this.poner(l.tex, .93, B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion)); this.com = { lee: l, tex: l.tex, trazos: [], mano: [null, null], voz: { cancelar: () => l.cortar() } }; B.cerrar3D(); if (suena) l.sonar();
     }, (e: any) => { console.error("bosque VR:", e); this.decir(/session|sesi|login/i.test("" + (e && e.message)) ? "Volvé a iniciar sesión en el navegador" : "No se pudo abrir el texto"); });
   }
