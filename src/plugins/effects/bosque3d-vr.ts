@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { azar } from "./bosque3d-arbol";
 import { Codigo } from "./bosque3d-codigo";
+import { OidoBosque } from "./bosque3d-oido";
 import { Sonido } from "./bosque3d-sonido";
 import { animal, Especie, HECHO, NOMBRE, VUELO } from "./bosque3d-animales";
 import { Lector } from "./bosque3d-lector";
@@ -24,6 +25,7 @@ const PERILLAS: any = {
   animal: { t: "Animales", P: [["abeja_tamano", "Tamaño", .42, .1, 1.2, .1], ["abeja_forma", "Nube o cuerpo", .9, 0, 1, .15], ["abeja_aleteo", "Aleteo", 1, 0, 3, .3]] },
   bosque: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["savia", "Savia", 1, 0, 4, .4], ["bruma", "Bruma", .045, 0, .2, .015]] },
   cuarto: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["penumbra", "Oscurecer cuarto", .35, 0, 1, .1], ["bruma", "Bruma", .045, 0, .2, .015]] },
+  oido: { t: "Micrófono", P: [["oido_viento", "Mueve el viento", 1, 0, 2, .2], ["oido_luz", "Mueve la luz", .8, 0, 2, .2], ["oido_animales", "Mueve animales", 1, 0, 2, .2]] },
   sonido: { t: "Sonido", P: [["sonido", "Volumen", 1, 0, 2, .2], ["sonido_tono", "Tono del viento", 0, -2, 2, .5], ["sonido_pajaros", "Pájaros", 1, 0, 4, .5], ["sonido_eco", "Eco", 1, 0, 3, .5], ["sonido_armonia", "Armonía", .4, 0, 1, .1]] },
 };
 const RUTA = "/my/studio/forest", SECCION = "forest.vr", MAXSEG = 600, FW = 1200, FH = 900, FUENTE = "px system-ui, 'DejaVu Sans', sans-serif";
@@ -63,7 +65,7 @@ class Voz {
 const IC: any = {
   sonar: "M7 4.5l12 7.5-12 7.5z", pausa: "M8 5v14M16 5v14", antes: "M15 5l-7 7 7 7", despues: "M9 5l7 7-7 7", 
   todo: "M12 21v-7M12 14c-5 0-8-2-8-5.5 0-3 2.5-4.5 4-4.5 1-1.5 2.5-2 4-2s3 .5 4 2c1.5 0 4 1.5 4 4.5 0 3.5-3 5.5-8 5.5M8 21h8", abeja: "M12 9c2.5 0 3.5 2.5 3.5 5.5S14 21 12 21s-3.5-3.5-3.5-6.5S9.5 9 12 9zM8.7 13h6.6M8.7 17h6.6M12 9c-2-4-8-6-9-3s4 5 8 5M12 9c2-4 8-6 9-3s-4 5-8 5",
-  comentar: "M4 4h16v12h-9l-5 4v-4H4zM8 8.5h8M8 12h5", grabar: "M3 7h11v10H3zM14 11l7-4v10l-7-4z", sonido: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", fondo: "M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18", ajustar: "M12 4a8 8 0 1 0 .01 0M12 12V6.5", "p-mas": "M12 5v14M5 12h14", "p-menos": "M5 12h14", codigo: "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14", salir: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4", otro: "M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5",
+  comentar: "M4 4h16v12h-9l-5 4v-4H4zM8 8.5h8M8 12h5", grabar: "M3 7h11v10H3zM14 11l7-4v10l-7-4z", oir: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4", sonido: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", fondo: "M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18", ajustar: "M12 4a8 8 0 1 0 .01 0M12 12V6.5", "p-mas": "M12 5v14M5 12h14", "p-menos": "M5 12h14", codigo: "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14", salir: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4", otro: "M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5",
   escanear: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16", guardar: "M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v4h16v-4", leer: "M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14", enviar: "M3 11l18-8-7 18-3.5-7.5zM10.5 13.5L21 3", borrar: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", cancelar: "M6 6l12 12M18 6L6 18", terminar: "M6 6h12v12H6z", tirar: "M6 6l12 12M18 6L6 18", "g-no": "M6 6l12 12M18 6L6 18", "g:0": "M12 5v14M5 12h14", quedarme: "M4 12.5l5 5L20 6.5", "si-salir": "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
 };
 function icono(c: any, id: string, x: number, y: number, lado: number, color: string): boolean { const t = IC[id]; if (!t) return false; c.save(); c.translate(x - lado / 2, y - lado / 2); c.scale(lado / 24, lado / 24); c.lineWidth = 1.9; c.lineCap = c.lineJoin = "round"; c.strokeStyle = color; c.stroke(new Path2D(t)); c.restore(); return true; }
@@ -136,7 +138,7 @@ export class BosqueVR {
     if (L.length) this.aro.pintar(L, ids); this.aro.tam(.4 + .6 * this.abre); if (ve) { const n = p.clone().sub(h).normalize(); h.addScaledVector(n, .03); if (this.abre < .3) m.position.copy(h); else m.position.lerp(h, 1 - Math.exp(-dt * 14)); } m.lookAt(p);
   }
   /** B = el efecto bosque3d */
-  private son = new Sonido(); private perilla: any = null; private senalado = "sonido";
+  private son = new Sonido(); private oido = new OidoBosque((t) => this.decir(t)); private perilla: any = null; private senalado = "sonido"; private oidoT = 0;
   private grupo(): any { const g = this.perilla.g; return PERILLAS[g == "bosque" && this.B.plantado ? "cuarto" : g]; }
   private valor(x: any[]): number { return Math.max(x[3], Math.min(x[4], this.B.num(x[0], x[2]))); }
   /** los botones del disco mientras se ajusta */
@@ -148,10 +150,10 @@ export class BosqueVR {
   private girar(id: string) {
     const q = this.perilla, B = this.B, vr = (window as any).moSalidaVR; if (!q) return;
     if (id == "p-cerrar") this.perilla = null; else if (id == "p-nada") { B.ajuste = {}; vr.avisar("ajuste ninguno"); }
-    else if (id == "p-otro") { const K = ["sonido", "bosque", "animal"]; q.g = K[(K.indexOf(q.g) + 1) % 3]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
+    else if (id == "p-otro") { const K = ["sonido", "bosque", "animal", "oido"]; q.g = K[(K.indexOf(q.g) + 1) % 4]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
     else if (id == "p-mas" || id == "p-menos") { const x = this.grupo().P[q.p], v = this.valor(x) + (id == "p-mas" ? 1 : -1) * x[5]; B.ajuste[x[0]] = Math.round(Math.max(x[3], Math.min(x[4], v)) * 1000) / 1000; q.movio = true; } else q.p = +id.slice(2);
   }
-  constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); }
+  constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); this.G.add(this.oido.marca); }
 
   /** ¿el servidor deja comentar a esta persona? Se pregunta una vez, sólo donde hay casco */
   private preguntar(vr: any) {
@@ -163,7 +165,7 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.son.callar(); this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.son.callar(); this.oido.apagar(); this.B.oye.viento = this.B.oye.luz = 0; this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
@@ -207,6 +209,7 @@ export class BosqueVR {
     if (id == "codigo") { this.codigo.prendido = !this.codigo.prendido; this.codigo.completo = false; this.B.cerrar3D(); return; }
     if (id == "grabar" || id == "terminar") { this.grabar(); return; } if (id == "tirar") { if (this.cine) this.cine.cancelar(); this.cine = null; return; }
     if (id == "ajustar") { this.perilla = { g: this.senalado, p: -1, movio: false }; return; } if (/^p[-:]/.test(id)) { this.girar(id); return; }
+    if (id == "oir") { this.oido.cambiar(); this.decir(this.oido.prendido ? "El bosque te oye. No graba nada" : "Micrófono apagado"); return; }
     if (id == "sonido") { this.son.cambiar(); return; }
     if (id == "fondo") { this.codigo.cambiarFondo(); return; }
     if (id == "otro") { this.B.otroArbol(); return; }
@@ -320,7 +323,7 @@ export class BosqueVR {
     const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; if (this.aviso && now > this.aviso.hasta) this.aviso = null; if (this.saliendo && now > this.saliendo) this.saliendo = 0;
     const le = this.aviso ? .90 : .75, el = Math.max(-.72, this.alza - (this.aviso ? .25 : .36)), ce = Math.cos(el); m.position.set(p.x - Math.sin(r) * ce * le, p.y + Math.sin(el) * le, p.z - Math.cos(r) * ce * le); m.rotation.set(el, r, 0, "YXZ"); if (!c) this.dedos(vr);
     const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : this.elige ? [{ id: "g:0", t: "Cuarto nuevo", on: true }].concat(this.elige.map((q: any) => ({ id: "g:" + q.id, t: "Actualizar " + (q.name.length > 18 ? q.name.slice(0, 17) + "…" : q.name) } as any)), [{ id: "g-no", t: "Cancelar" } as any]) : [], menu = !this.aviso && !this.saliendo && !this.elige;
-    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu) L.push({ id: "ajustar", t: "Ajustar" }, { id: "sonido", t: this.son.prendido ? "Sonido" : "Sin sonido" }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); if (this.pagina && vr.hayEscaneo()) L.push({ id: "guardar", t: "Guardar cuarto" }); } if (menu) L.push({ id: "salir", t: "Salir" });
+    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu) L.push({ id: "ajustar", t: "Ajustar" }, { id: "oir", t: "Micrófono", on: this.oido.prendido }, { id: "sonido", t: this.son.prendido ? "Sonido" : "Sin sonido" }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); if (this.pagina && vr.hayEscaneo()) L.push({ id: "guardar", t: "Guardar cuarto" }); } if (menu) L.push({ id: "salir", t: "Salir" });
     // de qué se van a mostrar las perillas: lo último que señaló cualquiera de las manos
     for (const i of [0, 1]) if (this.sobre[i] && this.sobre[i].abeja) this.senalado = "animal"; else if (B.apuntado[i] || B.piezaAp[i]) this.senalado = "bosque";
     if (menu && this.codigo.prendido) L.splice(L.length - 1, 0, { id: "fondo", t: "Fondo " + Math.round(this.codigo.fondo * 100) + "%" });
@@ -341,6 +344,7 @@ export class BosqueVR {
       this.pie.malla.visible = true; this.pie.pintar(F, ids); this.arriba.malla.visible = !!c.en && !c.envia;
       if (c.en) this.arriba.pintar([{ id: "ancla", t: "Sobre: " + (!c.anclado ? "todo el Forest" : c.cual.length > 34 ? c.cual.slice(0, 32).trim() + "…" : c.cual), on: c.anclado }], ids);
     }
+    this.oido.cuadro(!!(c || this.cine), B.cam, Math.min(.05, (now - this.oidoT) / 1000)); this.oidoT = now; B.oye.viento = 1.3 * this.oido.voz * Math.max(0, Math.min(2, B.num("oido_viento", 1))); B.oye.luz = .7 * this.oido.voz * Math.max(0, Math.min(2, B.num("oido_luz", .8)));
     const oye = c && c.voz && (c.voz.estado == "graba" || c.voz.estado == "pidiendo"); this.son.cuadro(B, hay && !c ? this.abejas : [], this.cine || oye || (c && c.video) ? "graba" : c && c.lee && c.lee.suena() ? "lee" : "");
     this.volar(hay && !c, p, d, dt, now); this.codigo.cuadro(vr, this.sobre.map((s) => s && s.abeja), r, p, now, this.sobre.map((s) => s && s.panel ? s.parte || "-" : "")); if (c) this.codigo.malla.visible = false;
   }
@@ -362,14 +366,15 @@ export class BosqueVR {
     }
   }
   private volar(hay: boolean, p: any, d: any, dt: number, now: number) {
+    const agita = this.oido.agudo * Math.max(0, Math.min(2, this.B.num("oido_animales", 1)));
     if (hay) this.enjambre(p); const forma = Math.max(0, Math.min(1, this.B.num("abeja_forma", .9))), aleteo = Math.max(0, this.B.num("abeja_aleteo", 1)), tam = Math.max(.02, this.B.num("abeja_tamano", .42)) * (this.B.plantado ? .5 : 1);
     if (!this.rot && this.abejas.length) { this.rot = new Fila(.45); this.G.add(this.rot.malla); }
     let vista: any = null, mejor = 1; const v = new THREE.Vector3();
     for (const b of this.abejas) {
       b.o.visible = hay; if (!hay) continue; const l = v.copy(b.o.position).sub(p).length(), g = v.angleTo(d), ap = this.sobre.some((s) => s && s.abeja == b), mirada = b.t > 0 && l < LEJOS && (ap || g < (b.ve < .6 ? .20 : .13)); if (mirada && g < mejor) { mejor = ap ? 0 : g; vista = b; }
-      b.ve += ((mirada ? .07 : 1) - b.ve) * (1 - Math.exp(-dt * (mirada ? 5 : 1.2))); b.t += dt * b.ve; const k = 1 - Math.exp(-dt * .5); if (!b.de) { b.x += (p.x - b.x) * k * b.ve; b.z += (p.z - b.z) * k * b.ve; }
+      b.ve += ((mirada ? .07 : 1) - b.ve) * (1 - Math.exp(-dt * (mirada ? 5 : 1.2))); b.t += dt * b.ve * (1 + 1.6 * agita); const k = 1 - Math.exp(-dt * .5); if (!b.de) { b.x += (p.x - b.x) * k * b.ve; b.z += (p.z - b.z) * k * b.ve; }
       const V = VUELO[b.e], tr = b.t / 3, fr = tr - Math.floor(tr), li = b.e == "colibri" ? 3 * (Math.floor(tr) + (fr > .45 ? 1 : (fr / .45) * (fr / .45) * (3 - 2 * fr / .45))) : b.t, q = b.a + li * b.w, rr = b.rad + .5 * Math.sin(b.t * .43 + b.f), x = b.x + Math.cos(q) * rr, z = b.z + Math.sin(q) * rr, y = this.B.alto(x, z) + b.y + .22 * Math.sin(b.t * .9 + b.f) + .05 * Math.sin(b.t * 3.1); v.set(x, y, z);
-      const s = Math.sign(b.w); b.o.position.copy(v); b.o.rotation.set(-V.alza * (b.e == "colibri" ? .45 + .55 * Math.min(1, Math.max(0, fr - .3) * 3) : 1), Math.atan2(-Math.sin(q) * s, Math.cos(q) * s), b.e == "abeja" ? 0 : .10 * Math.sin(b.t * .7 + b.f), "YXZ"); b.o.scale.setScalar(tam * V.tam * (ap ? 1.25 : 1)); b.fo += ((mirada ? 1 : forma) - b.fo) * (1 - Math.exp(-dt * (mirada ? 2.2 : .8))); b.fase = (b.fase || 0) + dt * V.bate * (.25 + .75 * b.ve) * aleteo;   // mirarla la frena y le da forma
+      const s = Math.sign(b.w); b.o.position.copy(v); b.o.rotation.set(-V.alza * (b.e == "colibri" ? .45 + .55 * Math.min(1, Math.max(0, fr - .3) * 3) : 1), Math.atan2(-Math.sin(q) * s, Math.cos(q) * s), b.e == "abeja" ? 0 : .10 * Math.sin(b.t * .7 + b.f), "YXZ"); b.o.scale.setScalar(tam * V.tam * (ap ? 1.25 : 1)); b.fo += ((mirada ? 1 : forma) - b.fo) * (1 - Math.exp(-dt * (mirada ? 2.2 : .8))); b.fase = (b.fase || 0) + dt * V.bate * (.25 + .75 * b.ve) * aleteo * (1 + 1.2 * agita);   // mirarla la frena y le da forma
       b.U.t.value += dt * (.3 + b.ve); b.U.forma.value = b.fo; const fa = b.fase + b.f; b.U.bate.value = aleteo ? V.base + V.amp * Math.sin(fa) : V.base; b.U.tarde.value = aleteo ? -V.flex * V.amp * Math.cos(fa) : 0; b.o.position.y -= tam * V.sube * Math.sin(fa) * 2; b.U.luz.value = ap ? 1.5 : 1;
     }
     if (this.rot) { const m = this.rot.malla; m.visible = !!vista; if (vista) { this.rot.pintar([{ id: "", t: NOMBRE[vista.e] + " · " + (this.codigo.prendido ? "gatillo: cómo está " + HECHO[vista.e] : B_T(this.B.mirada)) }], []); this.rot.medir(); m.position.copy(vista.o.position); m.position.y -= .26; m.rotation.set(0, Math.atan2(p.x - m.position.x, p.z - m.position.z), 0); m.scale.multiplyScalar(this.escalaRot(m.position.distanceTo(p))); } }

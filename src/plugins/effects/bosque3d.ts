@@ -90,6 +90,8 @@ export class moEffectBosque3d extends MO.moEffect {
   private has(n: string): boolean { const P = this.m_Config && this.m_Config.m_ParamsByName; return !!(P && P[n]); }
   /** lo que la persona movió desde la muñeca (26.806): sólo en esta visita, no se guarda */
   public ajuste: any = {};
+  /** lo que agrega el micrófono, si está prendido (bosque3d-oido) */
+  public oye: any = { viento: 0, luz: 0 };
   private num(n: string, def: number): number {
     if (this.ajuste[n] !== undefined) return this.ajuste[n];
     if (!this.has(n)) return def;
@@ -278,7 +280,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private resumen(f: any): string { const n = f.L.length; if (!f.tarea && n == 1) return f.sin ? "1 comentario sin responder" : "1 comentario respondido"; return f.tarea ? "tarea: " + (f.L[0].n.length > 30 ? f.L[0].n.slice(0, 28).trim() + "…" : f.L[0].n) : n + (n == 1 ? " comentario" : " comentarios") + (f.sin ? " · " + f.sin + " sin responder" : ""); }
   /** los nombres, las flores y las puntas de las ramas van con el viento */
   private mecer() {
-    const k = this.un.viento.value = Math.max(0, Math.min(2, this.num("viento", .35))), t = this.un.t.value;
+    const k = this.un.viento.value = Math.max(0, Math.min(2, this.num("viento", .35) + this.oye.viento)), t = this.un.t.value;
     for (const s of this.carteles) { const u = s.userData, o = u.o; if (!o) continue; soplo(s.position, u.p0.x, u.p0.y, u.p0.z, o.x, o.y, o.z, t, k); if (u.punta0) soplo(u.accion.punta, u.punta0.x, u.punta0.y, u.punta0.z, o.x, o.y, o.z, t, k); if (u.flor0) { const f = u.accion.flor; soplo(f.F.position, u.flor0.x, u.flor0.y, u.flor0.z, o.x, o.y, o.z, t, k); f.N.position.copy(f.F.position); } }
   }
   private mirar(dt: number) {
@@ -389,7 +391,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (this.volver && !(vr && vr.real && enVR)) { this.pos.x = this.volver.x; this.pos.z = this.volver.z; this.yaw = this.volver.yaw; this.volver = null; this.piso = null; } if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; this.caminar(dt); }
     if (enVR && !vr.presente()) { this.EndDraw(); return; }   // «Salir» puede cerrar la sesión en este mismo cuadro
     this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mecer(); this.mirar(dt);
-    if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi);
+    if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi); if (this.oye.luz) this.un.tinte.value.multiplyScalar(1 + this.oye.luz);
     // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
     const pie = enVR ? this.pos.clone() : null;
     if (enVR) {
@@ -719,7 +721,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
