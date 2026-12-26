@@ -170,7 +170,7 @@ void main() {
  *  (uAngZ = 0 ⇒ ψ = 0 ⇒ el árbol plano de Fase 1, idéntico). La primera división (gen 1) queda siempre en el plano. */
 const MOTION_FS = `
 uniform sampler2D tState; uniform sampler2D tMotion; uniform sampler2D tHead; uniform sampler2D tGene; uniform sampler2D tTgt;
-uniform float uList, uTgtAsp, uTgtW, uTgtDX, uTgtDY, uPass, uReset, uSpeed, uVisc, uTheta0, uLRep, uRRep, uLMovMin, uLMovMax, uRMovMin, uRMovMax, uSeed, uN, uAngZ, uRepo, uAcorta, uSerp, uRulo, uPaso;
+uniform float uList, uTgtAsp, uTgtW, uTgtDX, uTgtDY, uPass, uReset, uSpeed, uVisc, uTheta0, uLRep, uRRep, uLMovMin, uLMovMax, uRMovMin, uRMovMax, uSeed, uN, uAngZ, uRepo, uAcorta, uSerp, uRulo, uPaso, uTiende, uTiendeA, uOndea;
 varying vec2 vUv;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec4 outp(vec3 p, float w, float th, float ph) { return uPass < 0.5 ? vec4(p, w) : vec4(th, ph, 0.0, 0.0); }
@@ -198,6 +198,10 @@ void main() {
     float a = 6.2832 * h(vUv * uN + 3.1), b = 6.2832 * h(vUv * uN + 7.7);
     hd.x += uSerp * sin(uPaso * 0.13 + a); hd.y += uSerp * sin(uPaso * 0.17 + b);
     hd.x += uRulo * (a > 3.1416 ? 1.0 : -1.0) * smoothstep(0.1, 0.6, sin(uPaso * 0.03 + b));   // rulo: ráfagas de giro parejo, como un marcador
+    if (uTiende > 0.0) {   // TROPISMO: lo que crece tiende a una altura (1 arriba, 0 tendida, -1 abajo), más cuanto más nueva es la rama; con uOndea sube y baja, cada linaje a su tiempo
+      vec3 u = vec3(cos(hd.y) * cos(hd.x), cos(hd.y) * sin(hd.x), sin(hd.y)); u.y += uTiende * smoothstep(0.5, 3.0, s.r) * (clamp(uTiendeA + uOndea * sin(uPaso * 0.13 + a), -1.0, 1.0) - u.y);
+      u = normalize(u + 1e-5); hd.x = atan(u.y, u.x); hd.y = asin(clamp(u.z, -1.0, 1.0));
+    }
   }
 #endif
   m.w *= (1.0 - uVisc);
@@ -733,7 +737,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
         this.stateMat = mk(STATE_FS, { tState: { value: null }, tGene: { value: null }, uInc: { value: 0.05 }, uReset: { value: 0 } });
         const mu: any = { tState: { value: null }, tMotion: { value: null }, tHead: { value: null }, tGene: { value: null } };
         mu.tTgt = { value: null };
-        for (const n of ["uAcorta", "uSerp", "uRulo", "uPaso", "uList", "uTgtAsp", "uTgtW", "uTgtDX", "uTgtDY", "uPass", "uAngZ", "uRepo", "uReset", "uSpeed", "uVisc", "uTheta0", "uLRep", "uRRep", "uLMovMin", "uLMovMax", "uRMovMin", "uRMovMax", "uSeed", "uN"]) mu[n] = { value: 0 };
+        for (const n of ["uAcorta", "uSerp", "uRulo", "uTiende", "uTiendeA", "uOndea", "uPaso", "uList", "uTgtAsp", "uTgtW", "uTgtDX", "uTgtDY", "uPass", "uAngZ", "uRepo", "uReset", "uSpeed", "uVisc", "uTheta0", "uLRep", "uRRep", "uLMovMin", "uLMovMax", "uRMovMin", "uRMovMax", "uSeed", "uN"]) mu[n] = { value: 0 };
         this.motionMat = mk(MOTION_FS, mu);
         this.simMesh = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), this.stateMat);
         this.simMesh.frustumCulled = false; this.simScene.add(this.simMesh);
@@ -1031,7 +1035,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     P.crece = Math.max(0, this.num("crece", 1));
     P.orbita = this.num("orbita", 0) > 0.5;
     P.repo = Math.max(0, Math.min(1, this.num("reposo", 0)));
-    P.altAmp = this.num("altitude_amp", 0); P.acorta = Math.max(.3, Math.min(1.2, this.num("acorta", 1))); P.serp = Math.max(0, this.num("serpentea", 0)) * deg; P.rulo = Math.max(0, this.num("rulo", 0)) * deg;
+    P.altAmp = this.num("altitude_amp", 0); P.acorta = Math.max(.3, Math.min(1.2, this.num("acorta", 1))); P.serp = Math.max(0, this.num("serpentea", 0)) * deg; P.rulo = Math.max(0, this.num("rulo", 0)) * deg; P.tiende = Math.max(0, Math.min(1, this.num("tiende", 0))); P.tiendeA = this.num("tiende_a", 0); P.ondea = this.num("ondea", 0);
     P.tit = Math.max(0, Math.min(1, this.num("titila", 0))); P.titVel = this.num("titila_vel", 1.5);
     P.glow = Math.max(0, Math.min(1, this.num("glow", 0)));
     P.angZ = (this.has("angulo_z") ? this.num("angulo_z", 90) : (P.orbita ? 90 : 0)) * deg;
@@ -1044,8 +1048,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
     su.tState.value = this.stateRT[a].texture; su.uInc.value = P.inc; su.uReset.value = reset ? 1 : 0;
     this.simMesh.material = this.stateMat; R.setRenderTarget(this.stateRT[b]); R.render(this.simScene, this.simCam);
     mu.tState.value = this.stateRT[b].texture; mu.tMotion.value = this.motionRT[a].texture; mu.tHead.value = this.headRT[a].texture;
-    { const ru = P.acorta != 1 || P.serp > 0 || P.rulo > 0, D: any = this.motionMat.defines || (this.motionMat.defines = {}); if (!!D.PF_RUMBO != ru) { if (ru) D.PF_RUMBO = 1; else delete D.PF_RUMBO; this.motionMat.needsUpdate = true; } }   // sin usar, el shader es letra por letra el de antes: hasta un ×1 cambia el redondeo
-    mu.uAcorta.value = P.acorta; mu.uSerp.value = P.serp; mu.uRulo.value = P.rulo; mu.uPaso.value = this.pasos;
+    { const ru = P.acorta != 1 || P.serp > 0 || P.rulo > 0 || P.tiende > 0, D: any = this.motionMat.defines || (this.motionMat.defines = {}); if (!!D.PF_RUMBO != ru) { if (ru) D.PF_RUMBO = 1; else delete D.PF_RUMBO; this.motionMat.needsUpdate = true; } }   // sin usar, el shader es letra por letra el de antes: hasta un ×1 cambia el redondeo
+    mu.uAcorta.value = P.acorta; mu.uSerp.value = P.serp; mu.uRulo.value = P.rulo; mu.uTiende.value = P.tiende; mu.uTiendeA.value = P.tiendeA; mu.uOndea.value = P.ondea; mu.uPaso.value = this.pasos;
     mu.uAngZ.value = P.angZ; mu.uRepo.value = P.repo; mu.uList.value = this.U.uList.value; mu.uTgtAsp.value = this.tgtAsp; mu.uTgtW.value = this.tgtW; mu.uTgtDX.value = this.tgtDX; mu.uTgtDY.value = this.tgtDY;
     mu.uReset.value = reset ? 1 : 0; mu.uSpeed.value = P.speed; mu.uVisc.value = P.visc; mu.uTheta0.value = P.theta0;
     mu.uLRep.value = P.lRep; mu.uRRep.value = P.rRep; mu.uLMovMin.value = P.lMovMin; mu.uLMovMax.value = P.lMovMax;
@@ -1664,7 +1668,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
+    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));

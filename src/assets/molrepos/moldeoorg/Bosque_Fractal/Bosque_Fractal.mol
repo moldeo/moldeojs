@@ -52,6 +52,22 @@
             </VAL>
             <VAL>
                 <D type="TXT">particlesfractal</D>
+                <D type="TXT">gomero</D>
+                <D type="TXT">gomero</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">raices</D>
+                <D type="TXT">raices</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
                 <D type="TXT">abeja</D>
                 <D type="TXT">abeja</D>
                 <D type="NUM">0</D>
