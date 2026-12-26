@@ -75,6 +75,54 @@
                 <D type="TXT">S</D>
             </VAL>
             <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">aguila</D>
+                <D type="TXT">aguila</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">cola</D>
+                <D type="TXT">cola</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">brazo_der</D>
+                <D type="TXT">brazo_der</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">brazo_izq</D>
+                <D type="TXT">brazo_izq</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">mano_der</D>
+                <D type="TXT">mano_der</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">mano_izq</D>
+                <D type="TXT">mano_izq</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">S</D>
+            </VAL>
+            <VAL>
                 <D type="TXT">escena</D>
                 <D type="TXT">escena</D>
                 <D type="TXT">escena</D>
