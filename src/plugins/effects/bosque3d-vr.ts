@@ -100,7 +100,7 @@ export function abejaFractal(apertura: number, gens: number): any {
 export class BosqueVR {
   private G: any = new THREE.Group(); private mesa = new Fila(.50); private pie = new Fila(.80); private arriba = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
   private rumbo: number = null; private sobre: any[] = [null, null]; private pagina: any = null; private consulta = 0;
-  private com: any = null; private pedirFoto = false; private aviso: any = null; private camFoto = new THREE.PerspectiveCamera(70, FW / FH, .05, 1000); private rayo3 = new THREE.Raycaster(); private codigo: Codigo = null; private cine: Cine = null; private luz = new Fila(.80); private hubo = false; private saliendo = 0; private usado = false;
+  private com: any = null; private pedirFoto = false; private aviso: any = null; private camFoto = new THREE.PerspectiveCamera(70, FW / FH, .05, 1000); private rayo3 = new THREE.Raycaster(); private codigo: Codigo = null; private cine: Cine = null; private luz = new Fila(.80); private hubo = false; private saliendo = 0; private elige: any = null; private usado = false;
 
   /** B = el efecto bosque3d */
   constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); }
@@ -115,7 +115,7 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.saliendo = 0; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) this.G.parent.remove(this.G); this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.saliendo = 0; this.elige = null; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) this.G.parent.remove(this.G); this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
@@ -136,12 +136,23 @@ export class BosqueVR {
     if (this.codigo.prendido && !(s && s.id)) { this.codigo.completo = !this.codigo.completo; return true; }
     if (!s) return false; if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.id) this.hacer(s.id); return true;
   }
+  private decir(t: string, ms = 3500) { this.aviso = { t, hasta: performance.now() + ms }; }
+  /** «Guardar cuarto»: si ya hay cuartos propios pregunta si es uno nuevo o si actualiza uno (queda como otra versión, no pisa) */
+  private guardarCuarto(id: string) {
+    const fallo = (e: any) => { console.error("bosque VR:", e); this.elige = null; const t = "" + (e && e.message || e); this.decir(/session|sesi|login/i.test(t) ? "No se guardó: volvé a iniciar sesión en el navegador" : /escaneo|cuarto/i.test(t) ? "No se guardó: " + t : "No se guardó: falló la conexión", 6000); };
+    if (id == "g-no") { this.elige = null; return; }
+    if (id == "guardar") { this.decir("Buscando tus cuartos…", 20000); llamar(RUTA + "/rooms", {}).then((r) => { this.aviso = null; if (r.rooms.length) this.elige = r.rooms.slice(0, 3); else this.guardarCuarto("g:0"); }, fallo); return; }
+    const v = (window as any).moSalidaVR, scan = v && v.escaneo(), cual = +id.slice(2); this.elige = null; if (!scan) { this.decir("No se guardó: el casco todavía no leyó el cuarto"); return; }
+    this.decir("Guardando el cuarto…", 60000);
+    llamar(RUTA + "/rooms/save", cual ? { scan, room_id: cual } : { scan }).then((r) => { const n = r.room.versions.length; this.decir("Guardado: " + r.room.name + (n > 1 ? " · versión " + n : ""), 5000); }, fallo);
+  }
   private hacer(id: string) {
     this.usado = true; const c = this.com;
     if (id == "codigo") { this.codigo.prendido = !this.codigo.prendido; this.codigo.completo = false; this.B.cerrar3D(); return; }
     if (id == "grabar" || id == "terminar") { this.grabar(); return; } if (id == "tirar") { if (this.cine) this.cine.cancelar(); this.cine = null; return; }
     if (id == "otro") { this.B.otroArbol(); return; }
     if (id == "escanear") { const v = (window as any).moSalidaVR; v.escanear().then(() => { this.aviso = { t: "Leyendo el cuarto…", hasta: performance.now() + 3000 }; }, (e: any) => { console.error("bosque VR:", e); this.aviso = { t: "El casco no abrió el escaneo", hasta: performance.now() + 3500 }; }); return; }
+    if (id == "guardar" || id == "g-no" || id.slice(0, 2) == "g:") { this.guardarCuarto(id); return; }
     if (id == "salir") { this.saliendo = performance.now() + 15000; return; } if (id == "quedarme") { this.saliendo = 0; return; }
     if (id == "si-salir") { this.saliendo = 0; const v = (window as any).moSalidaVR; if (v && v.sesion) v.sesion.end().catch((e: any) => console.error("bosque VR:", e)); return; }
     if (id == "todo") this.B.ponerMirada(0); else if (id == "abeja") this.B.ponerMirada(1);
@@ -238,8 +249,8 @@ export class BosqueVR {
     const mira = Math.atan2(-d.x, -d.z); if (Math.hypot(d.x, d.z) > .3) { if (this.rumbo === null) this.rumbo = mira; let e = Math.atan2(Math.sin(mira - this.rumbo), Math.cos(mira - this.rumbo)); if (Math.abs(e) > .6) this.rumbo += (e - Math.sign(e) * .45) * (1 - Math.exp(-dt * 5)); }
     const m = this.mesa.malla, r = this.rumbo || 0; m.visible = !c; if (this.aviso && now > this.aviso.hasta) this.aviso = null; if (this.saliendo && now > this.saliendo) this.saliendo = 0;
     const le = this.aviso ? 1.0 : .48, ba = this.aviso ? .30 : .62; m.position.set(p.x - Math.sin(r) * le, p.y - ba, p.z - Math.cos(r) * le); m.rotation.set(-Math.atan2(ba, le), r, 0, "YXZ");
-    const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : [], menu = !this.aviso && !this.saliendo;
-    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); } if (menu) L.push({ id: "salir", t: "Salir" });
+    const sin = B.flores.reduce((t: number, f: any) => t + f.sin, 0), L: any[] = this.aviso ? [{ id: "", t: this.aviso.t }] : this.saliendo ? [{ id: "", t: "¿Salir del Forest?" }, { id: "si-salir", t: "Sí, salir" }, { id: "quedarme", t: "Quedarme", on: true }] : this.elige ? [{ id: "g:0", t: "Cuarto nuevo", on: true }].concat(this.elige.map((q: any) => ({ id: "g:" + q.id, t: "Actualizar " + (q.name.length > 18 ? q.name.slice(0, 17) + "…" : q.name) } as any)), [{ id: "g-no", t: "Cancelar" } as any]) : [], menu = !this.aviso && !this.saliendo && !this.elige;
+    if (hay && menu) L.push({ id: "todo", t: "Todo", on: !B.mirada }, { id: "abeja", t: "Abeja" + (sin ? " · " + sin : ""), on: !!B.mirada }); if (hay && menu && B.mirada && B.pendientes().some((x: any) => x.s.t != "tarea")) L.push({ id: "leer", t: "Leer" }); if (this.pagina && menu) L.push({ id: "comentar", t: "Comentar" }); if (this.pagina && menu && Cine.puede()) L.push({ id: "grabar", t: "Grabar" }); if (this.pagina && menu) L.push({ id: "codigo", t: "Código", on: this.codigo.prendido }); if (menu && vr.real && B.plantado) { if (B.todos.length > B.T.length) L.push({ id: "otro", t: "Otro árbol" }); if (!B.plantado.C.length && vr.puedeEscanear()) L.push({ id: "escanear", t: "Escanear" }); if (this.pagina && vr.hayEscaneo()) L.push({ id: "guardar", t: "Guardar cuarto" }); } if (menu) L.push({ id: "salir", t: "Salir" });
     const k = this.cine, l = this.luz.malla; l.visible = !!k && !c; if (k) {
       const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (k.conVoz ? "" : " sin sonido") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; L.length = 0; L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" });
       const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + "  A = terminar" : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");

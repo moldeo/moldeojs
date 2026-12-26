@@ -85,12 +85,12 @@ export class moSalidaVR {
   entrar(real = false) {
     if (this.sesion) return; this.error = ""; this.boton.disabled = true; if (this.boton2) this.boton2.disabled = true; this.cuartos = null; this.firma = "";
     // con piso (local-floor) la altura es la real de quien mira; si el casco no lo da, "local" (la cabeza es el origen) y la altura la pone el efecto
-    (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", { optionalFeatures: real ? ["local-floor", "plane-detection"] : ["local-floor"] }).then((s: any) => {
+    (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", { optionalFeatures: real ? ["local-floor", "plane-detection", "mesh-detection"] : ["local-floor"] }).then((s: any) => {
       this.sesion = s; this.real = real; this.centrar = true; this.cerrar(this.donde); this.boton.style.display = "none"; this.avisar(real ? "entro cuarto" : "entro"); if (this.boton2) this.boton2.style.display = "none"; const c0 = this.cuadros, t0 = Date.now(); setTimeout(() => { if (this.sesion == s) this.avisar("cps=" + ((this.cuadros - c0) / (Date.now() - t0) * 1000).toFixed(1)); }, 15000); this.boton.style.display = "none";
       s.addEventListener("select", (e: any) => { this.centrar = true; this.gatillo = e.inputSource.handedness == "left" ? 1 : 0; });
       for (const [n, v] of [["selectstart", true], ["selectend", false]] as any[]) s.addEventListener(n, (e: any) => { this.apretado[e.inputSource.handedness == "left" ? 1 : 0] = v; });
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
-      s.addEventListener("end", () => { this.sesion = null; this.real = false; this.ref = null; this.cuartos = null; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
+      s.addEventListener("end", () => { this.sesion = null; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
       const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
       s.requestReferenceSpace("local-floor").then((e: any) => { this.ref = e; seguir(true); }, () => s.requestReferenceSpace("local").then((e: any) => { this.ref = e; seguir(false); }));
     }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
@@ -98,11 +98,22 @@ export class moSalidaVR {
 
   /** los planos del casco, dos veces por segundo; `cuartos` cambia sólo si el cuarto cambió (null = todavía no se sabe, [] = no hay escaneo) */
   private leer(f: any, ms: number) {
+    this.crudo = this.ref ? { planos: this.partes(f, f.detectedPlanes, "planeSpace"), mallas: this.partes(f, f.detectedMeshes, "meshSpace") } : null;
     const D = f.detectedPlanes, L: any[] = []; if (D && this.ref) D.forEach((p: any) => { const o = f.getPose(p.planeSpace, this.ref); if (!o) return; const m = o.transform.matrix; L.push({ que: ("" + (p.semanticLabel || "")).toLowerCase(), plano: p.orientation, y: m[13], P: Array.from(p.polygon as any[]).map((q: any) => [m[0] * q.x + m[8] * q.z + m[12], m[2] * q.x + m[10] * q.z + m[14]]) }); });
     if (!L.length) { if (!this.cuartos && ms > 2500) { this.cuartos = []; this.avisar("cuartos=0 planos=0 lee=" + !!D); } return; }
     const v = f.getViewerPose(this.ref), q = v ? v.transform.position : { x: 0, z: 0 }, C = L.filter((p) => p.que == "floor" || p.que == "ceiling" || p.plano != "vertical"), k = C.map((p) => p.que + p.P.length + "," + Math.round(p.y * 5) + "," + p.P.map((a: number[]) => Math.round(a[0] * 2) + ":" + Math.round(a[1] * 2)).join("/")).sort().join(";");
     if (k == this.firma) return; const n = leerCuartos(L, [q.x, q.z]); this.firma = k; if (this.cuartos && this.cuartos.length == n.length && n.every((c, i) => Math.abs(c.area - this.cuartos[i].area) < .6)) return;   // el mismo cuarto, apenas corregido: el árbol no salta
     this.cuartos = n; this.avisar("cuartos=" + n.length + " planos=" + L.length);
+  }
+  /** lo último que leyó el casco, tal cual: qué es cada parte, su lugar en el cuarto y su forma */
+  private crudo: any = null;
+  private partes(f: any, D: any, e: string): any[] { const L: any[] = []; if (D) D.forEach((q: any) => { const o = f.getPose(q[e], this.ref); if (o) L.push({ q, m: Array.from(o.transform.matrix as any[]).map((n: number) => +n.toFixed(5)) }); }); return L; }
+  hayEscaneo(): boolean { return this.real && !!this.crudo && !!(this.crudo.planos.length || this.crudo.mallas.length); }
+  /** el cuarto listo para guardar. Las mallas van en base64 (Float32 y Uint32): son miles de puntos */
+  escaneo(): any {
+    if (!this.hayEscaneo()) return null; const b64 = (A: any) => { const u = new Uint8Array(A.buffer, A.byteOffset, A.byteLength); let t = ""; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 8192))); return btoa(t); };
+    return { planes: this.crudo.planos.map((p: any) => ({ semanticLabel: "" + (p.q.semanticLabel || ""), orientation: "" + (p.q.orientation || ""), matrix: p.m, polygon: Array.from(p.q.polygon as any[]).map((v: any) => [+v.x.toFixed(4), +v.z.toFixed(4)]) })).filter((p: any) => p.polygon.length > 2),
+      meshes: this.crudo.mallas.filter((p: any) => p.q.vertices && p.q.vertices.length && p.q.indices && p.q.indices.length).map((p: any) => ({ semanticLabel: "" + (p.q.semanticLabel || ""), matrix: p.m, v: b64(new Float32Array(p.q.vertices)), i: b64(new Uint32Array(p.q.indices)) })) };
   }
   puedeEscanear(): boolean { return this.real && !!this.sesion && typeof this.sesion.initiateRoomCapture == "function"; }
   escanear(): Promise<any> { return this.sesion.initiateRoomCapture().then(() => { this.firma = ""; }); }
