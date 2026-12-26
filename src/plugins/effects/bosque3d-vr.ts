@@ -201,7 +201,7 @@ export class BosqueVR {
     for (const b of this.abejas) {
       b.o.visible = hay; if (!hay) continue; const l = v.copy(b.o.position).sub(p).length(), g = v.angleTo(d), ap = this.sobre.some((s) => s && s.abeja == b), mirada = b.t > 0 && (ap || g < (b.ve < .6 ? .20 : .13)); if (mirada && g < mejor) { mejor = ap ? 0 : g; vista = b; }
       b.ve += ((mirada ? .07 : 1) - b.ve) * (1 - Math.exp(-dt * (mirada ? 5 : 1.2))); b.t += dt * b.ve; const k = 1 - Math.exp(-dt * .5); b.x += (p.x - b.x) * k * b.ve; b.z += (p.z - b.z) * k * b.ve;
-      const q = b.a + b.t * b.w, rr = b.rad + .5 * Math.sin(b.t * .43 + b.f), x = b.x + Math.cos(q) * rr, z = b.z + Math.sin(q) * rr, y = b.y + .22 * Math.sin(b.t * .9 + b.f) + .05 * Math.sin(b.t * 3.1); v.set(x, y, z);
+      const q = b.a + b.t * b.w, rr = b.rad + .5 * Math.sin(b.t * .43 + b.f), x = b.x + Math.cos(q) * rr, z = b.z + Math.sin(q) * rr, y = this.B.alto(x, z) + b.y + .22 * Math.sin(b.t * .9 + b.f) + .05 * Math.sin(b.t * 3.1); v.set(x, y, z);
       const s = Math.sign(b.w); b.o.position.copy(v); b.o.rotation.set(0, Math.atan2(-Math.sin(q) * s, Math.cos(q) * s), 0); b.o.scale.setScalar(.30 * (ap ? 1.25 : 1)); const al = .25 + .75 * Math.sin(now * .001 * (18 + 60 * b.ve) + b.f); b.o.userData.alas.forEach((w: any, i: number) => w.rotation.z = (i ? 1 : -1) * al);
     }
     if (this.rot) { const m = this.rot.malla; m.visible = !!vista; if (vista) { this.rot.pintar([{ id: "", t: B_T(this.B.mirada) }], []); this.rot.medir(); m.position.copy(vista.o.position); m.position.y -= .26; m.rotation.set(0, Math.atan2(p.x - m.position.x, p.z - m.position.z), 0); m.scale.multiplyScalar(this.escalaRot(m.position.distanceTo(p))); } }

@@ -112,8 +112,8 @@ export class moSalidaVR {
 
   /** Un efecto entrega su escena (metros, piso en y = 0) y dónde está parado quien mira: x, z, giro, y la altura de ojos si el casco no da el piso.
    *  Devuelve la cabeza en ese mundo y `px` = alto de un ojo en pixels, llevado a una cámara de 60° (para el tamaño de los puntos). */
-  espacio(escena: any, x: number, z: number, giro: number, ojos: number): { matriz: THREE.Matrix4, px: number } {
-    this.rig.position.set(x, this.piso ? 0 : ojos, z); this.rig.rotation.set(0, giro, 0); this.rig.updateMatrixWorld(true);
+  espacio(escena: any, x: number, z: number, giro: number, ojos: number, suelo = 0): { matriz: THREE.Matrix4, px: number } {
+    this.rig.position.set(x, this.piso ? suelo : ojos, z); this.rig.rotation.set(0, giro, 0); this.rig.updateMatrixWorld(true);
     const c = this.R.vr.getCamera(this.camara2), o = c.cameras[0]; this.lugar = escena;
     if (this.rig.parent != escena) escena.add(this.rig);   // los rayos de los controles se ven dentro de la escena
     return { matriz: this.cabeza(c), px: o.viewport.w * o.projectionMatrix.elements[5] * Math.tan(Math.PI / 6) };
