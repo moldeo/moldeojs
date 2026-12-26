@@ -31,6 +31,9 @@ export function leerEfecto(e: any): any {
   let cfg = ""; try { cfg = "" + e.GetMobDefinition().GetConfigName(); } catch (x) {} if (!cfg) try { cfg = "" + e.GetConfigName(); } catch (x) {} return { plugin: "" + e.GetName(), cfg: cfg && archivo(cfg).replace(/\.cfg$/, "") + ".cfg", P };
 }
 
+/** los parámetros del bosque como se ven ahora: lo ajustado desde la muñeca gana, y se dice */
+function delBosque(B: any): any { const e = leerEfecto(B); for (const x of e.P) if (B.ajuste[x[0]] !== undefined) { x[1] = v2(B.ajuste[x[0]]) + " (tuyo)"; x[2] = ""; } return e; }
+
 export class Codigo {
   prendido = false; completo = false; cajas: any[] = []; parte = ""; private fijo = false; private cand = ""; private desde = 0; private sobre = ""; fondo = .55; malla: any; que: any = null; texto: string[] = []; private cv = document.createElement("canvas"); private tex: any; private clave = ""; private t = 0;
   /** qué tan opaco es el fondo del panel: lo elige la persona y queda en su casco */
@@ -74,7 +77,7 @@ export class Codigo {
   elegir(id: string) { if (!id) return; if (id == "soltar") { this.fijo = false; this.parte = ""; this.que = null; } else if (id == "volver") this.parte = ""; else this.parte = id; this.clave = ""; }
   /** el esquema: el animal visto de arriba, con cada parte y su nombre. Se dibuja con la misma geometría que vuela, no es una lámina aparte */
   private esquema() {
-    const q = this.que, M = q.b.M, W = 1100, H = 860, c = this.cv.getContext("2d"), yo = leerEfecto(this.B), k = [M.tipo, this.parte, this.sobre, this.fijo, this.fondo, yo.P.map((x: any) => x[1]).join()].join("|"); if (k == this.clave) return; this.clave = k; this.cv.width = W; this.cv.height = H; this.cajas = [];
+    const q = this.que, M = q.b.M, W = 1100, H = 860, c = this.cv.getContext("2d"), yo = delBosque(this.B), k = [M.tipo, this.parte, this.sobre, this.fijo, this.fondo, yo.P.map((x: any) => x[1]).join()].join("|"); if (k == this.clave) return; this.clave = k; this.cv.width = W; this.cv.height = H; this.cajas = [];
     c.fillStyle = "rgba(11,21,27," + this.fondo + ")"; c.fillRect(0, 0, W, H); c.strokeStyle = "#2f5a58"; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, H - 4); c.textBaseline = "top";
     const X: number[] = [], Z: number[] = []; for (const t of M.trazos) { X.push(t.q[0]); Z.push(t.q[2]); } const x1 = Math.max.apply(null, X), z0 = Math.min.apply(null, Z), z1 = Math.max.apply(null, Z), e = Math.min(270 / x1, 620 / (z1 - z0)), px = (p: number[]) => [310 + p[0] * e, 130 + (z1 - p[2]) * e], vivo = this.sobre && M.partes[this.sobre] ? this.sobre : M.partes[this.parte] ? this.parte : "";
     c.globalCompositeOperation = "lighter"; c.lineWidth = 1.6; for (const t of M.trazos) { const a = px(t.p), b = px(t.q), l = vivo ? t.parte == vivo ? 1.15 : .22 : .8; c.strokeStyle = "rgb(" + t.c.map((v: number) => Math.round(Math.min(255, Math.max(0, v) * 255 * l))).join() + ")"; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); } c.globalCompositeOperation = "source-over";
@@ -87,7 +90,7 @@ export class Codigo {
   private pintar() {
     if (!this.completo && this.que && this.que.b) { this.esquema(); return; } this.cajas = [];
     const q = this.que, W = 920, m = 36, L: any[] = [], ti = (t: string) => L.push({ t, f: "650 40" + F, c: "#f1fbf8", h: 54 }), su = (t: string) => L.push({ t, f: "600 25" + F, c: "#8ff0d8", h: 44, a: 12 }), fi = (a: string, b: string, c = "#f1fbf8") => L.push({ t: a, b, f: "400 27" + M, c: "#a9c6c2", d: c, h: 36 });
-    const yo = leerEfecto(this.B); let mol = "Bosque_Forest.mol"; try { mol = archivo(new URLSearchParams(window.location.search).get("mol") || mol); } catch (e) {}
+    const yo = delBosque(this.B); let mol = "Bosque_Forest.mol"; try { mol = archivo(new URLSearchParams(window.location.search).get("mol") || mol); } catch (e) {}
     if (this.completo) { ti("Todos los parámetros"); fi(yo.plugin, mol + " › " + yo.cfg); su("Nombre y valor de ahora"); for (const x of yo.P) fi(x[0], x[1] + (x[2] ? "  = " + x[2] : "")); }
     else if (!q) { ti("Modo código"); L.push({ t: "Apuntá a un árbol, una pieza, un sendero, el suelo o una abeja.", f: "400 28" + F, c: "#a9c6c2", h: 44 }); }
     else {
