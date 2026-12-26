@@ -1,3 +1,4 @@
+import { moEscena } from "../../app/mo-escena";
 import * as MO from "moldeojs";
 import * as THREE from "three";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
@@ -245,6 +246,26 @@ export function pfMemoria(px: ArrayLike<number>, N: number): Float32Array {
   for (let c = 0; c < 3; c++) M[c] = a[c];
   return M;
 }
+
+/* EN UNA ESCENA (param `escena`, ver mo-escena.ts): x,y de la partícula = plano del suelo; altura = textura con nombre (`altura_de`). Cada hilo madre-hija va partido celda por celda para apoyarse en el terreno */
+const SUELO = `
+uniform sampler2D tMotion, tState, tRel; uniform float uAncho, uRelOn, uRelAncho, niebla, t, uLuzE, fino; uniform vec3 uColor;
+float rel(vec2 u) { if (uRelOn < 0.5) return 0.0; u = (u * uAncho / uRelAncho + 0.5) * 256.0 - 0.5; vec2 i = floor(u), f = u - i; i = (i + 0.5) / 256.0; vec2 e = vec2(1.0 / 256.0, 0.0);
+  return mix(mix(texture2D(tRel, i).r, texture2D(tRel, i + e.xy).r, f.x), mix(texture2D(tRel, i + e.yx).r, texture2D(tRel, i + e.xx).r, f.x), f.y); }
+`;
+const SUELO_VS = SUELO + `
+attribute vec2 aCell, aPad; attribute float aT, aGen; varying vec3 v;
+void main() {
+  if (texture2D(tState, aCell).b < 0.5) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec2 p = mix(texture2D(tMotion, aCell).xy, texture2D(tMotion, aPad).xy, aT);
+  vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.02, -p.y * uAncho, 1.0);
+  float r = length(p) * 2.0, s = fract(aGen - t * 0.05), luz = mix(1.0, 0.5, aGen) + 1.2 * smoothstep(0.94, 1.0, s);   // las primeras generaciones, más claras; una luz baja por el linaje con la savia
+  v = uColor * luz * uLuzE * fino * (1.0 - smoothstep(0.78, 1.0, r)) * exp(-max(0.0, -q.z * 1.3 - 6.0) * niebla);
+  gl_Position = projectionMatrix * q;
+}`;
+/* el terreno, invisible: sólo escribe profundidad, para que una loma tape lo que tiene atrás */
+const TAPA_VS = SUELO + `
+void main() { vec2 p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x * uAncho, rel(p) - 0.06, -p.y * uAncho, 1.0); }`;
 
 const DRAW_VS = MEMO + GESTO + `
 uniform sampler2D tMotion; uniform sampler2D tState; uniform sampler2D tAlt; uniform sampler2D tTgt;
@@ -553,6 +574,32 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (this.tgtTex) { this.tgtTex.dispose(); this.tgtTex = null; }
     for (const o of [this.pts, this.lines, this.tela, this.tese]) if (o) { o.geometry.dispose(); o.material.dispose(); }
     this.pts = this.lines = this.tela = this.tese = null; this.teseT = 0;
+    if (this.grupo) { if (this.grupo.parent) this.grupo.parent.remove(this.grupo); for (const o of this.grupo.children) { o.geometry.dispose(); o.material.dispose(); } this.grupo = null; }
+  }
+
+  // ---------------------------------------------------------------- EN UNA ESCENA (mo-escena.ts)
+  public grupo: any = null; public prendido = false; public intensidad = 1; private enEsc: moEscena = null; private uE: any = null;
+  private texto(n: string): string { if (!this.has(n)) return ""; try { const P: any = this.m_Config.m_ParamsByName[n]; return ("" + P.m_Values[Math.max(0, P.GetIndexValue())].m_List[0].m_Text).trim(); } catch (e) { return ""; } }
+  /** false = no está en ninguna escena */
+  private anotarse(): boolean {
+    const n = this.texto("escena"); if (!n || n == "default") return false;
+    this.enEsc = moEscena.de(n); const yo = "" + this.GetLabelName(); if (this.enEsc.hijos[yo] !== (this as any)) this.enEsc.hijos[yo] = this as any; return true;
+  }
+  private armarSuelo() {
+    const N = this.N, g = this.gene, C: number[] = [], D: number[] = [], T: number[] = [], G: number[] = [], K = Math.max(1, this.K), gb = (k: number) => Math.max(0, g.gb[k]) / K;
+    for (let k = 1; k < N * N; k++) {
+      const i = k % N, j = Math.floor(k / N), f = g.fj[k] * N + g.fi[k], n = Math.max(1, Math.abs(i - g.fi[k]), Math.abs(j - g.fj[k]));
+      for (let s = 0; s < n; s++) for (const q of [s / n, (s + 1) / n]) { C.push((i + .5) / N, (j + .5) / N); D.push((g.fi[k] + .5) / N, (g.fj[k] + .5) / N); T.push(q); G.push(gb(k) + (gb(f) - gb(k)) * q); }
+    }
+    const e = this.enEsc.entorno; this.uE = { tMotion: { value: null }, tState: { value: null }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: { value: 0 }, uRelAncho: { value: 1 }, uLuzE: { value: 1 }, uColor: { value: new THREE.Color(1, 1, 1) }, niebla: e.niebla, t: e.t, fino: e.fino };
+    const L = new THREE.BufferGeometry(), at = (n: string, a: number[], k: number) => L.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); at("position", new Array(T.length * 3).fill(0), 3); at("aCell", C, 2); at("aPad", D, 2); at("aT", T, 1); at("aGen", G, 1);
+    const hilos = new THREE.LineSegments(L, new THREE.ShaderMaterial({ vertexShader: SUELO_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })), tapa = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 96, 96), new THREE.ShaderMaterial({ vertexShader: TAPA_VS, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: this.uE, colorWrite: false, side: THREE.DoubleSide }));
+    hilos.frustumCulled = tapa.frustumCulled = false; tapa.renderOrder = -20; hilos.renderOrder = -10; this.grupo = new THREE.Group(); this.grupo.name = "hijo"; this.grupo.add(tapa); this.grupo.add(hilos);
+  }
+  private enEscena() {
+    if (!this.grupo) this.armarSuelo(); const U = this.uE, r = this.enEsc.texturas[this.texto("altura_de")], c: any = this.m_Config.EvalColor("color");
+    U.tMotion.value = this.motionRT[this.ic].texture; U.tState.value = this.stateRT[this.ic].texture; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
+    U.uColor.value.setRGB(c.r, c.g, c.b); U.uLuzE.value = this.intensidad * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1));
   }
 
   /** arma (o rearma) todo para una grilla N×N */
@@ -1225,6 +1272,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (this.RM == undefined) return;
     const R: any = this.RM.m_Renderer;
 
+    const suelta = !this.anotarse(); if (!suelta && !this.prendido) { this.lastT = 0; this.EndDraw(); return; }   // apagado por su escena: ni calcula ni dibuja
     const N = this.gridN();
     if (!this.Scene || N != this.N || (this.forceCPU && this.modo == "gpu")) this.setup(R, N);
     this.readParams();
@@ -1249,6 +1297,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (tr == "play") { this.acc += dt * 60 * this.P.crece; this.tph += dt * this.P.titVel; }
     let n = Math.floor(this.acc); this.acc -= n; n = Math.min(n, 4);
     for (let i = 0; i < n; i++) this.step();
+    if (!suelta) { if (this.modo == "gpu") this.enEscena(); this.EndDraw(); return; }   // la dibuja la escena, con su cámara
 
     // ---- render
     const U = this.U, lU = this.lMat.uniforms;
@@ -1515,6 +1564,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
+    for (const n of ["escena", "altura_de"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); p_configdefinition.Add("ancho", F, idx++, new MO.moValue("1", "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));

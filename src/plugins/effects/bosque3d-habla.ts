@@ -4,7 +4,7 @@
  * Acá no se guarda ni se registra lo que se dijo; sólo si anduvo, el error y cuánto tardó.
  */
 const llano = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
-const COSA: [RegExp, string][] = [[/\bviento\b/, "viento"], [/\b(relieve|suelo|piso|curvas)\b/, "relieve_luz"], [/\b(bruma|niebla)\b/, "bruma"], [/\bsavia\b/, "savia"], [/\b(pajaros?|aves?)\b/, "sonido_pajaros"], [/\beco\b/, "sonido_eco"], [/\barmonia\b/, "sonido_armonia"], [/\bcuerdas?\b/, "sonido_cuerda"], [/\b(sonido|volumen)\b/, "sonido"]];
+const COSA: [RegExp, string][] = [[/\bviento\b/, "viento"], [/\bfractal(es)?\b/, "piso_fractal"], [/\b(relieve|suelo|piso|curvas)\b/, "relieve_luz"], [/\b(bruma|niebla)\b/, "bruma"], [/\bsavia\b/, "savia"], [/\b(pajaros?|aves?)\b/, "sonido_pajaros"], [/\beco\b/, "sonido_eco"], [/\barmonia\b/, "sonido_armonia"], [/\bcuerdas?\b/, "sonido_cuerda"], [/\b(sonido|volumen)\b/, "sonido"]];
 export interface Orden { q: string; de?: string; v?: number; o?: any; }
 
 /** de una frase a una orden; null = no se entendió. `arboles` = [{ n, o }] */

@@ -15,7 +15,7 @@ const QUE: any = {
   raiz: { t: "Raíz (tarea)", hace: [["arbol()", "bosque3d-arbol.ts"], ["levantar()", "bosque3d.ts"]], p: ["hilos", "relieve", "etiquetas"] },
   flor: { t: "Flor (comentario o tarea)", hace: [["florecer()", "bosque3d.ts"], ["flor()", "bosque3d-senderos.ts"]], p: ["mirada", "viento"] },
   sendero: { t: "Sendero", hace: [["rizoma()", "bosque3d-senderos.ts"], ["andar()", "bosque3d.ts"]], p: ["senderos", "relieve", "savia"] },
-  suelo: { t: "Suelo y curvas de nivel", hace: [["alto()", "bosque3d.ts"], ["levantar()", "bosque3d.ts"], ["verRelieve()", "bosque3d.ts"]], p: ["relieve", "relieve_luz", "bruma"] },
+  suelo: { t: "Suelo y curvas de nivel", hace: [["alto()", "bosque3d.ts"], ["levantar()", "bosque3d.ts"], ["dirigir()", "bosque3d.ts"], ["generar()", "bosque3d-relieve.ts"], ["armarSuelo()", "particlesfractalgpu.ts"]], p: ["relieve", "relieve_luz", "piso_fractal", "bruma"] },
   abeja: { t: "Abeja", hace: [["animal()", "bosque3d-animales.ts"], ["volar()", "bosque3d-vr.ts"]], p: ["abejas", "abeja_forma", "abeja_apertura", "abeja_generaciones", "abeja_aleteo", "abeja_tamano"] },
 };
 const v2 = (n: number) => "" + Math.round(n * 100) / 100, archivo = (u: string) => decodeURIComponent(("" + u).split("?")[0].split("/").pop());

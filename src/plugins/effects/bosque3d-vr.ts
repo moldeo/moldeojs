@@ -24,7 +24,7 @@ import { Cine, enTexto, VMAX } from "./bosque3d-video";
 /** AJUSTAR desde la muñeca (FCA 26-dic, #160): por grupo, [parámetro, nombre, de fábrica, mínimo, máximo, paso]. Los topes son los que ya tiene bosque3d */
 const PERILLAS: any = {
   animal: { t: "Animales", P: [["abeja_tamano", "Tamaño", .42, .1, 1.2, .1], ["abeja_forma", "Nube o cuerpo", .9, 0, 1, .15], ["abeja_aleteo", "Aleteo", 1, 0, 3, .3]] },
-  bosque: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["savia", "Savia", 1, 0, 4, .4], ["bruma", "Bruma", .045, 0, .2, .015], ["relieve_luz", "Relieve", 1, 0, 2, .2]] },
+  bosque: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["savia", "Savia", 1, 0, 4, .4], ["bruma", "Bruma", .045, 0, .2, .015], ["relieve_luz", "Relieve", 1, 0, 2, .2], ["piso_fractal", "Relieve fractal", 0, 0, 2, .25]] },
   cuarto: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["penumbra", "Oscurecer cuarto", .35, 0, 1, .1], ["bruma", "Bruma", .045, 0, .2, .015]] },
   oido: { t: "Micrófono", P: [["oido_viento", "Mueve el viento", 1, 0, 2, .2], ["oido_luz", "Mueve la luz", .8, 0, 2, .2], ["oido_animales", "Mueve animales", 1, 0, 2, .2]] },
   sonido: { t: "Sonido", P: [["sonido", "Volumen", 1, 0, 2, .2], ["sonido_tono", "Tono del viento", 0, -2, 2, .5], ["sonido_pajaros", "Pájaros", 1, 0, 4, .5], ["sonido_eco", "Eco", 1, 0, 3, .5], ["sonido_armonia", "Armonía", .4, 0, 1, .1], ["sonido_cuerda", "Cuerda", .5, 0, 1, .1]] },
