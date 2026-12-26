@@ -70,7 +70,7 @@ export class moSalidaVR {
   /** navegador de un casco: ahí el botón está siempre, conteste lo que conteste isSessionSupported (FCA 25-dic: en el Quest 3 real no aparecía) */
   casco = /OculusBrowser|Quest|Pico|Wolvic|\bVR\b/i.test(navigator.userAgent || "");
   /** sólo en un casco: deja en el registro del server qué contestó y a cuántos cuadros corre. Sin datos de la persona. */
-  private avisar(que: string) { if (this.casco) try { fetch(window.location.pathname + "?mo_vr=" + encodeURIComponent(que.slice(0, 160)), { method: "HEAD", cache: "no-store" }).catch(() => 0); } catch (e) { /* sin aviso */ } }
+  avisar(que: string) { if (this.casco) try { fetch(window.location.pathname + "?mo_vr=" + encodeURIComponent(que.slice(0, 160)), { method: "HEAD", cache: "no-store" }).catch(() => 0); } catch (e) { /* sin aviso */ } }
 
   private ofrecer() {
     const xr = (navigator as any).xr, si = () => this.auto() ? this.decir("Entrar en VR", "Enter VR", true) : this.decir("Ver en VR", "View in VR", true);
