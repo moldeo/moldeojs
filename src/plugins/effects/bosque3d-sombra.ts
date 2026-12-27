@@ -6,7 +6,7 @@ import * as THREE from "three";
  * El que recibe pregunta con sombra(): terreno, pasto, corteza, hojas y flores. Se hace una vez por cuadro, no una por ojo. `sombras` = 0 a 1, cuánta; 0 no calcula nada.
  */
 export const SOMBRA = `
-uniform float uSombra, uSomLuna, uSomPx; uniform mat4 uSomM; uniform sampler2D tSombra;
+uniform float uSombra, uSomLuna, uSomPx, uSomFino; uniform mat4 uSomM; uniform sampler2D tSombra;
 #ifndef PF_FONDO
 float somToca(vec2 u, float z) { return step(z, texture2D(tSombra, u).r); }
 vec3 somEn(vec3 P, out float en) { vec3 u = (uSomM * vec4(P, 1.0)).xyz * 0.5 + 0.5; vec2 d = abs(u.xy - 0.5); en = uSombra * smoothstep(0.5, 0.40, max(d.x, d.y)); u.z -= 0.00055; return u; }
@@ -17,6 +17,7 @@ float sombra(vec3 P) {
   return 1.0;
 #else
   if (uSombra < 0.004) return 1.0; float en; vec3 u = somEn(P, en); if (en <= 0.0) return 1.0;
+  if (uSomFino < 0.5) { float a = uSomPx * 0.75, z = u.z; return mix(1.0, 0.25 * (somToca(u.xy + vec2(a, 0.4 * a), z) + somToca(u.xy + vec2(-a, -0.4 * a), z) + somToca(u.xy + vec2(-0.4 * a, a), z) + somToca(u.xy + vec2(0.4 * a, -a), z)), en); }   // en el casco: cuatro lecturas
   vec2 q = u.xy / uSomPx - 0.5, f = fract(q), o = (floor(q) + 0.5) * uSomPx; float x = uSomPx, z = u.z;
   float s = (somToca(o + vec2(-x, -x), z) * (1.0 - f.x) + somToca(o + vec2(0.0, -x), z) + somToca(o + vec2(x, -x), z) * f.x) * (1.0 - f.y) + somToca(o + vec2(-x, 0.0), z) * (1.0 - f.x) + somToca(o, z) + somToca(o + vec2(x, 0.0), z) * f.x + (somToca(o + vec2(-x, x), z) * (1.0 - f.x) + somToca(o + vec2(0.0, x), z) + somToca(o + vec2(x, x), z) * f.x) * f.y;
   return mix(1.0, s * 0.25, en);
@@ -37,7 +38,7 @@ vec2 aCual(float s) { return uSomLuna > 0.5 ? vec2(1.0, s) : vec2(s, 1.0); }
 const LADO = 50, HONDO = 90;
 export class Sombra {
   /** los uniformes que comparte todo el que recibe */
-  U: any = { uSombra: { value: 0 }, uSomLuna: { value: 0 }, uSomPx: { value: 1 / 1024 }, uSomM: { value: new THREE.Matrix4() }, tSombra: { value: null } };
+  U: any = { uSombra: { value: 0 }, uSomLuna: { value: 0 }, uSomPx: { value: 1 / 1024 }, uSomFino: { value: 1 }, uSomM: { value: new THREE.Matrix4() }, tSombra: { value: null } };
   private rt: any = null; private lado = 0; private E = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-LADO / 2, LADO / 2, LADO / 2, -LADO / 2, 0, HONDO); private G = new Map<any, any>(); private vez = 0; hechos = 0; private L = new THREE.Vector3(); private era = -1;
   private armar(n: number) {
     if (this.lado == n) return; this.lado = n; if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); } const d = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); d.minFilter = d.magFilter = THREE.NearestFilter;
@@ -52,8 +53,9 @@ export class Sombra {
   luz(e: any) { const k = this.U.uSombra.value; if (k > 0) { e.sol.col.value.multiplyScalar(1 + .32 * k); e.luna.col.value.multiplyScalar(1 + .32 * k); e.ambiente.value.multiplyScalar(1 - .08 * k); } }
   /** suelta los dobles de lo que ya no está */
   private limpiar(hay: Set<any>) { this.G.forEach((g, o) => { if (!hay.has(o)) { g.material.dispose(); this.E.remove(g); this.G.delete(o); } }); }
-  /** cada cuadro, antes de dibujar. `M` = las plantas del vivero · `cuanto` = `sombras` · `cada` = cada cuántos cuadros se rehace */
-  cuadro(R: any, M: any[], cam: any, e: any, cuanto: number, n: number, cada: number) {
+  /** cada cuadro, antes de dibujar. `M` = las plantas del vivero · `cuanto` = `sombras` · `cada` = cada cuántos cuadros se rehace · `fino` = nueve lecturas por punto y todas las hojas; si no (casco), cuatro, y en el mapa la mitad de las hojas, más grandes */
+  cuadro(R: any, M: any[], cam: any, e: any, cuanto: number, n: number, cada: number, fino = true) {
+    this.U.uSomFino.value = fino ? 1 : 0;
     const s = e.sol.col.value, l = e.luna.col.value, luna = l.r > s.r, L = (luna ? e.luna : e.sol).dir.value, U = this.U, k = Math.max(0, Math.min(1, cuanto)) * Math.max(0, Math.min(1, (L.y - .05) / .12));
     if (k < .004) { U.uSombra.value = 0; this.era = -1; if (cuanto <= 0 && this.rt) { this.limpiar(new Set()); this.rt.depthTexture.dispose(); this.rt.dispose(); this.rt = null; this.lado = 0; U.tSombra.value = null; } return; }
     this.armar(n); U.uSombra.value = k; if (this.era != +luna) { this.era = +luna; this.vez = 0; } if (this.vez++ % Math.max(1, cada)) return; U.uSomLuna.value = luna ? 1 : 0;
@@ -66,6 +68,7 @@ export class Sombra {
       D.set(m.dir.x, m.dir.y, m.dir.z).applyMatrix4(c.matrixWorldInverse); const r = LADO / 2 + (m.radio || 6); if (Math.abs(D.x) > r || Math.abs(D.y) > r) continue;   // éste no llega a dar sombra acá
       o.updateMatrixWorld(true); for (const x of [S].concat(m.hojas && m.hojas.grupo.visible ? F : [])) { const g = this.doble(x); g.geometry = x.geometry; g.matrix.copy(x.matrixWorld); g.matrixWorldNeedsUpdate = true; g.visible = true; cuantos++; }
     }
-    this.limpiar(hay); this.hechos = cuantos; const antes = R.getRenderTarget(), ac = R.autoClear; R.autoClear = false; try { R.setRenderTarget(this.rt); R.clear(true, true, false); R.render(this.E, c); } finally { R.setRenderTarget(antes); R.autoClear = ac; }
+    this.limpiar(hay); this.hechos = cuantos; const antes = R.getRenderTarget(), ac = R.autoClear; R.autoClear = false; const menos: any[] = []; if (!fino) for (const m of M) if (m.hojas && m.hojas.grupo.visible) for (const x of m.hojas.grupo.children) { const g = x.geometry, u = x.material.uniforms.uHoja, c0 = g.maxInstancedCount; if (!(c0 > 600)) continue; menos.push([g, c0, u, u.value]); g.maxInstancedCount = c0 >> 1; u.value *= 1.38; }
+    try { R.setRenderTarget(this.rt); R.clear(true, true, false); R.render(this.E, c); } finally { for (const q of menos) { q[0].maxInstancedCount = q[1]; q[2].value = q[3]; } R.setRenderTarget(antes); R.autoClear = ac; }
   }
 }
