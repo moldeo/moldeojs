@@ -10,7 +10,7 @@ const PORTE: any = { grande: "gomero", mediano: "arbol", arbusto: "arbusto", ala
 export class Vivero {
   private M: any[] = []; private nacio: { [k: string]: number } = {}; private t = 0; private desde = 0;
   constructor(private escena: any) {}
-  especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
+  especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
   /** cambia cuando nace una especie o termina de crecer un individuo: ahí se rehace el bosque, una vez */
   firma(): string { const E = this.especies(); if (!this.quieto()) return "creciendo"; return Object.keys(E).map((n) => n + E[n].version()).join(); }
   quieto(): boolean { const E = this.especies(), L = Object.keys(E); return L.length > 0 && L.every((n) => E[n].criados()); }

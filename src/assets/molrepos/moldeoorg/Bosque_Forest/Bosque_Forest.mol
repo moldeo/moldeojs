@@ -68,6 +68,14 @@
             </VAL>
             <VAL>
                 <D type="TXT">particlesfractal</D>
+                <D type="TXT">nube</D>
+                <D type="TXT">nube</D>
+                <D type="NUM">0</D>
+                <D type="NUM">1</D>
+                <D type="TXT">F</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
                 <D type="TXT">alamo</D>
                 <D type="TXT">alamo</D>
                 <D type="NUM">0</D>

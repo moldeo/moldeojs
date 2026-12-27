@@ -707,7 +707,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     return !!(P && P[n] && P[n].m_XmlAttributes);
   }
   /** valor de un param por nombre, con default si falta o no es número */
-  private num(n: string, def: number): number {
+  num(n: string, def: number): number {
     const P = this.m_Config && this.m_Config.m_ParamsByName;
     if (!P || !P[n]) return def;
     try { const v = Number(this.m_Config.Eval(n)); return isNaN(v) ? def : v; } catch (e) { return def; }
