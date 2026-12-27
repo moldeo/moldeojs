@@ -704,6 +704,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (m.gatillo >= 0 && this.aguila.k > .5) { if (this.aguila.elegir(m.gatillo)) vr.pulso(m.gatillo); m.gatillo = -1; } if (this.quiere && this.aguila.llena) { this.aguila.irA(this.quiere); this.quiere = null; }
     let o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
     if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrirEn(f); else if (abierta) this.cerrar3D(); }
+    if (m.gatillo >= 0) { if (o && o.A) this.adentro.brota.tocar(o); else if (!this.piezaAp[m.gatillo]) this.adentro.brota.soltar(); }
     if (this.ficha3d && this.ficha3d.o.position.distanceTo(this.cam.position) > 3) this.cerrar3D();   // se fue: la ficha no queda colgada en el bosque
     if (this.quiere) { o = this.quiere; this.quiere = null; this.cerrar3D(); }   // se lo pidieron hablando
     if (o && o.A && this.huella) this.caminoA(o);
