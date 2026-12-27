@@ -1,6 +1,7 @@
 import { moEscena, SOPLO } from "../../app/mo-escena";
 import * as MO from "moldeojs";
 import * as THREE from "three";
+import { SOMBRA } from "./bosque3d-sombra";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
 import { Oido } from "./oido";
 import { Gesto } from "./gesto";
@@ -379,7 +380,7 @@ void main() {
 }`;
 /* EL MISMO TERRENO, REALISTA (FCA #187: «si hay poca pendiente hay pasto, si hay mucha pendiente hay roca»). Mismas alturas, otra manera de dibujarlas.
    De noche y con luna, para que convivan con los árboles de alambre. `realista` 0 a 1 funde un estilo en el otro; `roca_desde` = pendiente desde la que asoma la piedra */
-const TIERRA_COMUN = SUELO + `
+const TIERRA_COMUN = SUELO + SOMBRA + `
 uniform float uReal, uRoca, uSenda; uniform sampler2D tRuido, tSenda;
 float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
 vec2 baja(vec2 u) { float e = 0.35; vec2 d = vec2(e / uAncho, 0.0); return vec2(rel(u + d.xy) - rel(u - d.xy), rel(u + d.yx) - rel(u - d.yx)) / (2.0 * e); }   // cuánto sube por metro, hacia x y hacia y
@@ -393,7 +394,7 @@ const BRISA_PASTO = `vec2 sopla(vec2 p, float t) { float f = dot(p, vec2(0.8, -0
 /** CORTEZA (FCA 27-dic: «los árboles en formato realista, corteza, después puede cambiar el color»). La misma planta que ARBOL_VS, pero maciza: un tubo por rama, sobre la misma memoria del recorrido,
    con el mismo grosor (Leonardo) y el mismo viento. aNudo = columna, fila, generación, ángulo · aVec = la fila de antes y la de después: de ahí sale hacia dónde va la rama. `corteza_tono`: 0 gris, 1 rojiza */
 const TUBO_VS = SUELO + SOPLO + BRISA + RAIZ + `
-uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; attribute vec4 aNudo, aVec; varying vec3 n, p; varying vec2 k; varying float z, sube;
+uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; attribute vec4 aNudo, aVec; varying vec3 n, p, wP; varying vec2 k; varying float z, sube;
 void main() {
   float y = aNudo.y, g = aNudo.z, an = aNudo.w, pie = exp(-y * 26.0), c = cos(uGira), d = sin(uGira);
   vec3 m = raiz(texture2D(tHist, aNudo.xy).xyz * uAncho), T = normalize(raiz(texture2D(tHist, aVec.zw).xyz * uAncho) - raiz(texture2D(tHist, aVec.xy).xyz * uAncho) + vec3(0.0, 1e-5, 0.0));
@@ -405,10 +406,10 @@ void main() {
   if (uApoya > 0.5) m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho);
   if (uRas > 0.5) m.y = 0.015 + 0.25 * max(0.0, m.y); else if (uApoya < 0.5) m += brisa(m, t, y);
   sube = uApoya > 0.5 ? 0.0 : clamp(p.y / (uHaz * uAncho * uEsc * 8.0), 0.0, 1.5);   // cuán alto en el árbol, medido en grosores del tronco
-  vec4 w = modelViewMatrix * vec4(m, 1.0); z = -w.z; k = vec2(0.5 + 0.5 * cos(l), uApoya > 0.5 ? 0.6 : pie + 0.25 * exp(-y * 7.0)); gl_Position = projectionMatrix * w;
+  wP = (modelMatrix * vec4(m, 1.0)).xyz; vec4 w = modelViewMatrix * vec4(m, 1.0); z = -w.z; k = vec2(0.5 + 0.5 * cos(l), uApoya > 0.5 ? 0.6 : pie + 0.25 * exp(-y * 7.0)); gl_Position = projectionMatrix * w;
 }`;
 const TUBO_FS = `precision highp float;` + TIERRA_COMUN + `
-uniform float uTono, uMusgo; uniform vec3 tinte; varying vec3 n, p; varying vec2 k; varying float z, sube;
+uniform float uTono, uMusgo; uniform vec3 tinte; varying vec3 n, p, wP; varying vec2 k; varying float z, sube;
 float tres(vec3 q, vec3 b) { return ru(q.zy) * b.x + ru(q.xz + 17.0) * b.y + ru(q.xy + 31.0) * b.z; }
 void main() {
   vec3 N = normalize(n), b = N * N; b /= b.x + b.y + b.z;
@@ -420,7 +421,7 @@ void main() {
   // musgo de verdad (FCA #200): un degradé desde el pie, que se agarra de lo rugoso y de lo que mira hacia arriba; sus bordes brillan como felpa
   float lana = tres(p * 46.0, b), agarra = uMusgo * (0.62 - 0.52 * sube + 0.34 * N.y), mu = smoothstep(0.0, 0.26, agarra - 0.80 * (0.60 * (1.0 - mancha) + 0.40 * veta)) * step(0.001, uMusgo);
   vec3 felpa = mix(vec3(0.070, 0.092, 0.030), vec3(0.190, 0.215, 0.070), 0.55 * mancha + 0.45 * mix(0.5, lana, cerca)) * (0.70 + 0.55 * mix(0.5, lana, cerca)) * mix(1.0, 0.6 + 0.5 * k.x, min(1.0, k.y + 0.2)); col = mix(col, mix(felpa, vec3(0.30, 0.33, 0.13), 0.35 * sube), 0.92 * mu);
-  col *= tinte * (uAmbiente * (0.6 + 0.4 * N.y) + uLunaCol * max(0.0, dot(N, uLunaDir)) + uSolCol * max(0.0, dot(N, uSolDir)));
+  vec2 sS = aCual(sombra(wP + normalize(n) * 0.04)); col *= tinte * (uAmbiente * (0.6 + 0.4 * N.y) + uLunaCol * sS.y * max(0.0, dot(N, uLunaDir)) + uSolCol * sS.x * max(0.0, dot(N, uSolDir)));
   gl_FragColor = vec4(mix(uHorizonte, col, exp(-max(0.0, z * 0.8 - 6.0) * niebla * 0.6)), uReal);
 }`;
 const TIERRA_VS = TIERRA_COMUN + `
@@ -433,7 +434,7 @@ void main() {
   vec2 m = (vec2(ru(x * 5.0 + 1.7), ru(x * 5.0 + 21.3)) - 0.5) * mix(0.5, 1.3, k) * (1.0 - 0.7 * lejos) + (vec2(ru(x * 17.0), ru(x * 17.0 + 31.0)) - 0.5) * mix(0.5, 1.0, k) * cerca; vec3 n = normalize(vec3(-g.x - m.x, 1.0, g.y + m.y));
   vec3 pasto = verde(x) * (0.55 + 0.45 * mix(c, 0.5, lejos) + 0.5 * fi), piedra = mix(vec3(0.12, 0.125, 0.14), vec3(0.27, 0.26, 0.25), v * 0.6 + b * 0.4) * (0.65 + 0.3 * mix(c, 0.5, lejos) + 0.4 * fi) * (1.0 - 0.75 * smoothstep(0.90, 1.0, gr)) * (1.0 - 0.5 * smoothstep(0.88, 1.0, gf) * (1.0 - lejos));
   float se = senda(w, x); vec3 barro = mix(vec3(0.150, 0.105, 0.065), vec3(0.260, 0.195, 0.130), 0.55 * b + 0.45 * a) * (0.60 + 0.35 * mix(c, 0.5, lejos) + 0.4 * fi); k *= 1.0 - 0.6 * se; pasto = mix(pasto, barro, se);
-  vec3 col = mix(pasto, piedra, k) * (uAmbiente * (0.6 + 0.4 * n.y) + uLunaCol * max(0.0, dot(n, uLunaDir)) + uSolCol * max(0.0, dot(n, uSolDir)));
+  vec2 sS = aCual(sombra(vec3(x.x, rel(w), -x.y))); vec3 col = mix(pasto, piedra, k) * (uAmbiente * (0.6 + 0.4 * n.y) + uLunaCol * sS.y * max(0.0, dot(n, uLunaDir)) + uSolCol * sS.x * max(0.0, dot(n, uSolDir)));
   float r = length(w) * 2.0; gl_FragColor = vec4(mix(uHorizonte, col, exp(-max(0.0, z * 0.8 - 6.0) * niebla) * (1.0 - smoothstep(0.7, 1.0, r))), uReal);
 }`;
 /* las matas: cada hoja es un triángulo. Siempre las mismas en el mismo lugar del suelo; se dibujan las que caen cerca de quien mira */
@@ -446,7 +447,8 @@ void main() {
   if (alto < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float a = aHoja.w * 6.2832; vec2 dir = vec2(cos(a), sin(a)), q = p + dir * aLado.x * (0.004 + 0.0014 * d); float h = aLado.y; vec2 dobla = (vec2(-dir.y, dir.x) * 0.45 + sopla(p, t)) * alto * h * h;
   vec4 e = modelViewMatrix * vec4(q.x + dobla.x, rel(u) + 0.005 + alto * h, -(q.y + dobla.y), 1.0);
-  v = verde(p) * (uAmbiente * 0.62 + (uLunaCol * max(0.15, uLunaDir.y) + uSolCol * max(0.15, uSolDir.y)) * 0.80) * mix(0.95, 1.9 + 1.1 * aHoja.z, h) * mix(vec3(1.0), vec3(1.15, 1.05, 0.85), aHoja.w) * exp(-max(0.0, -e.z * 0.8 - 6.0) * niebla) * smoothstep(0.5, 1.0, uReal); gl_Position = projectionMatrix * e;
+  vec2 sS = aCual(sombraV(vec3(p.x, rel(u) + alto * h, -p.y)));
+  v = verde(p) * (uAmbiente * 0.62 + (uLunaCol * sS.y * max(0.15, uLunaDir.y) + uSolCol * sS.x * max(0.15, uSolDir.y)) * 0.80) * mix(0.95, 1.9 + 1.1 * aHoja.z, h) * mix(vec3(1.0), vec3(1.15, 1.05, 0.85), aHoja.w) * exp(-max(0.0, -e.z * 0.8 - 6.0) * niebla) * smoothstep(0.5, 1.0, uReal); gl_Position = projectionMatrix * e;
 }`;
 
 const DRAW_VS = MEMO + GESTO + `
@@ -859,7 +861,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   malla(q: any): any {
     const M = this.filas || this.memoria(); if (!this.niveles3) { const B0 = this.hilosDe(M, true), n2 = this.N * this.N, B = this.repetir(B0, B0.attributes.aEst.count / n2), T = B.attributes.aEst.count, uno = T / n2; this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of Object.keys(B.attributes)) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
-    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte };
+    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }; Object.assign(U, this.enEsc.sombra.U);
     const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
   }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
@@ -889,7 +891,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (!pie && this.has("curvas")) {
       Object.assign(this.uE, { uCurvas: { value: 0 }, uCada: { value: .2 }, uOrg: { value: 0 }, tRuido: { value: texturaRuido() } });
       this.piel = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 128, 128), new THREE.ShaderMaterial({ vertexShader: PIEL_VS, fragmentShader: PIEL_FS, uniforms: this.uE, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.piel.frustumCulled = false; this.piel.renderOrder = -11;
-      Object.assign(this.uE, { uReal: { value: 0 }, uRoca: { value: .4 }, uSenda: { value: 0 }, tSenda: { value: null }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte });
+      Object.assign(this.uE, { uReal: { value: 0 }, uRoca: { value: .4 }, uSenda: { value: 0 }, tSenda: { value: null }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }, this.enEsc.sombra.U);
       const tierra = new THREE.Mesh(this.piel.geometry, new THREE.ShaderMaterial({ vertexShader: TIERRA_VS, fragmentShader: TIERRA_FS, uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide })); tierra.renderOrder = -19;
       const n = 40000, H = new Float32Array(n * 12), A = new Float32Array(n * 6); let z = 7; const r = () => (z = (z * 48271) % 2147483647) / 2147483647; for (let k = 0; k < n; k++) { const q = [r(), r(), r(), r()]; for (let j = 0; j < 3; j++) { H.set(q, (k * 3 + j) * 4); A.set([[-1, 0], [1, 0], [0, 1]][j], (k * 3 + j) * 2); } }
       const gp = new THREE.BufferGeometry(); gp.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 9), 3)); gp.setAttribute("aHoja", new THREE.BufferAttribute(H, 4)); gp.setAttribute("aLado", new THREE.BufferAttribute(A, 2));

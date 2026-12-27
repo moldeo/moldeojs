@@ -74,5 +74,6 @@ export class Vivero {
     let hizo = false; for (const x of V) hizo = x.m.hojas.cuadro(dt, this.t * 1000, this.follaje * x.va, this.calidad, x.nivel, this.escena.entorno, x.toca / Math.max(1, x.pide), !hizo) || hizo;
     for (const x of L) if (x.va <= .01) x.m.hojas.grupo.visible = false;
   }
+  plantas(): any[] { return this.M; }
   estado() { return { plantas: this.M.length, visibles: this.M.filter((m) => m.o.visible).length, especies: Object.keys(this.especies()), quieto: this.quieto() }; }
 }

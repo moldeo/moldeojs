@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Sombra } from "../plugins/effects/bosque3d-sombra";
 /**
  * ESCENA: varios .cfg en un mismo mundo (FCA 26-dic-2026: «que todos queden conectados a la misma cámara… un CFG escena donde van a estar los otros CFGs»).
  * Contrato mínimo: una escena tiene nombre, hijos y texturas con nombre.
@@ -12,6 +13,8 @@ export class moEscena {
   hijos: { [nombre: string]: moHijo } = {};
   texturas: { [nombre: string]: { t: any, ancho: number } } = {};   // ancho = metros de mundo que cubre la textura
   entorno: any = { niebla: { value: 0 }, t: { value: 0 }, fino: { value: 1 }, luna: { dir: { value: new THREE.Vector3(-.46, .66, .59) }, col: color(1.35, 1.42, 1.5) }, sol: { dir: { value: new THREE.Vector3(0, -1, 0) }, col: color(0, 0, 0) }, ambiente: color(.34, .42, .6), horizonte: color(0, 0, 0) };   // la luz: sin cielo, una luna fija
+  /** quién hace las sombras y sus uniformes, si la escena las tiene (bosque3d-sombra.ts) */
+  sombra: any = new Sombra();
   private static todas: { [nombre: string]: moEscena } = {};
   static de(nombre: string): moEscena { return this.todas[nombre] || (this.todas[nombre] = new moEscena()); }
 }
