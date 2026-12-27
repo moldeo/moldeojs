@@ -145,6 +145,10 @@ PluginsDefinitions.push( new moPluginDefinition( "bosque3d", "/plugins/effects/b
 import { moEffectEscena } from "../plugins/effects/escena";
 PluginsDefinitions.push( new moPluginDefinition( "escena", "/plugins/effects/escena.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectEscena ) );
 
+/// Effect Planeta: partículas fractales sobre una esfera geodésica (FCA 27-dic-2026) ==========
+import { moEffectPlaneta } from "../plugins/effects/planeta-geodesico";
+PluginsDefinitions.push( new moPluginDefinition( "planeta", "/plugins/effects/planeta-geodesico.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectPlaneta ) );
+
 /// Effect Sonido (Web Audio, sin librerías) =========================================
 import { moEffectSonido } from "../plugins/effects/sonido";
 PluginsDefinitions.push( new moPluginDefinition( "sonido", "/plugins/effects/sonido.ts", moMoldeoObjectType.MO_OBJECT_EFFECT, moEffectSonido ) );
