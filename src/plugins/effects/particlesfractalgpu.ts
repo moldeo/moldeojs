@@ -393,7 +393,7 @@ const BRISA_PASTO = `vec2 sopla(vec2 p, float t) { float f = dot(p, vec2(0.8, -0
 /** CORTEZA (FCA 27-dic: «los árboles en formato realista, corteza, después puede cambiar el color»). La misma planta que ARBOL_VS, pero maciza: un tubo por rama, sobre la misma memoria del recorrido,
    con el mismo grosor (Leonardo) y el mismo viento. aNudo = columna, fila, generación, ángulo · aVec = la fila de antes y la de después: de ahí sale hacia dónde va la rama. `corteza_tono`: 0 gris, 1 rojiza */
 const TUBO_VS = SUELO + SOPLO + BRISA + RAIZ + `
-uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; attribute vec4 aNudo, aVec; varying vec3 n, p; varying vec2 k; varying float z;
+uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; attribute vec4 aNudo, aVec; varying vec3 n, p; varying vec2 k; varying float z, sube;
 void main() {
   float y = aNudo.y, g = aNudo.z, an = aNudo.w, pie = exp(-y * 26.0), c = cos(uGira), d = sin(uGira);
   vec3 m = raiz(texture2D(tHist, aNudo.xy).xyz * uAncho), T = normalize(raiz(texture2D(tHist, aVec.zw).xyz * uAncho) - raiz(texture2D(tHist, aVec.xy).xyz * uAncho) + vec3(0.0, 1e-5, 0.0));
@@ -404,10 +404,11 @@ void main() {
   m = (m + v * r) * uEsc; n = normalize(N); m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); p = m; n = vec3(n.x * c - n.z * d, n.y, n.x * d + n.z * c);
   if (uApoya > 0.5) m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho);
   if (uRas > 0.5) m.y = 0.015 + 0.25 * max(0.0, m.y); else if (uApoya < 0.5) m += brisa(m, t, y);
+  sube = uApoya > 0.5 ? 0.0 : clamp(p.y / (uHaz * uAncho * uEsc * 8.0), 0.0, 1.5);   // cuán alto en el árbol, medido en grosores del tronco
   vec4 w = modelViewMatrix * vec4(m, 1.0); z = -w.z; k = vec2(0.5 + 0.5 * cos(l), uApoya > 0.5 ? 0.6 : pie + 0.25 * exp(-y * 7.0)); gl_Position = projectionMatrix * w;
 }`;
 const TUBO_FS = `precision highp float;` + TIERRA_COMUN + `
-uniform float uTono; uniform vec3 tinte; varying vec3 n, p; varying vec2 k; varying float z;
+uniform float uTono, uMusgo; uniform vec3 tinte; varying vec3 n, p; varying vec2 k; varying float z, sube;
 float tres(vec3 q, vec3 b) { return ru(q.zy) * b.x + ru(q.xz + 17.0) * b.y + ru(q.xy + 31.0) * b.z; }
 void main() {
   vec3 N = normalize(n), b = N * N; b /= b.x + b.y + b.z;
@@ -416,6 +417,9 @@ void main() {
   N = normalize(N - 0.030 * cerca * sign(j) * (dFdx(alto) * s + dFdy(alto) * u) / max(abs(j), 1e-7) * step(1e-9, abs(j)));
   vec3 col = mix(vec3(0.420, 0.385, 0.335), vec3(0.440, 0.240, 0.145), uTono) * (0.55 + 0.75 * alto) * mix(0.82, 1.18, mancha) * mix(1.0, 0.45 + 0.65 * k.x, min(1.0, k.y + 0.35));
   col = mix(col, verde(p.xz + p.y) * 1.7, 0.65 * min(1.0, k.y) * smoothstep(0.45, 0.75, mancha + 0.25 * veta));   // musgo, abajo
+  // musgo de verdad (FCA #200): un degradé desde el pie, que se agarra de lo rugoso y de lo que mira hacia arriba; sus bordes brillan como felpa
+  float lana = tres(p * 46.0, b), agarra = uMusgo * (0.62 - 0.52 * sube + 0.34 * N.y), mu = smoothstep(0.0, 0.26, agarra - 0.80 * (0.60 * (1.0 - mancha) + 0.40 * veta)) * step(0.001, uMusgo);
+  vec3 felpa = mix(vec3(0.070, 0.092, 0.030), vec3(0.190, 0.215, 0.070), 0.55 * mancha + 0.45 * mix(0.5, lana, cerca)) * (0.70 + 0.55 * mix(0.5, lana, cerca)) * mix(1.0, 0.6 + 0.5 * k.x, min(1.0, k.y + 0.2)); col = mix(col, mix(felpa, vec3(0.30, 0.33, 0.13), 0.35 * sube), 0.92 * mu);
   col *= tinte * (uAmbiente * (0.6 + 0.4 * N.y) + uLunaCol * max(0.0, dot(N, uLunaDir)) + uSolCol * max(0.0, dot(N, uSolDir)));
   gl_FragColor = vec4(mix(uHorizonte, col, exp(-max(0.0, z * 0.8 - 6.0) * niebla * 0.6)), uReal);
 }`;
@@ -853,7 +857,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   malla(q: any): any {
     const M = this.filas || this.memoria(); if (!this.niveles3) { const B0 = this.hilosDe(M, true), n2 = this.N * this.N, B = this.repetir(B0, B0.attributes.aEst.count / n2), T = B.attributes.aEst.count, uno = T / n2; this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of Object.keys(B.attributes)) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
-    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte };
+    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte };
     const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
   }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
@@ -862,7 +866,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (re > .001) {
       if (!this.tubos) this.tubos = this.tubosDe(this.filas || this.memoria());
       if (!S) { S = m.userData.solido = new THREE.Mesh(this.tubos[0], new THREE.ShaderMaterial({ vertexShader: TUBO_VS, fragmentShader: TUBO_FS, uniforms: U, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide })); S.frustumCulled = false; S.renderOrder = -17; S.name = "corteza"; m.add(S); }
-      S.geometry = this.tubos[Math.min(2, solido)]; U.uReal.value = re; U.uTono.value = Math.max(0, Math.min(1, quien.num("corteza_tono", .2)));
+      S.geometry = this.tubos[Math.min(2, solido)]; U.uReal.value = re; U.uTono.value = Math.max(0, Math.min(1, quien.num("corteza_tono", .2))); U.uMusgo.value = Math.max(0, Math.min(1, quien.num("musgo", 0)));
     } if (S) S.visible = re > .001; m.material.visible = re < .999; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; if (m.userData.tronco) U.uTronco.value = m.userData.tronco(); U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = (1 - re) * [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
   }
   /** anota dónde está cada partícula en este paso: una fila de la memoria */
