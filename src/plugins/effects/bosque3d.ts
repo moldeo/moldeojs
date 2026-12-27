@@ -4,7 +4,7 @@ import { Vivero } from "./bosque3d-vivero";
 import { Follaje } from "./particlesfractal-follaje";
 import { adentro as enPiso, lugarDe, anotarLugar } from "../../app/mo-cuarto";
 import { Relieve } from "./bosque3d-relieve";
-import { Aguila } from "./bosque3d-aguila";
+import { Aguila } from "./bosque3d-aguila"; import { Vuelo } from "./bosque3d-vuelo";
 import * as MO from "moldeojs";
 import * as THREE from "three";
 import { moCacheBust } from "../../app/mo-cache-bust";
@@ -32,7 +32,7 @@ import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosqu
  * VIAJE en el casco: `viaje` = velocidad máxima, en m/s, al ir a un árbol con el gatillo (0 = salto).
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * SENDEROS (FCA 24-dic): todos los proyectos están unidos por un rizoma a ras del suelo; lo que pasa entre dos suma en cada tramo del camino. Al caminar se marcan (huella: sólo en este navegador). `senderos` = brillo, 0 los apaga.
- * ÁGUILA: `aguila` 1 muestra el botón que sube hasta ver el planeta, una isla por proyecto (bosque3d-aguila.ts) · `aguila_dibujo` 0 piel, 1 red, 2 partículas. 0 = apagada.
+ * ÁGUILA: `aguila` 1 muestra dos botones: Águila = volar sobre estos mismos árboles (bosque3d-vuelo.ts) y Planeta = una isla por proyecto (bosque3d-aguila.ts) · `aguila_dibujo` 0 piel, 1 red, 2 partículas. 0 = apagada.
  * MIRADAS: `mirada` 0 = todo · 1 = abeja (el bosque se atenúa y se encienden las flores = comentarios y tareas abiertas: `senales` de cada árbol y `sueltas`). Los botones salen sólo si el .json trae `senales`.
  * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. En VR (`?salida=vr`): se está adentro, a escala real (mo-salida-vr.ts).
  */
@@ -354,7 +354,15 @@ export class moEffectBosque3d extends MO.moEffect {
     const a = Math.min(1, Math.max(0, this.num("alpha", 1)));
     for (const f of this.flores) { const g = (.30 + .70 * this.mi) * a * (f.sin ? 1 + .18 * Math.sin(this.un.t.value * 2.4) : .85); f.F.material.uniforms.g.value = g; f.N.material.uniforms.g.value = g * (.15 + .85 * this.mi) * (.35 + .65 * f.hu); f.F.quaternion.copy(this.cam.quaternion); }
   }
-  public ponerMirada(m: number) { if (m == 2) { if (this.num("aguila", 0) > .5) { if (!this.enVR) this.aguila.subir(); else if (!this.plantado && !(window as any).moSalidaVR.real) this.aguila.subirVR(); } this.mirada = 0; } else { if (this.aguila.va) this.aguila.bajar(); this.mirada = m > 0 ? 1 : 0; } this.cerrar(); this.botones(); if (this.mirada) this.refrescar(); }
+  /** 0 todo · 1 abeja · 2 águila: volar sobre el bosque · 3 el planeta con una isla por proyecto */
+  public ponerMirada(m: number) {
+    const cuarto = this.enVR && (this.plantado || (window as any).moSalidaVR.real), puede = this.num("aguila", 0) > .5 && !cuarto;
+    if (m == 3) { if (puede) { if (this.enVR) this.aguila.subirVR(); else this.aguila.subir(); } } else if (this.aguila.va) this.aguila.bajar();
+    if (m == 2) { if (puede) { this.viaje = this.vuelo = null; this.vuela.subir(); if (!this.enVR) this.baja = -.62; } } else if (m == 0) { if (this.vuela.va && !this.enVR) this.baja = .12; this.vuela.bajar(); }
+    this.mirada = m == 1 ? 1 : 0; this.cerrar(); this.botones(); if (this.mirada) this.refrescar();
+  }
+  /** en pantalla: hacia dónde se inclina la vista al subir o bajar; se suelta apenas la persona mira por su cuenta */
+  private baja: number = null; private vuela = new Vuelo(this);
   /** comentarios y tareas abiertas, lo sin responder primero: el mismo orden en la lista y en el casco. Se arma una vez por .json */
   private pend: any = null;
   pendientes(): any[] {
@@ -370,11 +378,11 @@ export class moEffectBosque3d extends MO.moEffect {
     const todas = this.pendientes(), sin = todas.filter((x: any) => !x.s.atendida).length;
     const b = this.barra = nuevo("div", "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px;z-index:40;font:500 14px/1.2 system-ui,sans-serif"); b.id = "bosque3d-miradas"; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Cómo mirar el bosque");
     const ico = ["M12 21v-7M12 14c-4 0-6-2.6-6-5.5S8.500 3 12 3s6 2.600 6 5.500S16 14 12 14z", "M9 8.500a3 3 0 0 1 6 0M8.500 9h7v6a3.500 3.500 0 0 1-7 0zM8.500 12h7M8.500 10C6 6.500 3 7.500 3.500 10s3 3 5 2M15.500 10c2.500-3.500 5.500-2.500 5 0s-3 3-5 2"];
-    ico.push("M2.500 8c3.500-.5 6.500 1 8.500 4l1 2 1-2c2-3 5-4.500 8.500-4-1.500 4-4.500 6.500-8 7l-1.500 4-1.500-4c-3.500-.5-6.500-3-8-7z"); const hoy = this.aguila.va ? 2 : this.mirada, M: any[] = [["Todo", 0], ["Abeja", 1]]; if (this.num("aguila", 0) > .5) M.push(["Águila", 2]);
+    ico.push("M2.500 8c3.500-.5 6.500 1 8.500 4l1 2 1-2c2-3 5-4.500 8.500-4-1.500 4-4.500 6.500-8 7l-1.500 4-1.500-4c-3.500-.5-6.500-3-8-7z"); ico.push("M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM3.800 10c3 1.500 5 .5 6.500 2s-.5 3.500 1 5 3 1 3 3M12 3.700c-.5 2 1 3 3 3s3 2 5 2.500"); const hoy = this.aguila.va ? 3 : this.mirada || (this.vuela.va ? 2 : 0), M: any[] = [["Todo", 0], ["Abeja", 1]]; if (this.num("aguila", 0) > .5) M.push(["Águila", 2], ["Planeta", 3]);
     M.forEach(([t, m]: any) => {
       const x = nuevo("button", "display:flex;align-items:center;gap:7px;border:0;border-radius:22px;padding:11px 16px;min-height:44px;white-space:nowrap;font:inherit;cursor:pointer;" + (hoy == m ? "background:#e8f7c8;color:#10200a" : "background:rgba(11,21,27,.86);color:#eef9f6"), "", b);
       x.innerHTML = '<span style="display:flex"><svg aria-hidden="true" style="position:static;display:block;width:20px;height:20px;flex:none;margin:0;transform:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + ico[m] + '"/></svg></span>'; nuevo("span", "", t + (m == 1 && sin ? " · " + sin : ""), x);
-      x.setAttribute("aria-pressed", "" + (hoy == m)); x.title = m == 2 ? "Subir y ver todos los proyectos como islas de un planeta" : m ? "Ver comentarios y tareas abiertas" : "Ver todo el bosque"; x.onclick = () => this.ponerMirada(m);
+      x.setAttribute("aria-pressed", "" + (hoy == m)); x.title = m == 3 ? "Ver todos los proyectos como islas de un planeta" : m == 2 ? "Volar sobre el bosque. W y S avanzan, Q y E o la rueda cambian la altura" : m ? "Ver comentarios y tareas abiertas" : "Ver todo el bosque"; x.onclick = () => this.ponerMirada(m);
     });
     document.body.appendChild(b); if (!this.mirada) return;
     const chico = window.innerWidth < 640, p = this.lista = nuevo("div", "position:fixed;z-index:39;background:rgba(11,21,27,.92);color:#d6efe9;border-radius:12px;padding:14px 8px 8px;box-sizing:border-box;overflow:auto;font:400 14px/1.4 system-ui,sans-serif;" + (chico ? "left:10px;right:10px;bottom:76px;max-height:34vh" : "left:18px;top:18px;width:310px;max-height:calc(100vh - 110px)"));
@@ -464,7 +472,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const pie = enVR ? this.pos.clone() : null;
     if (enVR) {
       this.cerrar(); this.cerrarObra();   // la ficha y la obra a pantalla completa son HTML: dentro del casco no se ven
-      const q = vr.espacio(this.Scene, pie.x, pie.z, this.yaw, pie.y, this.piso || 0); this.un.px.value = q.px / 900; this.un.fino.value = Math.max(.25, Math.min(1.5, q.px / 900));   // hilos de 1 pixel: con menos pixels por ojo se amontonan y se queman
+      const q = vr.espacio(this.Scene, pie.x, pie.z, this.yaw, pie.y, (this.piso || 0) + this.vuela.alza); this.un.px.value = q.px / 900; this.un.fino.value = Math.max(.25, Math.min(1.5, q.px / 900));   // hilos de 1 pixel: con menos pixels por ojo se amontonan y se queman
      
       q.matriz.decompose(this.cam.position, this.cam.quaternion, new THREE.Vector3()); this.cam.fov = 100; this.cam.aspect = 1; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.pos.copy(this.cam.position);
       if (this.aguila.enCasco) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.aguila.apuntar(vr); this.aguila.cuadroVR(dt, 2 * Math.tan(Math.PI / 6) / q.px, vr); } else this.apuntar(vr);
@@ -668,43 +676,45 @@ export class moEffectBosque3d extends MO.moEffect {
   private caminar(dt: number) {
     const k = this.tecla, nd = Object.keys(this.dedos).length, av = (k.KeyW || k.ArrowUp || nd > 1 ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), la = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
     this.yaw += (((k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0)) * 1.5 + this.num("giro", 0)) * dt;
-    const v = this.num("velocidad", 3.2) * dt, p = this.pos; this.pisar(dt);
-    p.x += (-Math.sin(this.yaw) * av + Math.cos(this.yaw) * la) * v; p.z += (-Math.cos(this.yaw) * av - Math.sin(this.yaw) * la) * v;
-    if (av || la) this.viaje = null;
+    const v = this.num("velocidad", 3.2) * dt, p = this.pos; this.vuela.altura(dt, (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0) + this.rueda); this.rueda *= Math.exp(-dt * 4); this.pisar(dt);
+    if (this.baja !== null) { const q = this.baja - this.pitch; this.pitch += q * (1 - Math.exp(-dt * 1.6)); if (Math.abs(q) < .02) this.baja = null; }
+    if (this.vuela.va) { const d = this.vuela.paso(dt, av, la, this.yaw); p.x += d[0]; p.z += d[1]; } else { p.x += (-Math.sin(this.yaw) * av + Math.cos(this.yaw) * la) * v; p.z += (-Math.cos(this.yaw) * av - Math.sin(this.yaw) * la) * v; }
+    if (av || la) this.viaje = null; if (this.viaje && this.vuela.va) { this.vuela.bajar(); this.baja = null; this.botones(); }   // se elige un árbol desde el aire: se baja junto a él
     if (this.viaje) {
       const t = this.viaje, q = 1 - Math.exp(-dt * 1.8), o = t.o, g = Math.atan2(p.x - o.x, p.z - o.z) - this.yaw; p.x += (t.x - p.x) * q; p.z += (t.z - p.z) * q;
       this.yaw += Math.atan2(Math.sin(g), Math.cos(g)) * Math.min(1, q * 1.6); this.pitch += ((t.alto !== undefined ? Math.atan2(t.alto - p.y, t.lejos) : o.A.brote ? -.5 : .22) - this.pitch) * q; if (Math.hypot(t.x - p.x, t.z - p.z) < .03) this.viaje = null;
     }
-    for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
+    if (!this.vuela.va) for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
     const r = Math.hypot(p.x, p.z); if (r > 34) { p.x *= 34 / r; p.z *= 34 / r; }
   }
   private apuntado: any[] = [null, null]; private piezaAp: any[] = [null, null]; private ficha3d: any = null;
   /** en el casco: palanca = caminar hacia donde se mira, palanca derecha a los lados = girar 30° alrededor de la cabeza, gatillo = viajar al árbol apuntado
    *  (`viaje` = velocidad máxima en m/s; 0 = salto, que marea menos). `pos` es el centro del cuarto; todo se calcula sobre la CABEZA, que puede estar corrida */
-  private girando = 0;
+  private girando = 0; private rueda = 0;
   /** palancas (FCA #192 y #193): la izquierda es para ajustes finos, a la mitad; la derecha gira de corrido y arranca suave. `giro_vr` = grados por segundo a fondo; 0 = de a pasos */
   private caminarVR(vr: any, dt: number) {
     if (this.plantado || vr.real) return this.quedarse(vr, dt);
     const m = vr.mando(.5), p = this.pos, gv = Math.max(0, Math.min(180, this.num("giro_vr", 40)));
     if (gv > 0) { const x = Math.min(1, Math.max(0, Math.abs(m.gira) - .15) / .8); this.girando += (-Math.sign(m.gira) * x * x * gv * Math.PI / 180 - this.girando) * (1 - Math.exp(-dt * (x ? 6 : 14))); if (!x && Math.abs(this.girando) < .01) this.girando = 0; m.giro = this.girando * dt; }
     const r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
-    this.viaje = null; this.pisar(dt);
+    this.viaje = null; this.vuela.altura(dt, m.sube); this.pisar(dt); const alto = this.vuela.va; if (alto) m.avanza -= m.sube;   // volando, la palanca derecha sube y baja
     let h = r(this.yaw); if (m.giro) { const n = r(this.yaw + m.giro); p.x += h[0] - n[0]; p.z += h[1] - n[1]; this.yaw += m.giro; h = n; }
     const a = this.yaw + m.mira, v = Math.min(2, this.num("velocidad", 3.2)) * dt; let x = p.x + h[0], z = p.z + h[1];
-    x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;
+    if (alto) { const d = this.vuela.paso(dt, m.avanza, m.lado, a); x += d[0]; z += d[1]; } else x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; if (!alto) z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;
     if (m.gatillo >= 0 && this.adentro.tocar(m.gatillo)) m.gatillo = -1;
     let o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
     if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrirEn(f); else if (abierta) this.cerrar3D(); }
     if (this.ficha3d && this.ficha3d.o.position.distanceTo(this.cam.position) > 3) this.cerrar3D();   // se fue: la ficha no queda colgada en el bosque
     if (this.quiere) { o = this.quiere; this.quiere = null; this.cerrar3D(); }   // se lo pidieron hablando
     if (o && o.A && this.huella) this.caminoA(o);
+    if (o && o.A && this.vuela.va) { this.vuela.bajar(); this.botones(); }   // se elige un árbol desde el aire: se baja junto a él
     if (m.avanza || m.lado) this.vuelo = null;   // la palanca corta el viaje
     if (o && o.A) {
       const k = o.A.brote ? 1.7 : 3.2, dx = x - o.x, dz = z - o.z, l = Math.hypot(dx, dz) || 1, vm = Math.max(0, Math.min(40, this.num("viaje", 9)));
       if (l > k) { const X = o.x + dx / l * k, Z = o.z + dz / l * k; if (vm > 0) { this.vuelo = this.trazar(x, z, X, Z, vm); o = null; } else { x = X; z = Z; } }
     }
     const V = this.vuelo; if (V) { const a0 = V.en(V.t); V.t = Math.min(V.T, V.t + dt); const b0 = V.en(V.t); x += b0[0] - a0[0]; z += b0[1] - a0[1]; if (V.t >= V.T) this.vuelo = null; }   // se suma lo avanzado: los pasos de verdad en el cuarto siguen valiendo
-    if (m.avanza || m.lado || o) {   // sólo al moverse con el control: el paso de verdad, en el cuarto, no se corrige (marea)
+    if (alto) { const l = Math.hypot(x, z); if (l > 34) { x *= 34 / l; z *= 34 / l; } } else if (m.avanza || m.lado || o) {   // sólo al moverse con el control: el paso de verdad, en el cuarto, no se corrige (marea)
       for (const t of this.T) { if (!t.A) continue; const dx = x - t.x, dz = z - t.z, l = Math.hypot(dx, dz), q = t.A.radio * 1.8 + .3; if (l < q && l > 0) { x = t.x + dx / l * q; z = t.z + dz / l * q; } }
       const l = Math.hypot(x, z); if (l > 34) { x *= 34 / l; z *= 34 / l; }
     }
@@ -713,12 +723,12 @@ export class moEffectBosque3d extends MO.moEffect {
   private vuelo: any = null; private piso: number = null; private volver: any = null;
   /** en el cuarto se camina con los pies: la escena no se mueve nunca (si no, los árboles se correrían de su lugar). El gatillo sigue abriendo fichas y usando el menú */
   private quedarse(vr: any, dt: number) {
-    const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; this.llevar(vr, dt, m.avanza); if (this.lleva || m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
+    const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; this.vuela.posar(); p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; this.llevar(vr, dt, m.avanza); if (this.lleva || m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
     const f = this.piezaAp[m.gatillo], ab = this.ficha3d; if (f && !(ab && ab.a == f)) this.abrirEn(f); else if (ab) this.cerrar3D();
   }
   /** los pies siguen el terreno, sin escalones. En el casco cuenta el centro del cuarto: los pasos de verdad no suben ni bajan (marea menos) */
   quiere: any = null;
-  private pisar(dt: number) { const p = this.pos, y = this.alto(p.x, p.z); this.piso = this.piso === null || !dt ? y : this.piso + (y - this.piso) * (1 - Math.exp(-dt * 6)); p.y = this.piso + this.num("altura_ojos", 1.6); }
+  private pisar(dt: number) { const p = this.pos, y = this.vuela.va ? Math.max(this.piso || 0, this.alto(p.x, p.z)) : this.alto(p.x, p.z); this.piso = this.piso === null || !dt ? y : this.piso + (y - this.piso) * (1 - Math.exp(-dt * 6)); p.y = this.piso + this.num("altura_ojos", 1.6) + this.vuela.alza; }
   /** viaje animado a un árbol (FCA 26-dic): acelera en 0,7 s, va a `vm` m/s como mucho y frena en otros 0,7; cuanto más lejos, más tarda. Bordea los troncos que quedan en el camino */
   private trazar(x0: number, z0: number, x1: number, z1: number, vm: number): any {
     const D = Math.hypot(x1 - x0, z1 - z0) || 1e-6, ta = .7, v = Math.min(vm, D / ta), T = D / v + ta, ux = (x1 - x0) / D, uz = (z1 - z0) / D, Q: number[][] = [];
@@ -788,12 +798,13 @@ export class moEffectBosque3d extends MO.moEffect {
     if (this.bound) return; this.bound = true;
     try { (R.domElement as HTMLElement).style.touchAction = "none"; } catch (x) {}
     const escribe = (e: any) => { const t = e.target; return !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); };
-    window.addEventListener("keydown", (e: KeyboardEvent) => { if (performance.now() - this.drawT > 500 || escribe(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key == "Escape") { this.cerrar(); if (this.aguila.va) this.ponerMirada(0); } const te = (window as any).moTouchEdit; if (te && te.enabled) return; if (/^(Key[WASD]|Arrow)/.test(e.code)) { this.tecla[e.code] = 1; e.preventDefault(); } });
+    window.addEventListener("keydown", (e: KeyboardEvent) => { if (performance.now() - this.drawT > 500 || escribe(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key == "Escape") { this.cerrar(); if (this.aguila.va || this.vuela.va) this.ponerMirada(0); } const te = (window as any).moTouchEdit; if (te && te.enabled) return; if (/^(Key[WASDQE]|Arrow)/.test(e.code)) { this.tecla[e.code] = 1; e.preventDefault(); } });
+    window.addEventListener("wheel", (e: WheelEvent) => { if (this.vuela.va && performance.now() - this.drawT < 500 && e.target instanceof HTMLCanvasElement) this.rueda = Math.max(-2, Math.min(2, this.rueda + (e.deltaY > 0 ? .7 : -.7))); }, { passive: true });
     window.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); });
     window.addEventListener("keyup", (e: KeyboardEvent) => { this.tecla[e.code] = 0; });
     window.addEventListener("blur", () => { this.tecla = {}; this.dedos = {}; });
     window.addEventListener("pointerdown", (e: PointerEvent) => { if (!this.activo(e) || e.button > 0) return; this.dedos[e.pointerId] = { x: e.clientX, y: e.clientY }; this.toque = Object.keys(this.dedos).length == 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null; });
-    window.addEventListener("pointermove", (e: PointerEvent) => { const d = this.dedos[e.pointerId]; if (!d) return; if (this.toque && Math.hypot(e.clientX - this.toque.x, e.clientY - this.toque.y) > 7) { this.toque = null; this.viaje = null; } if (this.toque) return; this.yaw += (e.clientX - d.x) * .004; this.pitch = Math.max(-1, Math.min(1.35, this.pitch + (e.clientY - d.y) * .004)); d.x = e.clientX; d.y = e.clientY; });
+    window.addEventListener("pointermove", (e: PointerEvent) => { const d = this.dedos[e.pointerId]; if (!d) return; this.baja = null; if (this.toque && Math.hypot(e.clientX - this.toque.x, e.clientY - this.toque.y) > 7) { this.toque = null; this.viaje = null; } if (this.toque) return; this.yaw += (e.clientX - d.x) * .004; this.pitch = Math.max(-1, Math.min(1.35, this.pitch + (e.clientY - d.y) * .004)); d.x = e.clientX; d.y = e.clientY; });
     const up = (e: PointerEvent) => { const q = this.toque; if (q && q.id == e.pointerId && e.type == "pointerup" && performance.now() - q.t < 600) { const b = (R.domElement as HTMLElement).getBoundingClientRect(); this.tocar((e.clientX - b.left) / b.width * this.tam.w, (e.clientY - b.top) / b.height * this.tam.h); } this.toque = null; delete this.dedos[e.pointerId]; }; window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   }
   /** para el test headless */

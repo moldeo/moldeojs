@@ -79,7 +79,7 @@ export class Aguila {
   /** lo último antes de dibujar: con el globo, el bosque no se dibuja; al cuadro siguiente se le devuelve lo que tenía */
   esconder(deja: any[]) { if (!this.llena) return; for (const x of this.B.Scene.children) if (x != this.globo && deja.indexOf(x) < 0 && x.visible) { x.visible = false; this.ocultos.push(x); } }
   devolver() { for (const x of this.ocultos) x.visible = true; this.ocultos.length = 0; }
-  private aparecer() { const B = this.B, o = this.L[this.isla]; if (!o || !o.A) return; const h = [B.cam.position.x - B.pos.x, B.cam.position.z - B.pos.z], k = o.A.brote ? 1.7 : 3.4, dx = B.cam.position.x - o.x, dz = B.cam.position.z - o.z, l = Math.hypot(dx, dz) || 1, m = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), g = Math.atan2(dx, dz) - Math.atan2(-m.x, -m.z), c = Math.cos(g), s = Math.sin(g); B.yaw += g; B.pos.x = o.x + dx / l * k - (h[0] * c + h[1] * s); B.pos.z = o.z + dz / l * k - (h[1] * c - h[0] * s); B.piso = null; }
+  private aparecer() { const B = this.B, o = this.L[this.isla]; if (!o || !o.A) return; const h = [B.cam.position.x - B.pos.x, B.cam.position.z - B.pos.z], k = o.A.brote ? 1.7 : 3.4, dx = B.cam.position.x - o.x, dz = B.cam.position.z - o.z, l = Math.hypot(dx, dz) || 1, m = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), g = Math.atan2(dx, dz) - Math.atan2(-m.x, -m.z), c = Math.cos(g), s = Math.sin(g); B.yaw += g; B.vuela.posar(); B.pos.x = o.x + dx / l * k - (h[0] * c + h[1] * s); B.pos.z = o.z + dz / l * k - (h[1] * c - h[0] * s); B.piso = null; }
   cortarVR() { if (!this.modo) return; this.modo = 0; this.debe = false; this.k = this.t = 0; this.devolver(); if (this.globo.parent) this.globo.parent.remove(this.globo); this.P.tope = 66000; this.P.ms = 3; this.B.botones(); }
   get va(): boolean { return this.fase == 1 || this.fase == 2 || this.modo == 1 || this.modo == 2; }
   get activa(): boolean { return this.fase > 0; }
@@ -137,7 +137,7 @@ export class Aguila {
   private girar(a: number, b: number) { const L = this.n.clone().cross(this.d).normalize(), q = new THREE.Quaternion().setFromAxisAngle(this.n, -a).multiply(new THREE.Quaternion().setFromAxisAngle(L, -b)); this.d.applyQuaternion(q).normalize(); this.n.applyQuaternion(q); this.n.addScaledVector(this.d, -this.n.dot(this.d)).normalize(); }
   /** adentro de la nube: el bosque de verdad, frente al árbol de esa isla */
   private llegar() {
-    const B = this.B, o = this.L[this.isla]; this.fase = 4; this.u = 0; this.tapar(1); this.caja.style.display = "none"; if (o && o.A) { B.ir(o); B.pos.x = B.viaje.x; B.pos.z = B.viaje.z; B.viaje = null; B.yaw = Math.atan2(B.pos.x - o.x, B.pos.z - o.z); B.pitch = .22; B.piso = null; } B.botones();
+    const B = this.B, o = this.L[this.isla]; this.fase = 4; this.u = 0; this.tapar(1); this.caja.style.display = "none"; if (o && o.A) { B.ir(o); B.pos.x = B.viaje.x; B.pos.z = B.viaje.z; B.viaje = null; B.yaw = Math.atan2(B.pos.x - o.x, B.pos.z - o.z); B.pitch = .22; B.vuela.posar(); B.piso = null; } B.botones();
   }
   private nombrar(w: number, h: number) {
     const c = this.cam.position, v = new THREE.Vector3(), ver = this.fase == 2 && this.t > .5 && this.h > .5, r = (this.B.RM.m_Renderer.domElement as HTMLElement).getBoundingClientRect(); this.caja.style.display = ver ? "" : "none"; if (!ver) return;
