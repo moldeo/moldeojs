@@ -35,7 +35,7 @@ export class Vivero {
       for (const R of L) { const a = Math.atan2(R.punta[2], R.punta[0]), y = R.punta[1]; let m = -1e9, e = C[0]; for (const p of C) { const l = Math.hypot(p[0], p[2]); let v = Math.cos(Math.atan2(p[2], p[0]) - a) + .7 * l / vasto - .5 * Math.abs(p[1] - y) / A.alto; for (const u of U) { const w = Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]); if (w < aire) v -= 2 * (1 - w / aire); } if (v > m) { m = v; e = p; } } U.push(e); R.punta = e.slice(); R.L = Math.hypot(e[0], e[2]); }
     };
     elegir(A.ramas, I.puntas, 1, 0, A.vasto, Math.max(.5, 2.6 * A.vasto / Math.sqrt(A.ramas.length + 3)));
-    const Z = q.raiz && q.raiz.i; if (Z && Z.listo) { A.kr = this.kRaiz(o); elegir(A.raices, Z.puntas, A.kr, Z.base * A.kr, Z.vasto * A.kr * s, .8); }
+    const Z = q.raiz && q.raiz.i; if (Z && Z.listo) { A.kr = this.kRaiz(o); elegir(A.raices, q.raiz.e.puntasDe(Z, q.copa.e.grosor() / A.kr), A.kr, Z.base * A.kr, Z.vasto * A.kr * s, .8); }
     const ra = q.copa.e.grosor() * s, t = I.tronco * s, f = ra * .95 / Math.max(.01, A.radio); for (const h of A.trepadoras) for (let i = 0; i < h.pts.length; i += 3) { h.pts[i] *= f; h.pts[i + 2] *= f; h.pts[i + 1] *= Math.min(1, t / (A.alto * .78)); } A.radio = ra * .8;   // el tronco es otro: quien trepa se abraza a éste
   }
   /** las raíces, en proporción a la copa */
@@ -49,12 +49,12 @@ export class Vivero {
       m.position.set(x, y, z); G.add(m); this.M.push({ o: m, e: p.e, clave, dir: new THREE.Vector3(x, y + alto * .4, z) });
     };
     pone(q.copa, s, V.hoja || E.colorHoja, V.corteza || E.colorTronco, 0, false);
-    if (raiz && q.raiz && q.raiz.i.listo && !o.A.brote) { const k = this.kRaiz(o) * s; pone(q.raiz, k, E.colorRaiz, E.colorRaiz, q.raiz.i.base * k, true); this.M[this.M.length - 1].o.userData.haz = () => q.copa.e.grosor() * s / k; this.M[this.M.length - 1].o.userData.de = q.copa.e; }   // mismo grosor total que el tronco
+    if (raiz && q.raiz && q.raiz.i.listo && !o.A.brote) { const k = this.kRaiz(o) * s; pone(q.raiz, k, E.colorRaiz, E.colorRaiz, q.raiz.i.base * k, true); this.M[this.M.length - 1].o.userData.haz = () => q.copa.e.grosor() * s / k * 1.15 / Math.sqrt(Math.max(1, q.raiz.e.repite.length)); this.M[this.M.length - 1].o.userData.tronco = () => q.copa.e.grosor() * s / k; this.M[this.M.length - 1].o.userData.de = q.copa.e; }   // mismo grosor total que el tronco
   }
   /** cada cuadro: crecen al aparecer, y de lejos se dibujan con menos hebras */
   cuadro(dt: number, cam: any) {
     this.t += dt; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), v = new THREE.Vector3(), R = this.escena.texturas.relieve;
-    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R); }
+    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + (l < 14 ? 0 : l < 22 ? 1 : 2)); }
   }
   estado() { return { plantas: this.M.length, visibles: this.M.filter((m) => m.o.visible).length, especies: Object.keys(this.especies()), quieto: this.quieto() }; }
 }

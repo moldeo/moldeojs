@@ -325,8 +325,20 @@ vec3 brisa(vec3 p, float t, float y) {
   return viento * cede * brazo * vec3(0.8 * empuje, sube, 0.6 * empuje);
 }
 `;
+/** LAS RAÍCES (FCA #190: «continuar las líneas del tronco, pero para abajo, y ahí empezar a abrirse hacia todo el plano del suelo»).
+   `copias` veces la misma planta, acostada y repartida alrededor del pie: cada una nace adentro del tronco, baja por su lado y se abre a ras de la tierra. aCopia = ángulo, largo, espejo */
+const RAIZ = `
+uniform float uCopias, uTronco; attribute vec3 aCopia;
+vec3 raiz(vec3 p) {
+  if (uCopias < 0.5) return p;
+  float o = 0.25 * uTronco + p.y * aCopia.y, l = p.x * aCopia.z * aCopia.y, r = length(vec2(o, l)), c = cos(aCopia.x), s = sin(aCopia.x);
+  return vec3(c * o - s * l, uTronco * (2.8 * exp(-r / (0.95 * uTronco)) - 0.22 * smoothstep(2.0, 9.0, r / uTronco)) + 0.16 * p.z * smoothstep(uTronco, 4.0 * uTronco, r), s * o + c * l);
+}
+`;
+/** lo mismo que raiz() para quien cuelga algo de una punta */
+export function raizEn(p: number[], T: number, q: number[]): number[] { const o = .25 * T + p[1] * q[1], l = p[0] * q[2] * q[1], r = Math.hypot(o, l), c = Math.cos(q[0]), s = Math.sin(q[0]), k = Math.max(0, Math.min(1, (r - T) / (3 * T))); return [c * o - s * l, T * 2.8 * Math.exp(-r / (.95 * T)) + .16 * p[2] * k * k * (3 - 2 * k), s * o + c * l]; }
 /* UN INDIVIDUO de una especie (`especie` 1): el mismo trazo, con su propio recorrido, puesto en metros y mirando al mundo. `uApoya`: raíz, sigue la altura real del terreno · `uRas`: en un cuarto, acostada sobre el piso */
-const ARBOL_VS = SUELO + SOPLO + BRISA + `
+const ARBOL_VS = SUELO + SOPLO + BRISA + RAIZ + `
 uniform sampler2D tHist; uniform float uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;
 void main() {
   if (aEst.y > uFilas) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -334,7 +346,8 @@ void main() {
   vec3 e = aHilo; float gordo = uCorteza * pow(0.78, aEst.z), an = atan(e.z, e.x), ra = length(e.xz);   // CORTEZA: las hebras van a la superficie y se juntan en costillas; cuanto más fina la rama, menos
   if (uCostillas > 0.5) an -= gordo * 0.85 * sin(an * uCostillas) / uCostillas; ra = mix(ra, 0.9 + 0.1 * ra, gordo) * (1.0 + 0.22 * gordo * (uCostillas > 0.5 ? cos(an * uCostillas) : 0.0)); e.x = cos(an) * ra; e.z = sin(an) * ra;
   g = uHaz * uAncho * (pow(0.7071, aEst.z) + (uApoya > 0.5 ? 0.0 : 0.8 * exp(-aEst.y * 26.0)));   // REGLA DE LEONARDO: al dividirse, el área se conserva; las raíces suman lo mismo que el tronco
-  vec3 m = texture2D(tHist, aEst.xy).xyz * uAncho + vec3(e.x * c - e.z * d, e.y * 0.25, e.x * d + e.z * c) * g;
+  vec3 en = vec3(e.x * c - e.z * d, e.y * 0.25, e.x * d + e.z * c); if (uCopias > 0.5) en = vec3(-sin(aCopia.x) * en.x, en.z, cos(aCopia.x) * en.x);
+  vec3 m = raiz(texture2D(tHist, aEst.xy).xyz * uAncho) + en * g;
   vec2 nr = vec2(e.x * c - e.z * d, e.x * d + e.z * c);
   m *= uEsc; c = cos(uGira); d = sin(uGira); m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); nr = normalize(vec2(nr.x * c - nr.y * d, nr.x * d + nr.y * c) + 1e-4);
   if (uApoya > 0.5) m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho);
@@ -367,23 +380,24 @@ void main() {
 /* EL MISMO TERRENO, REALISTA (FCA #187: «si hay poca pendiente hay pasto, si hay mucha pendiente hay roca»). Mismas alturas, otra manera de dibujarlas.
    De noche y con luna, para que convivan con los árboles de alambre. `realista` 0 a 1 funde un estilo en el otro; `roca_desde` = pendiente desde la que asoma la piedra */
 const TIERRA_COMUN = SUELO + `
-uniform float uReal, uRoca; uniform sampler2D tRuido;
+uniform float uReal, uRoca, uSenda; uniform sampler2D tRuido, tSenda;
 float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
 vec2 baja(vec2 u) { float e = 0.35; vec2 d = vec2(e / uAncho, 0.0); return vec2(rel(u + d.xy) - rel(u - d.xy), rel(u + d.yx) - rel(u - d.yx)) / (2.0 * e); }   // cuánto sube por metro, hacia x y hacia y
 float roca(vec2 g, vec2 x) { return smoothstep(uRoca * 0.75, uRoca * 1.25, length(g) + 0.35 * uRoca * (ru(x * 0.9) + 0.5 * ru(x * 2.7) - 0.75)); }
 uniform vec3 uLunaDir, uLunaCol, uSolDir, uSolCol, uAmbiente, uHorizonte;   // la luz viene del cielo (bosque3d-cielo.ts)
+float senda(vec2 u, vec2 x) { return uSenda < 0.5 ? 0.0 : smoothstep(0.22, 0.62, texture2D(tSenda, u + 0.5).r * (0.72 + 0.56 * ru(x * 2.3 + 50.0))); }   // cuán pisado está: ahí el pasto no crece
 vec3 verde(vec2 x) { return mix(vec3(0.050, 0.090, 0.040), vec3(0.150, 0.170, 0.065), ru(x * 0.5) * 0.6 + ru(x * 3.1 + 7.0) * 0.4); }   // el mismo verde para el suelo y para el pie de cada hoja
 `;
 /** la misma cadencia que la brisa de las copas, para algo que llega al tobillo */
 const BRISA_PASTO = `vec2 sopla(vec2 p, float t) { float f = dot(p, vec2(0.8, -0.6)) * 0.22; return vec2(0.8, -0.6) * (0.16 + 0.14 * sin(t * 0.7 - f * 3.0 + 1.5 * ru(p * 0.7))); }`;
 /** CORTEZA (FCA 27-dic: «los árboles en formato realista, corteza, después puede cambiar el color»). La misma planta que ARBOL_VS, pero maciza: un tubo por rama, sobre la misma memoria del recorrido,
    con el mismo grosor (Leonardo) y el mismo viento. aNudo = columna, fila, generación, ángulo · aVec = la fila de antes y la de después: de ahí sale hacia dónde va la rama. `corteza_tono`: 0 gris, 1 rojiza */
-const TUBO_VS = SUELO + SOPLO + BRISA + `
+const TUBO_VS = SUELO + SOPLO + BRISA + RAIZ + `
 uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; attribute vec4 aNudo, aVec; varying vec3 n, p; varying vec2 k; varying float z;
 void main() {
   float y = aNudo.y, g = aNudo.z, an = aNudo.w, pie = exp(-y * 26.0), c = cos(uGira), d = sin(uGira);
-  vec3 m = texture2D(tHist, aNudo.xy).xyz * uAncho, T = normalize(texture2D(tHist, aVec.zw).xyz - texture2D(tHist, aVec.xy).xyz + vec3(0.0, 1e-5, 0.0));
-  float r = uHaz * uAncho * (pow(0.7071, g) + (uApoya > 0.5 ? 0.0 : 0.8 * pie)) * smoothstep(0.0, 0.03, uFilas - y) * (1.0 - 0.8 * smoothstep(0.93, 1.0, y));
+  vec3 m = raiz(texture2D(tHist, aNudo.xy).xyz * uAncho), T = normalize(raiz(texture2D(tHist, aVec.zw).xyz * uAncho) - raiz(texture2D(tHist, aVec.xy).xyz * uAncho) + vec3(0.0, 1e-5, 0.0));
+  float r = uHaz * uAncho * (pow(0.7071, g) + (uApoya > 0.5 ? 0.0 : 0.8 * pie)) * smoothstep(0.0, 0.03, uFilas - y) * (1.0 - 0.8 * smoothstep(0.93, 1.0, y)) * (uCopias > 0.5 ? smoothstep(-0.02, 0.07, y) : 1.0);
   float surco = uCostillas > 0.5 ? uCorteza * (0.10 * pow(0.7, g) + 0.22 * pie) : 0.0, l = an * uCostillas + 0.9 * sin(an * 2.0 + 1.0), rr = 1.0 + surco * cos(l), dr = -surco * sin(l) * (uCostillas + 1.8 * cos(an * 2.0 + 1.0));
   vec3 e = vec3(cos(an), 0.0, sin(an)), o = vec3(-e.z, 0.0, e.x), v = e * rr, N = e * rr - o * dr, h = T + vec3(0.0, 1.0, 0.0); float q = max(0.02, 1.0 + T.y);
   v -= h * dot(h, v) / q; N -= h * dot(h, N) / q;   // el anillo gira lo justo para quedar atravesado a la rama
@@ -414,6 +428,7 @@ void main() {
   vec2 x = w * uAncho, g = baja(w); float k = roca(g, x), lejos = smoothstep(4.0, 16.0, z), a = ru(x * 0.5), b = ru(x * 3.1 + 7.0), c = ru(x * 11.0 + 3.0), cerca = 1.0 - smoothstep(1.5, 9.0, z), fi = mix(0.5, ru(x * 37.0 + 5.0), cerca), gr = 1.0 - abs(2.0 * ru(x * 1.3 + 0.6 * b) - 1.0), gf = 1.0 - abs(2.0 * ru(x * 4.7 + 13.0) - 1.0), v = 0.6 * ru(x * 2.0 + a) + 0.4 * c;
   vec2 m = (vec2(ru(x * 5.0 + 1.7), ru(x * 5.0 + 21.3)) - 0.5) * mix(0.5, 1.3, k) * (1.0 - 0.7 * lejos) + (vec2(ru(x * 17.0), ru(x * 17.0 + 31.0)) - 0.5) * mix(0.5, 1.0, k) * cerca; vec3 n = normalize(vec3(-g.x - m.x, 1.0, g.y + m.y));
   vec3 pasto = verde(x) * (0.55 + 0.45 * mix(c, 0.5, lejos) + 0.5 * fi), piedra = mix(vec3(0.12, 0.125, 0.14), vec3(0.27, 0.26, 0.25), v * 0.6 + b * 0.4) * (0.65 + 0.3 * mix(c, 0.5, lejos) + 0.4 * fi) * (1.0 - 0.75 * smoothstep(0.90, 1.0, gr)) * (1.0 - 0.5 * smoothstep(0.88, 1.0, gf) * (1.0 - lejos));
+  float se = senda(w, x); vec3 barro = mix(vec3(0.150, 0.105, 0.065), vec3(0.260, 0.195, 0.130), 0.55 * b + 0.45 * a) * (0.60 + 0.35 * mix(c, 0.5, lejos) + 0.4 * fi); k *= 1.0 - 0.6 * se; pasto = mix(pasto, barro, se);
   vec3 col = mix(pasto, piedra, k) * (uAmbiente * (0.6 + 0.4 * n.y) + uLunaCol * max(0.0, dot(n, uLunaDir)) + uSolCol * max(0.0, dot(n, uSolDir)));
   float r = length(w) * 2.0; gl_FragColor = vec4(mix(uHorizonte, col, exp(-max(0.0, z * 0.8 - 6.0) * niebla) * (1.0 - smoothstep(0.7, 1.0, r))), uReal);
 }`;
@@ -423,7 +438,7 @@ attribute vec4 aHoja; attribute vec2 aLado; varying vec3 v; const float L = 13.0
 void main() {
   vec3 ojo = -vec3(dot(viewMatrix[0].xyz, viewMatrix[3].xyz), dot(viewMatrix[1].xyz, viewMatrix[3].xyz), dot(viewMatrix[2].xyz, viewMatrix[3].xyz));
   vec2 o = vec2(ojo.x, -ojo.z), p = aHoja.xy * L; p += L * floor((o - p) / L + 0.5); vec2 u = p / uAncho, g = baja(u); float d = length(p - o), k = roca(g, p);
-  float alto = (0.04 + 0.10 * aHoja.z) * (0.25 + 1.3 * ru(p * 0.8 + 5.0)) * (1.0 - smoothstep(3.5, 6.4, d)) * step(k, 0.35 + 0.3 * aHoja.z) * step(0.5, uReal) * step(length(u), 0.4);
+  float alto = (0.04 + 0.10 * aHoja.z) * (0.25 + 1.3 * ru(p * 0.8 + 5.0)) * (1.0 - smoothstep(3.5, 6.4, d)) * step(k, 0.35 + 0.3 * aHoja.z) * step(0.5, uReal) * step(length(u), 0.4) * (1.0 - senda(u, p));
   if (alto < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float a = aHoja.w * 6.2832; vec2 dir = vec2(cos(a), sin(a)), q = p + dir * aLado.x * (0.004 + 0.0014 * d); float h = aLado.y; vec2 dobla = (vec2(-dir.y, dir.x) * 0.45 + sopla(p, t)) * alto * h * h;
   vec4 e = modelViewMatrix * vec4(q.x + dobla.x, rel(u) + 0.005 + alto * h, -(q.y + dobla.y), 1.0);
@@ -779,16 +794,28 @@ export class moEffectParticlesFractal extends MO.moEffect {
   private tubosDe(M: number): any {
     const N = this.N, N2 = N * N, g = this.gene, pad = (k: number) => g.fj[k] * N + g.fi[k], f = Math.fround, inc = f(this.P.inc), lim = f(1 - inc - 1e-4), G: number[] = []; let ge = 0, ma = 0; for (let i = 0; i < M; i++) { if (i == 0) { ge = 0; ma = inc; } else if (ma >= lim) { ge++; ma = inc; } else ma = f(ma + inc); G.push(ge + ma); }
     const F: number[] = []; for (let i = 0; i < M; i += 3) F.push(i); if (F[F.length - 1] != M - 1) F.push(M - 1);
-    const A: number[] = [], V: number[] = [], nudo: { [k: string]: number } = {}, visto: { [k: string]: number } = {}, por: number[][] = [], lados = (x: number) => x < 2 ? 44 : x < 4 ? 20 : x < 6 ? 11 : x < 8 ? 6 : 3, u = (q: number) => (q + .5) / N2, w = (i: number) => (i + .5) / M;
+    const A: number[] = [], V: number[] = [], nudo: { [k: string]: number } = {}, visto: { [k: string]: number } = {}, por: number[][] = [], RZ = this.repite.length > 0, lados = (x: number) => RZ ? (x < 2 ? 14 : x < 4 ? 9 : x < 6 ? 5 : 3) : x < 2 ? 44 : x < 4 ? 20 : x < 6 ? 11 : x < 8 ? 6 : 3, u = (q: number) => (q + .5) / N2, w = (i: number) => (i + .5) / M;
     for (let k = 0; k < N2; k++) {
       const C: number[] = []; let q = k; for (let h = F.length - 1; h >= 0; h--) { while (q && g.gb[q] > Math.floor(G[F[h]])) q = pad(q); C[h] = q; }
       const anillo = (h: number, S: number) => { const a = Math.max(0, h - 1), b = Math.min(F.length - 1, h + 1), c = [h, C[h], C[b], S].join(); if (c in nudo) return nudo[c]; const o = nudo[c] = A.length / 4; for (let j = 0; j < S; j++) { A.push(u(C[h]), w(F[h]), Math.min(this.K, G[F[h]]), j / S * 6.2831853); V.push(u(C[a]), w(F[a]), u(C[b]), w(F[b])); } return o; };
       for (let h = 0; h + 1 < F.length; h++) { const c = (h + 1) + "," + C[h + 1]; if (c in visto) continue; visto[c] = 1; const n = Math.floor(G[F[h + 1]]), S = lados(n), a = anillo(h, S), b = anillo(h + 1, S), I = por[n] = por[n] || []; for (let j = 0; j < S; j++) { const e = (j + 1) % S; I.push(a + j, b + j, a + e, a + e, b + j, b + e); } }
     }
-    let I: number[] = []; const hasta: number[] = []; for (let n = 0; n < por.length; n++) { I = I.concat(por[n] || []); hasta.push(I.length); } const at = (L: number[], t: number) => new THREE.BufferAttribute(new Float32Array(L), t), P = at(new Array(A.length / 4 * 3).fill(0), 3), X = at(A, 4), Y = at(V, 4), J = new THREE.BufferAttribute(new Uint32Array(I), 1);
-    return [99, 8, 7].map((n) => { const B = new THREE.BufferGeometry(); B.setAttribute("position", P); B.setAttribute("aNudo", X); B.setAttribute("aVec", Y); B.setIndex(J); B.setDrawRange(0, hasta[Math.min(n, hasta.length - 1)]); return B; });
+    let I: number[] = []; const hasta: number[] = [], C = this.repite, nv = A.length / 4, K: number[] = []; for (let n = 0; n < por.length; n++) { const L = por[n] || []; for (let c = 0; c < Math.max(1, C.length); c++) I = I.concat(c ? L.map((x) => x + c * nv) : L); hasta.push(I.length); }
+    if (C.length) { const A0 = A.slice(), V0 = V.slice(); for (let c = 0; c < C.length; c++) { if (c) { for (const x of A0) A.push(x); for (const x of V0) V.push(x); } for (let i = 0; i < nv; i++) K.push(C[c][0], C[c][1], C[c][2]); } }
+    const at = (L: number[], t: number) => new THREE.BufferAttribute(new Float32Array(L), t), P = at(new Array(A.length / 4 * 3).fill(0), 3), X = at(A, 4), Y = at(V, 4), J = new THREE.BufferAttribute(new Uint32Array(I), 1), KA = K.length ? at(K, 3) : null;
+    return (RZ ? [7, 6, 5] : [99, 8, 7]).map((n) => { const B = new THREE.BufferGeometry(); B.setAttribute("position", P); B.setAttribute("aNudo", X); B.setAttribute("aVec", Y); if (KA) B.setAttribute("aCopia", KA); B.setIndex(J); B.setDrawRange(0, hasta[Math.min(n, hasta.length - 1)]); return B; });
   }
   /** esta especie tiene corteza maciza en modo realista */
+  /** cuántas veces se repite alrededor del pie, y cómo: ángulo, largo, espejo. Siempre lo mismo */
+  get repite(): number[][] { const n = Math.max(0, Math.min(12, Math.round(this.num("copias", 0)))), h = (k: number) => { const x = Math.sin(k * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); }; return Array.from({ length: n }, (_, k) => [6.2831853 * (k + .55 * (h(k) - .5)) / n, .72 + .5 * h(k + 40), h(k + 80) < .5 ? -1 : 1]); }
+  /** las puntas de un individuo, ya repartidas alrededor de un pie de radio `T` */
+  puntasDe(q: any, T: number): Float32Array { const C = this.repite, P = q.puntas; if (!C.length) return P; const R: number[] = []; for (const c of C) for (let i = 0; i < P.length; i += 3) R.push(...raizEn([P[i], P[i + 1], P[i + 2]], T, c)); return new Float32Array(R); }
+  /** repite una geometría de a tandas de `uno` vértices, para que al cortarla de lejos queden todas las copias */
+  private repetir(B: any, uno: number) {
+    const C = this.repite; if (!C.length) return B; const G = new THREE.BufferGeometry(), n = B.attributes.position.count, tandas = Math.floor(n / uno);
+    for (const k of Object.keys(B.attributes)) { const a = B.attributes[k], t = a.itemSize, D = new Float32Array(n * C.length * t); for (let q = 0; q < tandas; q++) { const T = a.array.subarray(q * uno * t, (q + 1) * uno * t); for (let c = 0; c < C.length; c++) D.set(T, (q * C.length + c) * uno * t); } G.setAttribute(k, new THREE.BufferAttribute(D, t)); }
+    const K = new Float32Array(n * C.length * 3); for (let i = 0; i < n * C.length; i++) K.set(C[Math.floor(i / uno) % C.length], i * 3); G.setAttribute("aCopia", new THREE.BufferAttribute(K, 3)); return G;
+  }
   maciza() { return this.num("piel", 0) > .5; }
   private memoriaNueva(M: number) {
     const N = this.N, N2 = N * N; this.filas = M; this.anotado = -1;
@@ -821,22 +848,22 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (this.cria !== q) { this.cria = q; this.memoriaNueva(M); q.hist = this.histRT; this.step(true); this.step(); this.recordarPaso(); }
     for (let i = 0; i < 12 && this.anotado < this.filas - 1; i++) { this.step(); this.recordarPaso(); } P.indi = 0; if (this.anotado < this.filas - 1) return;
     const n = this.N * this.N, b = new Float32Array(n * 4), a = Math.max(.01, this.num("ancho", 1)), L: number[] = [], p = new Float32Array(n * 3); this.R.readRenderTargetPixels(q.hist, 0, M - 1, n, 1, b); let alto = .01;
-    for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) p[i * 3 + j] = b[i * 4 + j] * a; alto = Math.max(alto, p[i * 3 + 1]); L.push(Math.hypot(p[i * 3], p[i * 3 + 2])); } L.sort((x, y) => x - y);
+    for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) p[i * 3 + j] = b[i * 4 + j] * a; alto = Math.max(alto, p[i * 3 + 1]); L.push(Math.hypot(p[i * 3], p[i * 3 + (this.repite.length ? 1 : 2)])); } L.sort((x, y) => x - y);
     q.puntas = p; q.alto = alto; q.vasto = Math.max(.01, L[Math.floor(n * .97)]); q.tronco = this.num("largo", .1) * a; q.base = this.num("lugar_y", 0); q.listo = true; this.cria = this.histRT = null; if (this.criados()) this.ver++;
   }
   malla(q: any): any {
-    const M = this.filas || this.memoria(); if (!this.niveles3) { const B = this.hilosDe(M, true), T = B.attributes.aEst.count, uno = T / (this.N * this.N); this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of ["position", "aEst", "aHilo"]) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
-    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte };
+    const M = this.filas || this.memoria(); if (!this.niveles3) { const B0 = this.hilosDe(M, true), n2 = this.N * this.N, B = this.repetir(B0, B0.attributes.aEst.count / n2), T = B.attributes.aEst.count, uno = T / n2; this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of Object.keys(B.attributes)) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
+    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte };
     const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
   }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
-  vestir(m: any, crecio: number, nivel: number, r: any) {
+  vestir(m: any, crecio: number, nivel: number, r: any, solido = nivel) {
     nivel = Math.min(2, nivel); const U = m.material.uniforms, quien = m.userData.de || this, re = quien.maciza() ? Math.max(0, Math.min(1, this.realista)) : 0; let S = m.userData.solido;
     if (re > .001) {
       if (!this.tubos) this.tubos = this.tubosDe(this.filas || this.memoria());
       if (!S) { S = m.userData.solido = new THREE.Mesh(this.tubos[0], new THREE.ShaderMaterial({ vertexShader: TUBO_VS, fragmentShader: TUBO_FS, uniforms: U, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide })); S.frustumCulled = false; S.renderOrder = -17; S.name = "corteza"; m.add(S); }
-      S.geometry = this.tubos[nivel]; U.uReal.value = re; U.uTono.value = Math.max(0, Math.min(1, quien.num("corteza_tono", .2)));
-    } if (S) S.visible = re > .001; m.material.visible = re < .999; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = (1 - re) * [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
+      S.geometry = this.tubos[Math.min(2, solido)]; U.uReal.value = re; U.uTono.value = Math.max(0, Math.min(1, quien.num("corteza_tono", .2)));
+    } if (S) S.visible = re > .001; m.material.visible = re < .999; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; if (m.userData.tronco) U.uTronco.value = m.userData.tronco(); U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = (1 - re) * [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
   }
   /** anota dónde está cada partícula en este paso: una fila de la memoria */
   private recordarPaso() {
@@ -856,7 +883,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (!pie && this.has("curvas")) {
       Object.assign(this.uE, { uCurvas: { value: 0 }, uCada: { value: .2 }, uOrg: { value: 0 }, tRuido: { value: texturaRuido() } });
       this.piel = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 128, 128), new THREE.ShaderMaterial({ vertexShader: PIEL_VS, fragmentShader: PIEL_FS, uniforms: this.uE, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.piel.frustumCulled = false; this.piel.renderOrder = -11;
-      Object.assign(this.uE, { uReal: { value: 0 }, uRoca: { value: .4 }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte });
+      Object.assign(this.uE, { uReal: { value: 0 }, uRoca: { value: .4 }, uSenda: { value: 0 }, tSenda: { value: null }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte });
       const tierra = new THREE.Mesh(this.piel.geometry, new THREE.ShaderMaterial({ vertexShader: TIERRA_VS, fragmentShader: TIERRA_FS, uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide })); tierra.renderOrder = -19;
       const n = 40000, H = new Float32Array(n * 12), A = new Float32Array(n * 6); let z = 7; const r = () => (z = (z * 48271) % 2147483647) / 2147483647; for (let k = 0; k < n; k++) { const q = [r(), r(), r(), r()]; for (let j = 0; j < 3; j++) { H.set(q, (k * 3 + j) * 4); A.set([[-1, 0], [1, 0], [0, 1]][j], (k * 3 + j) * 2); } }
       const gp = new THREE.BufferGeometry(); gp.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 9), 3)); gp.setAttribute("aHoja", new THREE.BufferAttribute(H, 4)); gp.setAttribute("aLado", new THREE.BufferAttribute(A, 2));
@@ -869,7 +896,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     U.tMotion.value = this.motionRT[this.ic].texture; U.tState.value = this.stateRT[this.ic].texture; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
     const o = this.grupo.position; U.uBase.value.set(o.x, -o.z); if (this.texto("madre")) U.uRelOn.value = 0;   // colgado de otro: su lugar ya es relativo a él
     if (this.histRT) { U.uFilas.value = Math.min(this.filas, this.anotado + 1) / this.filas; U.uHaz.value = Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); if (U.uPerfil) { U.uPerfil.value = this.perfil() || U.uPerfil.value; U.uRayas.value = this.num("rayas", 0); U.uAplana.value = Math.max(0, Math.min(1, this.num("aplana", 0))); } }
-    if (this.piel) { const q = Math.max(0, Math.min(1, this.realista)); U.uReal.value = q; U.uRoca.value = Math.max(.02, this.num("roca_desde", .3)); this.suelos[0].visible = q > .001; this.suelos[1].visible = q >= .5; U.uCurvas.value = (1 - q) * this.intensidad * Math.max(0, this.num("curvas", 0)); U.uCada.value = Math.max(.02, this.num("curvas_cada", .2)); U.uOrg.value = Math.max(0, Math.min(1, this.num("organico", 0))); this.piel.visible = U.uCurvas.value > .001; }
+    if (this.piel) { const q = Math.max(0, Math.min(1, this.realista)); U.uReal.value = q; { const s = this.enEsc.texturas.senda; U.uSenda.value = s ? 1 : 0; U.tSenda.value = s ? s.t : null; } (this.suelos[0] as any).material.depthWrite = q > .5; U.uRoca.value = Math.max(.02, this.num("roca_desde", .3)); this.suelos[0].visible = q > .001; this.suelos[1].visible = q >= .5; U.uCurvas.value = (1 - q) * this.intensidad * Math.max(0, this.num("curvas", 0)); U.uCada.value = Math.max(.02, this.num("curvas_cada", .2)); U.uOrg.value = Math.max(0, Math.min(1, this.num("organico", 0))); this.piel.visible = U.uCurvas.value > .001; }
     U.uColor.value.setRGB(c.r, c.g, c.b); U.uLuzE.value = (this.piel ? 1 - Math.max(0, Math.min(1, this.realista)) : 1) * this.intensidad * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1));
   }
 

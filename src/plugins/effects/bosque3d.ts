@@ -268,6 +268,8 @@ export class moEffectBosque3d extends MO.moEffect {
     const G = this.suelo, v = Math.max(0, Math.min(2, this.num("relieve_luz", 1))) * (1 - Math.min(1, this.piso3)); if (!G) return; G.visible = v > .01;
     for (const o of G.children) if (o.material.uniforms) o.material.uniforms.g.value = 1.7 * v; else o.material.color.setHex(0x1d4650).multiplyScalar(v);
   }
+  /** cuánto queda del dibujo de luz: en modo realista, nada */
+  private alambre(): number { return this.plantado ? 1 : 1 - Math.max(0, Math.min(1, this.num("realista", 0))); }
   private sembrarSenderos() {
     this.sen = this.plantado ? [] : red(this.T, this.datos.vinculos);
     for (const e of this.sen) {
@@ -276,6 +278,14 @@ export class moEffectBosque3d extends MO.moEffect {
       const mt = this.mat(VS, FH, 1); mt.uniforms.m = { value: 0 }; mt.uniforms.c = { value: new THREE.Vector3(COLOR_SENDERO[0], COLOR_SENDERO[1], COLOR_SENDERO[2]) };
       e.malla = new THREE.LineSegments(this.geo({ position: [z.pos, 3], u: [z.u, 1], f: [z.f, 1] }), mt); this.bosque.add(e.malla);
     }
+    this.apisonar();
+  }
+  /** el sendero en modo realista (FCA #190): tierra pisada. Un mapa de por dónde se anda, sobre el mismo terreno; de ahí lo leen el suelo y el pasto */
+  private apisonar() {
+    const N = 512, L = 84, D = new Uint8Array(N * N * 4), S: any = this.escena.texturas; if (S.senda) S.senda.t.dispose(); S.senda = null; if (!this.sen.length) return;
+    for (const e of this.sen) { const R = .34 + .42 * this.marca(e), fu = .55 + .45 * this.marca(e); for (let i = 1; i < e.eje.length; i++) for (let q = 0; q < 3; q++) { const x = e.eje[i - 1][0] + (e.eje[i][0] - e.eje[i - 1][0]) * q / 3, z = e.eje[i - 1][1] + (e.eje[i][1] - e.eje[i - 1][1]) * q / 3, a = (x / L + .5) * N - .5, b = (-z / L + .5) * N - .5, r = R * 1.6 / L * N;
+      for (let j = Math.max(0, Math.ceil(b - r)); j <= Math.min(N - 1, b + r); j++) for (let k = Math.max(0, Math.ceil(a - r)); k <= Math.min(N - 1, a + r); k++) { const d = Math.hypot(k - a, j - b) / r, v = 255 * fu * Math.pow(Math.max(0, 1 - d * d), 1.2), o = (j * N + k) * 4; if (v > D[o]) D[o] = v; } } }
+    const T = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); T.magFilter = T.minFilter = THREE.LinearFilter; T.needsUpdate = true; S.senda = { t: T };
   }
   /** qué tan marcado está un sendero, 0–1: lo que une + lo caminado */
   private marca(e: any): number { return 1 - Math.exp(-((e.principal ? .35 : .05) + e.base * .30 + (this.huella ? this.huella.de(e.clave) : 0) * .22)); }
@@ -287,7 +297,7 @@ export class moEffectBosque3d extends MO.moEffect {
       for (const e of this.sen) { if (p.x < e.caja[0] || p.x > e.caja[1] || p.z < e.caja[2] || p.z > e.caja[3]) continue; for (const c of e.eje) { const l = Math.hypot(c[0] - p.x, c[1] - p.z); if (l < md) { md = l; m = e; } } }
       if (m) this.huella.pisar(m.clave, d / m.largo);
     }
-    for (const e of this.sen) { const U = e.malla.material.uniforms, k = this.marca(e); U.m.value += (k - U.m.value) * (1 - Math.exp(-dt * 1.5)); U.g.value = br * (e.principal ? 1 : .8) * (1 - .35 * this.mi); e.malla.visible = br > 0; }
+    for (const e of this.sen) { const U = e.malla.material.uniforms, k = this.marca(e); U.m.value += (k - U.m.value) * (1 - Math.exp(-dt * 1.5)); U.g.value = br * (e.principal ? 1 : .8) * (1 - .35 * this.mi) * this.alambre(); e.malla.visible = U.g.value > .001; }
   }
   // ---------------------------------------------------------------- señales y miradas
   private florecer() {
@@ -640,9 +650,13 @@ export class moEffectBosque3d extends MO.moEffect {
   private apuntado: any[] = [null, null]; private piezaAp: any[] = [null, null]; private ficha3d: any = null;
   /** en el casco: palanca = caminar hacia donde se mira, palanca derecha a los lados = girar 30° alrededor de la cabeza, gatillo = viajar al árbol apuntado
    *  (`viaje` = velocidad máxima en m/s; 0 = salto, que marea menos). `pos` es el centro del cuarto; todo se calcula sobre la CABEZA, que puede estar corrida */
+  private girando = 0;
+  /** palancas (FCA #192 y #193): la izquierda es para ajustes finos, a la mitad; la derecha gira de corrido y arranca suave. `giro_vr` = grados por segundo a fondo; 0 = de a pasos */
   private caminarVR(vr: any, dt: number) {
     if (this.plantado || vr.real) return this.quedarse(vr);
-    const m = vr.mando(), p = this.pos, r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
+    const m = vr.mando(.5), p = this.pos, gv = Math.max(0, Math.min(180, this.num("giro_vr", 40)));
+    if (gv > 0) { const x = Math.min(1, Math.max(0, Math.abs(m.gira) - .15) / .8); this.girando += (-Math.sign(m.gira) * x * x * gv * Math.PI / 180 - this.girando) * (1 - Math.exp(-dt * (x ? 6 : 14))); if (!x && Math.abs(this.girando) < .01) this.girando = 0; m.giro = this.girando * dt; }
+    const r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
     this.viaje = null; this.pisar(dt);
     let h = r(this.yaw); if (m.giro) { const n = r(this.yaw + m.giro); p.x += h[0] - n[0]; p.z += h[1] - n[1]; this.yaw += m.giro; h = n; }
     const a = this.yaw + m.mira, v = Math.min(2, this.num("velocidad", 3.2)) * dt; let x = p.x + h[0], z = p.z + h[1];
@@ -757,7 +771,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["giro_vr", "40"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
