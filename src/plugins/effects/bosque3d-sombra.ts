@@ -9,7 +9,7 @@ export const SOMBRA = `
 uniform float uSombra, uSomLuna, uSomPx, uSomFino; uniform mat4 uSomM; uniform sampler2D tSombra;
 #ifndef PF_FONDO
 float somToca(vec2 u, float z) { return step(z, texture2D(tSombra, u).r); }
-vec3 somEn(vec3 P, out float en) { vec3 u = (uSomM * vec4(P, 1.0)).xyz * 0.5 + 0.5; vec2 d = abs(u.xy - 0.5); en = uSombra * smoothstep(0.5, 0.40, max(d.x, d.y)); u.z -= 0.00055; return u; }
+vec3 somEn(vec3 P, out float en) { vec3 u = (uSomM * vec4(P, 1.0)).xyz * 0.5 + 0.5; vec2 d = abs(u.xy - 0.5); en = uSombra * smoothstep(0.5, 0.40, max(d.x, d.y)) * step(abs(u.z - 0.5), 0.499); u.z -= 0.00055; return u; }
 #endif
 /** cuánta luz directa llega (1 = toda). Para un pixel: nueve lecturas con peso, siempre las mismas: no titila ni cambia de un ojo al otro */
 float sombra(vec3 P) {
@@ -60,7 +60,7 @@ export class Sombra {
     if (k < .004) { U.uSombra.value = 0; this.era = -1; if (cuanto <= 0 && this.rt) { this.limpiar(new Set()); this.rt.depthTexture.dispose(); this.rt.dispose(); this.rt = null; this.lado = 0; U.tSombra.value = null; } return; }
     this.armar(n); U.uSombra.value = k; if (this.era != +luna) { this.era = +luna; this.vez = 0; } if (this.vez++ % Math.max(1, cada)) return; U.uSomLuna.value = luna ? 1 : 0;
     // el cuadrado sigue a quien mira, un poco adelante, y avanza de a un punto entero: quieto no titila
-    const v = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); v.y = 0; if (v.lengthSq() > 1e-4) v.normalize(); const c = this.cam, p = cam.position.clone().addScaledVector(v, LADO * .3); p.y -= 1.5; if (this.L.distanceToSquared(L) > 2e-6) this.L.copy(L);
+    const v = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); v.y = 0; if (v.lengthSq() > 1e-4) v.normalize(); const c = this.cam, p = cam.position.clone().addScaledVector(v, LADO * .3); p.y -= 1.5 + (e.alto || 0); if (this.L.distanceToSquared(L) > 2e-6) this.L.copy(L);
     c.position.set(0, 0, 0); c.up.set(0, 1, 0); if (this.L.y > .995) c.up.set(1, 0, 0); c.lookAt(-this.L.x, -this.L.y, -this.L.z); const q = p.applyQuaternion(c.quaternion.clone().inverse()), t = LADO / n; q.x = Math.round(q.x / t) * t; q.y = Math.round(q.y / t) * t; q.z += HONDO / 2; c.position.copy(q.applyQuaternion(c.quaternion)); c.updateMatrixWorld(true); c.matrixWorldInverse.getInverse(c.matrixWorld); U.uSomM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     const hay = new Set<any>(), D = p.set(0, 0, 0); let cuantos = 0; this.G.forEach((g) => g.visible = false);
     for (const m of M) {

@@ -3,19 +3,19 @@ import { Planeta } from "./planeta-geodesico";
 /**
  * DEL BOSQUE AL PLANETA, SIN SALTO (FCA 27-dic-2026: «que siempre pueda ser gradual… en función de la altura, entrás más en modalidad planeta»; «no había saltos entre una zona y la otra»).
  * El planeta está DEBAJO del bosque, en el mismo espacio: la isla que se ve al subir es la del árbol que se tenía al lado. No hay dos escenas ni dos modos: hay una altura (bosque3d-vuelo.ts) y de ella sale todo.
- *  · hasta 50 m, el bosque · entre 50 y 78 m el bosque se pierde en el aire y se ve la tierra que lo sostiene · más arriba, el planeta entero, con una isla por proyecto y el cielo de verdad alrededor.
+ *  · hasta 40 m, el bosque · desde ahí aparece DEBAJO la tierra que lo sostiene, y conviven con el mismo dibujo (`realista` 0 = curvas de nivel los dos) (FCA #218) · entre 100 y 128 m el bosque queda chico y la isla lo cubre · más arriba, el planeta entero, con una isla por proyecto y el cielo de verdad alrededor.
  * Avanzar es siempre lo mismo: arriba, donde el planeta entra entero en la vista, avanzar ES hacerlo girar. Se baja sobre la isla que se tenga debajo, al lado de su árbol.
  * Mientras se sube, el planeta se corre de abajo hacia adelante, para no tener que mirarse los pies. `aguila` 1 en el .cfg lo prende; 0 (por defecto) = no existe: no crea ni calcula nada.
  */
-const SU = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, MAX = 24, RP = 110, DESDE = 50, HASTA = 78, SUELO = 1.12, Y = new THREE.Vector3(0, 1, 0);
+const SU = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, MAX = 24, RP = 110, DESDE = 40, HASTA = 62, CUBRE = 100, TAPA = 128, SUELO = 1.12, Y = new THREE.Vector3(0, 1, 0);
 export class Aguila {
   P: Planeta = null; private B: any; private L: any[] = []; private grupo: any = null; private nombres: any[] = []; private caja: HTMLElement = null; private claveI = ""; private hay = false; private zona = false; private ocultos: any[] = []; private listo = 0;
-  /** cuánto planeta se ve, de 0 a 1 */ k = 0; /** a qué isla apunta cada mano */ ap = [-1, -1]; destino = -1; movido = false;
+  /** cuánto planeta se ve debajo, de 0 a 1 */ k = 0; /** cuánto cubre al bosque, de 0 a 1 */ tapa = 0; /** a qué isla apunta cada mano */ ap = [-1, -1]; destino = -1; movido = false;
   private q = new THREE.Quaternion(); private T = new THREE.Quaternion(); private c = new THREE.Vector3(); private R = 1; private puesto = false; private rumbo = 0; private antes = 0;
   constructor(B: any) { this.B = B; }
   get puede(): boolean { return this.B.num("aguila", 0) > .5; }
   /** el planeta tapa todo: el bosque no hace falta dibujarlo */
-  get llena(): boolean { return this.k >= 1; }
+  get llena(): boolean { return this.tapa >= 1; }
   /** ¿cambió el .cfg, o se cruzó de una zona a la otra? Entonces los botones se rehacen */
   mira(): boolean { const h = this.puede, z = this.B.vuela.lejos, c = h != this.hay || z != this.zona; this.hay = h; this.zona = z; return c; }
 
@@ -54,7 +54,7 @@ export class Aguila {
   /** el árbol `o` del bosque, si tiene isla */
   irA(o: any) { this.ir(this.L.indexOf(o)); }
   /** se avanzó (x, z) metros: la tierra pasa por debajo */
-  mover(x: number, z: number) { if (!this.puesto || !(x || z)) return; if (this.k > 0) { this.movido = true; this.destino = -1; } this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), x / RP)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -z / RP)).normalize(); }
+  mover(x: number, z: number) { if (!this.puesto || !(x || z)) return; if (this.llena) { this.movido = true; this.destino = -1; } this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), x / RP)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -z / RP)).normalize(); }
   /** el planeta gira sobre el punto que se tiene debajo */
   girar(a: number) { if (this.puesto && a) this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(Y, a)).normalize(); }
   /** la isla que se tiene debajo */
@@ -75,16 +75,22 @@ export class Aguila {
       this.islas(); this.mostrar(true); this.puesto = true; this.movido = false; this.destino = -1; this.listo = 0; this.P.listas = 0; let m = 1e9, i0 = 0; this.L.forEach((o, i) => { const l = Math.hypot(o.x - ojo.x, o.z - ojo.z); if (l < m) { m = l; i0 = i; } }); this.q.set(0, 0, 0, 1); this.poner(i0, this.L[i0].x - ojo.x, this.L[i0].z - ojo.z);
     }
     if (al < DESDE + 6) this.rumbo = Math.atan2(-d.x, -d.z);   // hacia dónde mira cuando el planeta empieza a verse: por ahí se corre
-    if (baja && al < 190 && this.movido) { const i = this.destino >= 0 ? this.destino : this.debajo(); this.poner(i, -Math.sin(this.rumbo) * 5, -Math.cos(this.rumbo) * 5, 1 - Math.exp(-dt * (this.destino >= 0 ? 3.5 : 2.2))); }   // la bajada lleva a la isla: queda adelante de quien mira
-    const P = this.P, antes = this.k; if (P.listas) this.listo = Math.min(1, this.listo + dt * 2.5); this.k = Math.min(this.listo, SU(DESDE, HASTA, al)); if (antes >= 1 && this.k < 1 && baja) this.aterrizar();
+    if (baja && al < 232 && this.movido && this.llena) { const i = this.destino >= 0 ? this.destino : this.debajo(); this.poner(i, -Math.sin(this.rumbo) * 5, -Math.cos(this.rumbo) * 5, 1 - Math.exp(-dt * (this.destino >= 0 ? 5 : 3.5))); }   // la bajada lleva a la isla: queda adelante de quien mira
+    const P = this.P, antes = this.tapa; if (P.listas) this.listo = Math.min(1, this.listo + dt * 2.5); this.k = Math.min(this.listo, SU(DESDE, HASTA, al)); this.tapa = this.k < 1 ? 0 : SU(CUBRE, TAPA, al); if (antes >= 1 && this.tapa < 1 && baja) this.aterrizar();
     // dónde está: abajo y, cuanto más alto, más adelante
-    const incl = (vr ? 1.15 : .95) * SU(DESDE + 6, 135, al), D = RP * SUELO + al, f = vr ? 1 : Math.min(1, 60 / D); this.T.setFromAxisAngle(new THREE.Vector3(Math.cos(this.rumbo), 0, -Math.sin(this.rumbo)), incl); const arriba = Y.clone().applyQuaternion(this.T), O = this.T.clone().multiply(this.q), s = this.R = RP * f, G = this.grupo;
+    const incl = (vr ? 1.15 : .95) * SU(TAPA, 205, al), D = RP * SUELO + al, f = vr ? 1 : Math.min(1, 60 / D); this.T.setFromAxisAngle(new THREE.Vector3(Math.cos(this.rumbo), 0, -Math.sin(this.rumbo)), incl); const arriba = Y.clone().applyQuaternion(this.T), O = this.T.clone().multiply(this.q), s = this.R = RP * f, G = this.grupo;
     this.c.copy(ojo).addScaledVector(arriba, -D * f); G.position.copy(this.c); G.quaternion.copy(O); G.scale.setScalar(s); G.updateMatrixWorld(true); const inv = O.clone().inverse(), o = ojo.clone().sub(this.c).divideScalar(s).applyQuaternion(inv);
-    P.dibujo = Math.max(0, Math.min(2, Math.round(B.num("aguila_dibujo", 0)))); P.U.uPunto.value = 3; const E = B.escena.entorno, so = E.sol.dir.value; P.U.uSol.value.copy(so).applyQuaternion(inv).normalize(); P.cuadro(o, px * (vr ? 1.6 : 1), Math.max(.05, al / RP), SUELO, B.un.t.value); P.fundir(this.k); P.alrededor(o, 100 / s, SU(70, 190, al));
-    if (vr && this.k > .5) vr.nota = "planeta"; this.rotular(vr, w, h, O, al);
+    P.dibujo = Math.max(0, Math.min(2, Math.round(B.num("aguila_dibujo", 0)))); P.U.uPunto.value = 3; const E = B.escena.entorno, so = E.sol.dir.value; P.U.uSol.value.copy(so).applyQuaternion(inv).normalize(); P.cuadro(o, px * (vr ? 1.6 : 1), Math.max(.05, al / RP), SUELO, B.un.t.value); P.debajo(this.k, this.tapa); this.vestir(o); P.alrededor(o, 100 / s, SU(70, 190, al));
+    if (vr && this.tapa > .5) vr.nota = "planeta"; this.rotular(vr, w, h, O, al);
+  }
+  /** con qué se dibuja el planeta: lo mismo que el piso del bosque, y sin repetir el pedazo que el bosque ya dibuja */
+  private vestir(ojo: any) {
+    const B = this.B, U = this.P.U, s = B.escena.entorno.piso, G = s && s.grupo; U.uRe.value = Math.max(0, Math.min(1, B.num("realista", 0))); B.escena.entorno.funde.value = this.k; if (!s) { U.uClaro.value.w = 0; return; }
+    U.uCurva.value.set(s.U.uColor.value.r, s.U.uColor.value.g, s.U.uColor.value.b); U.uOrg.value = s.U.uOrg.value; U.uCada.value = Math.max(.35, s.U.uCada.value) / RP;
+    const q = this.grupo.quaternion.clone().inverse(), v = new THREE.Vector3(); G.getWorldPosition(v); v.sub(B.cam.position).divideScalar(RP).applyQuaternion(q).add(ojo).normalize(); U.uClaro.value.set(v.x, v.y, v.z, this.llena ? 0 : s.U.uAncho.value / 2 / RP);   // en radios, desde el centro del planeta
   }
   private rotular(vr: any, w: number, h: number, O: any, al: number) {
-    const ojo = this.B.cam.position, ver = SU(95, 125, al) * this.k, v = new THREE.Vector3(), e0 = ojo.clone().sub(this.c).normalize(), sitio: any[] = []; this.caja.style.display = !vr && ver > .5 ? "" : "none"; const r = vr ? null : (this.B.RM.m_Renderer.domElement as HTMLElement).getBoundingClientRect();
+    const ojo = this.B.cam.position, ver = SU(108, 132, al) * this.k, v = new THREE.Vector3(), e0 = ojo.clone().sub(this.c).normalize(), sitio: any[] = []; this.caja.style.display = !vr && ver > .5 ? "" : "none"; const r = vr ? null : (this.B.RM.m_Renderer.domElement as HTMLElement).getBoundingClientRect();
     this.P.lugares.forEach((p, i) => { v.copy(p).applyQuaternion(O); const de = e0.dot(v), si = ver > .02 && de > .42; v.multiplyScalar(this.R * (1.05 + this.P.U.uQ.value[i].x * 1.1)).add(this.c); sitio.push(si ? v.clone() : null); });
     if (vr) vr.rayos().forEach((q: any, m: number) => { if (!q || ver < .5 || this.B.adentro.rayo(vr, m, q)) return; let mejor = .075; sitio.forEach((p, j) => { if (!p) return; const a = v.copy(p).sub(q.de).normalize().angleTo(q.hacia); if (a < mejor) { mejor = a; this.ap[m] = j; } }); vr.largo(m, this.ap[m] >= 0 ? sitio[this.ap[m]].distanceTo(q.de) : 3, this.ap[m] >= 0); });
     sitio.forEach((p, i) => { const e = this.nombres[i], b = this.caja.children[i] as HTMLElement; e.visible = !!vr && !!p; if (vr) { if (p) { const l = p.distanceTo(ojo), on = this.ap.indexOf(i) >= 0, t = .052 * l * (on ? 1.3 : 1); e.position.copy(p); e.position.y += .035 * l; e.scale.set(t * e.userData.ar, t, 1); e.material.opacity = on ? 1 : ver; } return; }
@@ -95,7 +101,7 @@ export class Aguila {
   /** cuánto cielo de espacio, de 0 a 1 */
   get espacio(): number { return this.puesto ? SU(62, 170, this.B.vuela.alza) * (this.k > 0 ? 1 : 0) : 0; }
   /** se volvió al suelo, o se fue a otro lado: no queda nada */
-  soltar() { this.puesto = false; this.k = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.grupo) this.mostrar(false); }
+  soltar() { this.B.escena.entorno.funde.value = 0; this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.grupo) this.mostrar(false); }
   /** lo último antes de dibujar: con el planeta entero, el bosque no se dibuja; al cuadro siguiente se le devuelve lo que tenía */
   esconder(deja: any[]) { if (!this.llena) return; for (const x of this.B.Scene.children) if (x != this.grupo && x.name != "isla" && x.name != "cielo" && deja.indexOf(x) < 0 && x.visible) { x.visible = false; this.ocultos.push(x); } }
   devolver() { for (const x of this.ocultos) x.visible = true; this.ocultos.length = 0; }

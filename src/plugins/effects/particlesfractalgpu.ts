@@ -368,7 +368,7 @@ const PIEL_VS = SUELO + `
 varying vec2 w; varying float z;
 void main() { vec2 p = position.xy; w = p; vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.01, -p.y * uAncho, 1.0); z = -q.z; gl_Position = projectionMatrix * q; }`;
 const PIEL_FS = `precision highp float;` + SUELO + `
-uniform float uCurvas, uCada, uOrg; varying vec2 w; varying float z;
+uniform float uCurvas, uCada, uOrg, uFunde; varying vec2 w; varying float z;
 uniform sampler2D tRuido;
 // EL RUIDO SE LEE, NO SE CALCULA (FCA #186: «ese corte molesta… es como que se quiebra»): cada punto trae las cuatro esquinas de su cuadrícula, así las dos vecinas leen el mismo número y la línea sigue entera
 float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
@@ -377,7 +377,7 @@ void main() {
   vec2 x = w * uAncho; float o = fb(x * 0.22 + 0.02 * t), h = rel(w) + uOrg * uCada * 2.4 * (o - 0.5), e = h / uCada, d = abs(fract(e - 0.5) - 0.5), f = max(fwidth(e), 1e-5);
   float gordo = mix(1.0, 0.5 + 3.2 * pow(fb(x * 0.6 + 31.0), 2.0), uOrg), linea = 1.0 - smoothstep(gordo * 0.5, gordo * 0.5 + 1.0, d / f); linea *= 1.0 - smoothstep(0.25, 0.6, f);   // muy juntas: se funden en vez de titilar
   float halo = exp(-d * 9.0) * 0.10 * uOrg, corta = mix(1.0, smoothstep(0.28, 0.5, fb(x * 0.33 + 70.0)), uOrg);
-  float luz = (linea * corta * 0.75 + halo) * uCurvas * (1.0 - smoothstep(0.78, 1.0, length(w) * 2.0)) * exp(-max(0.0, z * 1.3 - 6.0) * niebla);
+  float luz = (linea * corta * 0.75 + halo) * uCurvas * (1.0 - smoothstep(0.78, 1.0, length(w) * 2.0)) * mix(exp(-max(0.0, z * 1.3 - 6.0) * niebla), 1.0, 0.6 * uFunde);
   gl_FragColor = vec4(uColor * luz, 1.0);
 }`;
 /* EL MISMO TERRENO, REALISTA (FCA #187: «si hay poca pendiente hay pasto, si hay mucha pendiente hay roca»). Mismas alturas, otra manera de dibujarlas.
@@ -430,14 +430,14 @@ const TIERRA_VS = TIERRA_COMUN + `
 varying vec2 w; varying float z;
 void main() { vec2 p = position.xy; w = p; vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.012, -p.y * uAncho, 1.0); z = -q.z; gl_Position = projectionMatrix * q; }`;
 const TIERRA_FS = `precision highp float;` + TIERRA_COMUN + `
-varying vec2 w; varying float z;
+varying vec2 w; varying float z; uniform float uFunde;   // con el planeta debajo, el borde no va al horizonte: se vuelve transparente
 void main() {
   vec2 x = w * uAncho, g = baja(w); float k = roca(g, x), lejos = smoothstep(4.0, 16.0, z), a = ru(x * 0.5), b = ru(x * 3.1 + 7.0), c = ru(x * 11.0 + 3.0), cerca = 1.0 - smoothstep(1.5, 9.0, z), fi = mix(0.5, ru(x * 37.0 + 5.0), cerca), gr = 1.0 - abs(2.0 * ru(x * 1.3 + 0.6 * b) - 1.0), gf = 1.0 - abs(2.0 * ru(x * 4.7 + 13.0) - 1.0), v = 0.6 * ru(x * 2.0 + a) + 0.4 * c;
   vec2 m = (vec2(ru(x * 5.0 + 1.7), ru(x * 5.0 + 21.3)) - 0.5) * mix(0.5, 1.3, k) * (1.0 - 0.7 * lejos) + (vec2(ru(x * 17.0), ru(x * 17.0 + 31.0)) - 0.5) * mix(0.5, 1.0, k) * cerca; vec3 n = normalize(vec3(-g.x - m.x, 1.0, g.y + m.y));
   vec3 pasto = verde(x) * (0.55 + 0.45 * mix(c, 0.5, lejos) + 0.5 * fi), piedra = mix(vec3(0.12, 0.125, 0.14), vec3(0.27, 0.26, 0.25), v * 0.6 + b * 0.4) * (0.65 + 0.3 * mix(c, 0.5, lejos) + 0.4 * fi) * (1.0 - 0.75 * smoothstep(0.90, 1.0, gr)) * (1.0 - 0.5 * smoothstep(0.88, 1.0, gf) * (1.0 - lejos));
   float se = senda(w, x); vec3 barro = mix(vec3(0.150, 0.105, 0.065), vec3(0.260, 0.195, 0.130), 0.55 * b + 0.45 * a) * (0.60 + 0.35 * mix(c, 0.5, lejos) + 0.4 * fi); k *= 1.0 - 0.6 * se; pasto = mix(pasto, barro, se);
   vec2 sS = aCual(sombra(vec3(x.x, rel(w), -x.y))); vec3 col = mix(pasto, piedra, k) * (uAmbiente * (0.6 + 0.4 * n.y) + uLunaCol * sS.y * max(0.0, dot(n, uLunaDir)) + uSolCol * sS.x * max(0.0, dot(n, uSolDir)));
-  float r = length(w) * 2.0; gl_FragColor = vec4(mix(uHorizonte, col, exp(-max(0.0, z * 0.8 - 6.0) * niebla) * (1.0 - smoothstep(0.7, 1.0, r))), uReal);
+  float r = length(w) * 2.0; gl_FragColor = vec4(mix(uHorizonte, col, mix(exp(-max(0.0, z * 0.8 - 6.0) * niebla) * (1.0 - smoothstep(0.7, 1.0, r)), 1.0, uFunde)), uReal * (1.0 - smoothstep(0.86, 0.99, r)) * (1.0 - uFunde * smoothstep(0.45, 0.95, r + 0.16 * (a - 0.5))));
 }`;
 /* las matas: cada hoja es un triángulo. Siempre las mismas en el mismo lugar del suelo; se dibujan las que caen cerca de quien mira */
 const PASTO_VS = TIERRA_COMUN + BRISA_PASTO + `
@@ -894,9 +894,9 @@ export class moEffectParticlesFractal extends MO.moEffect {
     }
     const e = this.enEsc.entorno; this.uE = { tMotion: { value: null }, tState: { value: null }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: { value: 0 }, uRelAncho: { value: 1 }, uLuzE: { value: 1 }, uPie: { value: pie ? 1 : 0 }, uBase: { value: new THREE.Vector2() }, uColor: { value: new THREE.Color(1, 1, 1) }, niebla: e.niebla, t: e.t, fino: e.fino };
     const L = new THREE.BufferGeometry(), at = (n: string, a: number[], k: number) => L.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); at("position", new Array(T.length * 3).fill(0), 3); at("aCell", C, 2); at("aPad", D, 2); at("aT", T, 1); at("aGen", G, 1);
-    const hilos = new THREE.LineSegments(L, new THREE.ShaderMaterial({ vertexShader: SUELO_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })), tapa = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 96, 96), new THREE.ShaderMaterial({ vertexShader: TAPA_VS, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: this.uE, colorWrite: false, side: THREE.DoubleSide }));
+    const hilos = new THREE.LineSegments(L, new THREE.ShaderMaterial({ vertexShader: SUELO_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })), tapa = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 96, 96), new THREE.ShaderMaterial({ vertexShader: TAPA_VS, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: this.uE, colorWrite: false, transparent: true, side: THREE.DoubleSide }));
     if (!pie && this.has("curvas")) {
-      Object.assign(this.uE, { uCurvas: { value: 0 }, uCada: { value: .2 }, uOrg: { value: 0 }, tRuido: { value: texturaRuido() } });
+      Object.assign(this.uE, { uCurvas: { value: 0 }, uFunde: e.funde || (e.funde = { value: 0 }), uCada: { value: .2 }, uOrg: { value: 0 }, tRuido: { value: texturaRuido() } });
       this.piel = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 128, 128), new THREE.ShaderMaterial({ vertexShader: PIEL_VS, fragmentShader: PIEL_FS, uniforms: this.uE, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.piel.frustumCulled = false; this.piel.renderOrder = -11;
       Object.assign(this.uE, { uReal: { value: 0 }, uRoca: { value: .4 }, uSenda: { value: 0 }, tSenda: { value: null }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }, this.enEsc.sombra.U);
       const tierra = new THREE.Mesh(this.piel.geometry, new THREE.ShaderMaterial({ vertexShader: TIERRA_VS, fragmentShader: TIERRA_FS, uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide })); tierra.renderOrder = -19;
@@ -904,7 +904,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       const gp = new THREE.BufferGeometry(); gp.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 9), 3)); gp.setAttribute("aHoja", new THREE.BufferAttribute(H, 4)); gp.setAttribute("aLado", new THREE.BufferAttribute(A, 2));
       const matas = new THREE.Mesh(gp, new THREE.ShaderMaterial({ vertexShader: PASTO_VS, fragmentShader: "precision highp float;varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide })); matas.renderOrder = -18; tierra.frustumCulled = matas.frustumCulled = false; this.suelos = [tierra, matas];
     }
-    hilos.frustumCulled = tapa.frustumCulled = false; tapa.renderOrder = -20; hilos.renderOrder = -10; this.grupo = new THREE.Group(); this.grupo.name = "hijo"; if (!pie) this.grupo.add(tapa); if (this.piel) { this.grupo.add(this.piel); for (const o of this.suelos) this.grupo.add(o); } const M = pie ? this.memoria() : 0; if (M) this.armarEstela(M); else this.grupo.add(hilos);
+    hilos.frustumCulled = tapa.frustumCulled = false; tapa.renderOrder = -20; hilos.renderOrder = -10; this.grupo = new THREE.Group(); this.grupo.name = "hijo"; if (!pie) this.grupo.add(tapa); if (this.piel) { this.grupo.add(this.piel); for (const o of this.suelos) this.grupo.add(o); } if (this.piel) e.piso = { U: this.uE, grupo: this.grupo }; const M = pie ? this.memoria() : 0; if (M) this.armarEstela(M); else this.grupo.add(hilos);
   }
   private enEscena() {
     if (!this.grupo) this.armarSuelo(); const U = this.uE, r = this.enEsc.texturas[this.texto("altura_de")], c: any = this.m_Config.EvalColor("color");

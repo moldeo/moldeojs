@@ -479,12 +479,13 @@ export class moEffectBosque3d extends MO.moEffect {
       const q = vr.espacio(this.Scene, pie.x, pie.z, this.yaw, pie.y, (this.piso || 0) + this.vuela.alza); this.un.px.value = q.px / 900; this.un.fino.value = Math.max(.25, Math.min(1.5, q.px / 900));   // hilos de 1 pixel: con menos pixels por ojo se amontonan y se queman
      
       q.matriz.decompose(this.cam.position, this.cam.quaternion, new THREE.Vector3()); this.cam.fov = 100; this.cam.aspect = 1; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.pos.copy(this.cam.position);
-      this.aguila.cuadro(dt, 2 * Math.tan(Math.PI / 6) / q.px, vr, w, h); if (this.aguila.k > .5) { this.apuntado = [null, null]; this.piezaAp = [null, null]; } else this.apuntar(vr);
+      this.aguila.cuadro(dt, 2 * Math.tan(Math.PI / 6) / q.px, vr, w, h); if (this.aguila.tapa > .5) { this.apuntado = [null, null]; this.piezaAp = [null, null]; } else this.apuntar(vr);
     } else if (this.ficha3d || this.apuntado[0] || this.apuntado[1] || this.piezaAp[0] || this.piezaAp[1]) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.cerrar3D(); }
     const ver = this.num("etiquetas", 1) > .5;
     const ido = this.lleva && this.lleva.o; if (this.bosque && this.plantado) for (const l of this.bosque.children) if (l.userData.sube) l.visible = l.userData.sube != ido; for (const d of this.dib) if (d.l) d.l.visible = !(ido && d.a.de == ido.d);   // mientras se lo lleva se ve el árbol y el aro; sus nombres y obras vuelven al soltarlo
     for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && !(ido && (u.o == ido || u.accion && (u.accion.ir == ido || u.accion.de == ido.d))) && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
     this.viv.follaje = this.num("follaje", 1); Follaje.talla = Math.max(.3, Math.min(2.5, this.num("hojas_talla", 1))); this.viv.todos = Math.max(0, Math.min(1, this.num("follaje_todos", 0))); this.viv.tope = this.num("hojas_total", 24000); this.viv.aliviar(dt, (window as any).moSalidaVR); this.viv.cuadro(dt, this.cam); this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
+    this.escena.entorno.alto = this.vuela.alza;   // volando, la sombra se calcula en el suelo y no a la altura de quien mira
     if (!this.aguila.llena) { const k = this.plantado || !this.fractal() || this.num("realista", 0) < .5 || this.viv.justo > 1 ? 0 : this.num("sombras", 0), d = Math.max(512, Math.min(4096, Math.round(this.num("sombras_detalle", 0)))); this.escena.sombra.cuadro(R, this.viv.plantas(), this.cam, this.escena.entorno, k, this.num("sombras_detalle", 0) > 0 ? d : enVR ? 1536 : 3072, enVR ? this.viv.cadaSombra() : 1, !enVR); }   // una vez por cuadro, no por ojo
     if (enVR) { this.aguila.esconder([vr.rig, (this.adentro as any).G]); this.adentro.cuadro(vr, dt, now); this.pos.copy(pie); this.EndDraw(); return; }
     this.aguila.esconder([]); try { R.clearDepth(); } catch (e) {}
@@ -503,7 +504,7 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   /** clic o toque sin arrastrar (coordenadas del lienzo) */
   private tocar(x: number, y: number) {
-    if (this.aguila.k > .5) return;   // en el planeta se tocan los nombres de las islas
+    if (this.aguila.tapa > .5) return;   // en el planeta se tocan los nombres de las islas
     const s = this.carteles.find((c) => { const k = c.visible && c.userData.caja; return k && Math.abs(k.x - x) < k.a + 6 && Math.abs(k.y - y) < Math.max(k.b, 14) + 4; });
     if (!s && this.viva && this.viva.malla) { const q = this.viva.a.punta.clone().project(this.cam), k = this.tam.h / 2 / Math.tan(this.cam.fov * Math.PI / 360) / this.viva.a.punta.distanceTo(this.pos); if (q.z < 1 && Math.abs((q.x + 1) / 2 * this.tam.w - x) < .7 * k && Math.abs((1 - q.y) / 2 * this.tam.h - y) < .45 * k) { this.verObra(this.viva.a); return; } }
     if (!s || !s.userData.accion) { this.cerrar(); return; }
@@ -701,12 +702,12 @@ export class moEffectBosque3d extends MO.moEffect {
     const m = vr.mando(.5), p = this.pos, gv = Math.max(0, Math.min(180, this.num("giro_vr", 40)));
     if (gv > 0) { const x = Math.min(1, Math.max(0, Math.abs(m.gira) - .15) / .8); this.girando += (-Math.sign(m.gira) * x * x * gv * Math.PI / 180 - this.girando) * (1 - Math.exp(-dt * (x ? 6 : 14))); if (!x && Math.abs(this.girando) < .01) this.girando = 0; m.giro = this.girando * dt; }
     const r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
-    this.viaje = null; this.vuela.altura(dt, m.sube); this.pisar(dt); const alto = this.vuela.va; if (alto) m.avanza -= m.sube; if (this.aguila.k > .5) { this.aguila.girar(this.girando * dt); m.giro = 0; }   // volando, la palanca derecha sube y baja
+    this.viaje = null; this.vuela.altura(dt, m.sube); this.pisar(dt); const alto = this.vuela.va; if (alto) m.avanza -= m.sube; if (this.aguila.llena) { this.aguila.girar(this.girando * dt); m.giro = 0; }   // volando, la palanca derecha sube y baja
     let h = r(this.yaw); if (m.giro) { const n = r(this.yaw + m.giro); p.x += h[0] - n[0]; p.z += h[1] - n[1]; this.yaw += m.giro; h = n; }
     const a = this.yaw + m.mira, v = Math.min(2, this.num("velocidad", 3.2)) * dt; let x = p.x + h[0], z = p.z + h[1];
     if (alto) { const d = this.vuela.paso(dt, m.avanza, m.lado, a); x += d[0]; z += d[1]; } else x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; if (!alto) z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;
     if (m.gatillo >= 0 && this.adentro.tocar(m.gatillo)) m.gatillo = -1;
-    if (m.gatillo >= 0 && this.aguila.k > .5) { if (this.aguila.elegir(m.gatillo)) vr.pulso(m.gatillo); m.gatillo = -1; } if (this.quiere && this.aguila.llena) { this.aguila.irA(this.quiere); this.quiere = null; }
+    if (m.gatillo >= 0 && this.aguila.tapa > .5) { if (this.aguila.elegir(m.gatillo)) vr.pulso(m.gatillo); m.gatillo = -1; } if (this.quiere && this.aguila.llena) { this.aguila.irA(this.quiere); this.quiere = null; }
     let o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
     if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrirEn(f); else if (abierta) this.cerrar3D(); }
     if (m.gatillo >= 0) { if (o && o.A) this.adentro.brota.tocar(o); else if (!this.piezaAp[m.gatillo]) this.adentro.brota.soltar(); }

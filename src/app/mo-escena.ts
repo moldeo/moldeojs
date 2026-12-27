@@ -12,7 +12,7 @@ const color = (r: number, g: number, b: number): any => ({ value: new THREE.Colo
 export class moEscena {
   hijos: { [nombre: string]: moHijo } = {};
   texturas: { [nombre: string]: { t: any, ancho: number } } = {};   // ancho = metros de mundo que cubre la textura
-  entorno: any = { niebla: { value: 0 }, t: { value: 0 }, fino: { value: 1 }, luna: { dir: { value: new THREE.Vector3(-.46, .66, .59) }, col: color(1.35, 1.42, 1.5) }, sol: { dir: { value: new THREE.Vector3(0, -1, 0) }, col: color(0, 0, 0) }, ambiente: color(.34, .42, .6), horizonte: color(0, 0, 0) };   // la luz: sin cielo, una luna fija
+  entorno: any = { niebla: { value: 0 }, funde: { value: 0 }, piso: null, t: { value: 0 }, fino: { value: 1 }, luna: { dir: { value: new THREE.Vector3(-.46, .66, .59) }, col: color(1.35, 1.42, 1.5) }, sol: { dir: { value: new THREE.Vector3(0, -1, 0) }, col: color(0, 0, 0) }, ambiente: color(.34, .42, .6), horizonte: color(0, 0, 0) };   // la luz: sin cielo, una luna fija
   /** quién hace las sombras y sus uniformes, si la escena las tiene (bosque3d-sombra.ts) */
   sombra: any = new Sombra();
   private static todas: { [nombre: string]: moEscena } = {};
