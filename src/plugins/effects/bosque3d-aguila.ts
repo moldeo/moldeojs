@@ -11,10 +11,15 @@ export class Aguila {
   fase = 0; P: Planeta = null; private S: any = null; private cam: any = null; private u = 0; private L: any[] = []; private B: any; private d = new THREE.Vector3(0, 0, 1); private n = new THREE.Vector3(0, 1, 0); private h = CERCA; private viaje: any = null; private t = 0; private yaw = 0; private pitch = 0; private nube: HTMLElement = null; private caja: HTMLElement = null; private isla = 0; private gira = true; private hay = false;
   constructor(B: any) { this.B = B; }
   // ---- con el casco. `modo`: 0 no · 1 se apaga el bosque · 2 el globo · 3 se guarda el globo · 4 vuelve el bosque
-  modo = 0; private k = 0; private globo: any = null; private noche: any = null; private bola: any = null; private nombres: any[] = []; private ap = [-1, -1]; private ocultos: any[] = []; private rot = 0; private inc = 0; private debe = false;
+  modo = 0; private k = 0; private globo: any = null; private noche: any = null; private bola: any = null; private nombres: any[] = []; private ap = [-1, -1]; private ocultos: any[] = []; private rot = 0; private inc = 0; private debe = false; private claveN: string = null; private claveI = "";
   get enCasco(): boolean { return this.modo > 0; }
   /** el globo tapa todo: el bosque no hace falta dibujarlo */
   get llena(): boolean { return this.modo == 2 || this.modo == 3; }
+  /** los nombres sobre el globo: se rehacen sólo si cambió algún proyecto */
+  private letreros() {
+    const c = this.L.map((o: any) => o.d.nombre + "|" + o.d.piezas.length).join("\n"); if (c == this.claveN) return; this.claveN = c;
+    for (const n of this.nombres) { this.globo.remove(n); n.material.map.dispose(); n.material.dispose(); } this.nombres = this.L.map((o: any) => { const n = this.letrero(o.d.nombre, o.d.piezas.length == 1 ? "1 obra" : o.d.piezas.length + " obras"); this.globo.add(n); return n; });
+  }
   private armarGlobo() {
     if (!this.globo) {
       this.globo = new THREE.Group(); this.bola = new THREE.Group(); this.globo.add(this.bola);
@@ -26,7 +31,7 @@ export class Aguila {
   preparado(R: any): boolean {
     const B = this.B; if (this.prep > 5 || B.num("aguila", 0) < .5) return true; const n = this.prep++;
     try {
-      if (n == 0) this.islas(); else if (n == 1) { this.P.conCielo(true); this.armarGlobo(); if (this.P.lugares.length) this.P.cuadro(this.P.lugares[0].clone().multiplyScalar(2.8), .0015, 1.8, 1, 0); }
+      if (n == 0) this.islas(); else if (n == 1) { this.P.conCielo(true); this.armarGlobo(); this.letreros(); for (const e of this.nombres) { e.visible = true; e.scale.set(1e-4, 1e-4, 1); e.position.set(0, -50, 0); } if (this.P.lugares.length) this.P.cuadro(this.P.lugares[0].clone().multiplyScalar(2.8), .0015, 1.8, 1, 0); }
       else if (n == 2) R.compile(this.S, this.cam);
       else if (n == 3) { this.bola.add(this.P.grupo); this.P.grupo.visible = true; this.bola.scale.setScalar(1e-4); this.bola.position.set(0, -50, 0); this.noche.material.uniforms.k.value = 0; this.globo.traverse((o: any) => { o.frustumCulled = false; }); B.Scene.add(this.globo); }
       else if (n == 5) { B.Scene.remove(this.globo); this.S.add(this.P.grupo); }
@@ -37,7 +42,7 @@ export class Aguila {
     const B = this.B; if (this.modo == 1 || this.modo == 2 || !B.todos.length) return; if (this.modo) { this.modo = this.modo == 3 ? 2 : 1; return; } this.islas(); this.modo = 1; this.k = 0; this.isla = -1; B.vuelo = null; B.cerrar3D();
     this.armarGlobo();
     const P = this.P; this.bola.add(P.grupo); P.grupo.visible = false; P.tope = 24000; P.ms = 2; P.conCielo(true); P.U.uSol.value.set(-.45, .5, .74).normalize(); B.Scene.add(this.globo);
-    for (const n of this.nombres) { this.globo.remove(n); n.material.map.dispose(); n.material.dispose(); } this.nombres = this.L.map((o: any) => { const n = this.letrero(o.d.nombre, o.d.piezas.length == 1 ? "1 obra" : o.d.piezas.length + " obras"); this.globo.add(n); return n; });
+    this.letreros();
     const c = B.cam, d = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), l = Math.hypot(d.x, d.z) || 1; this.bola.position.set(c.position.x + d.x / l * 2.1, c.position.y - .12, c.position.z + d.z / l * 2.1);
     let m = 1e9, i0 = 0; this.L.forEach((o, i) => { const q = Math.hypot(o.x - B.pos.x, o.z - B.pos.z); if (q < m) { m = q; i0 = i; } }); const v = P.lugares[i0]; this.rot = Math.atan2(-d.x, -d.z) - Math.atan2(v.x, v.z); this.inc = 0;   // de frente, la isla del árbol más cercano
   }
@@ -96,8 +101,9 @@ export class Aguila {
   cortar() { if (!this.fase) return; this.fase = 0; this.viaje = null; this.tapar(0); if (this.caja) this.caja.style.display = "none"; this.B.botones(); }
   private islas() {
     const L = this.B.todos.slice().sort((a: any, b: any) => b.d.piezas.length - a.d.piezas.length).slice(0, MAX), m = Math.max(1, ...L.map((o: any) => o.d.piezas.length)), s = Math.max(1, ...L.map((o: any) => (o.d.senales || []).length)), I = L.map((o: any) => ({ alto: o.d.piezas.length / m, color: (o.d.senales || []).length / s }));
+    const c = JSON.stringify([I, L.map((o: any) => o.d.nombre + o.d.piezas.length)]);
     if (this.P && this.P.islas.length != L.length) { this.P.soltar(); this.P = null; } if (!this.S) { this.S = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(45, 1, .01, 200); }
-    if (!this.P) { this.P = new Planeta(I, 130000); } else this.P.setIslas(I); this.S.add(this.P.grupo); this.P.grupo.visible = true; this.L = L; this.carteles();
+    if (!this.P) { this.P = new Planeta(I, 130000); } else if (c != this.claveI) this.P.setIslas(I); this.S.add(this.P.grupo); this.P.grupo.visible = true; this.L = L; if (c != this.claveI) { this.claveI = c; this.carteles(); }
   }
   /** los nombres son botones de verdad: se llega con el teclado */
   private carteles() {
