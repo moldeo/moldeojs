@@ -52,9 +52,10 @@ export class Follaje {
   grupo = new THREE.Group(); private S: any[] = []; private luzDe = new THREE.Vector3(0, 9, 0); private lunaDe = new THREE.Vector3(0, 9, 0); private desde = -1; private brota = 0; private talla0: number; armado = false; cuantas = [0, 0];
   /** `e` = la especie · `q` = el individuo · `m` = su malla (comparte uniformes, posición y viento) · `ramas` = las obras y su punta, en metros · `dibujo(rama)` = { p, c } o null si todavía no está */
   constructor(private R: any, private e: any, private q: any, private m: any, private gira: number, private esc: number, private ramas: any[], private semilla: number, private dibujo: (r: any) => any) { this.talla0 = esc; m.add(this.grupo); this.grupo.name = "follaje"; }
-  private armar() {
+  /** arma la copa de a pedazos: cada `yield` es un lugar donde puede esperar al cuadro que sigue */
+  private *armar(): any {
     const { e, q, esc } = this, a = Math.max(.01, e.num("ancho", 1)) * esc, r = azar(this.semilla * 7919 + 13), c = Math.cos(this.gira), s = Math.sin(this.gira), n2 = q.hist.width, M = q.hist.height, col = e.columnas(M);
-    const F = [.70, .77, .83, .88, .92, .955, .985].map((x) => Math.min(M - 1, Math.floor(x * M))), pos: Float32Array[] = F.map((j) => { const b = new Float32Array(n2 * 4); this.R.readRenderTargetPixels(q.hist, 0, j, n2, 1, b); return b; });
+    const F = [.70, .77, .83, .88, .92, .955, .985].map((x) => Math.min(M - 1, Math.floor(x * M))), pos: Float32Array[] = []; for (const j of F) { const b = new Float32Array(n2 * 4); this.R.readRenderTargetPixels(q.hist, 0, j, n2, 1, b); pos.push(b); yield; }
     const punto = (f: number, k: number) => { const b = pos[f], x = b[k * 4] * a, z = b[k * 4 + 2] * a; return [x * c - z * s, b[k * 4 + 1] * a, x * s + z * c]; };
     const D = this.ramas.map((o) => this.dibujo(o)), T: number[][] = this.ramas.map((o) => o.punta), copa = Math.max(1, q.vasto * esc), cerca = Math.min(1.5, .22 * copa + .35);
     const nH = Math.max(0, Math.min(40000, Math.round(e.num("hojas", 14000)))), por = Math.max(0, Math.min(60, Math.round(e.num("flores", 12)))), H: any[] = [], W: any[] = [];
@@ -62,54 +63,58 @@ export class Follaje {
     const cuelga = (P: number[]) => { let m = 1e9, f = 0, k = 0; for (let j = 2; j < F.length; j++) for (let i = 0; i < n2; i += 3) { const o = punto(j, i), d = (o[0] - P[0]) ** 2 + (o[1] - P[1]) ** 2 + (o[2] - P[2]) ** 2; if (d < m) { m = d; f = j; k = i; } } return { f, k, o: punto(f, k) }; };
     const nace = (f: number, k: number, O: number[], P: number[], ta: number, extra: any) => Object.assign({ u: (k + .5) / n2, v: (F[f] + .5) / M, o: [P[0] - O[0], P[1] - O[1], P[2] - O[2]], p: P, ta, fa: r() }, extra), bola = () => { const y = r() * 2 - 1, g = r() * 6.2832, h = Math.sqrt(1 - y * y); return [h * Math.cos(g), y, h * Math.sin(g)]; };
     // las que dibujan: alrededor de la punta de cada obra, sobre su dibujo, puesto de frente a quien mira el árbol desde afuera
-    const dib = Math.min(nH * .4, T.length * 260); T.forEach((P, i) => {
+    const dib = Math.min(nH * .4, T.length * 260); for (let i = 0; i < T.length; i++) { const P = T[i]; yield;
       const d = D[i], g = cuelga(P), an = Math.atan2(P[2], P[0]), X = [-Math.sin(an), 0, Math.cos(an)], Z = [Math.cos(an), 0, Math.sin(an)], ra = cerca * .95, n = Math.floor(dib / T.length), L = d ? d.p.length / 2 : 0, en = (j: number, pro: number) => { const x = d.p[j * 2] * ra, y = d.p[j * 2 + 1] * ra; return [P[0] + X[0] * x + Z[0] * pro, P[1] + y, P[2] + X[2] * x + Z[2] * pro]; };
-      if (!L) return; for (let k = 0; k < n; k++) { const j = Math.floor(r() * L), b = bola(), Q = en(j, (r() - .5) * .35).map((x, w) => x + b[w] * .05); H.push(nace(g.f, g.k, g.o, Q, .62 + .3 * r(), { n: [Z[0] * .7 + b[0] * .8, -.25 + b[1] * .5, Z[2] * .7 + b[2] * .8], h: .35 + .5 * r() })); }
-      // flores: en los puntos más vivos del dibujo
+      if (!L) continue; yield; for (let k = 0; k < n; k++) { const j = Math.floor(r() * L), b = bola(), Q = en(j, (r() - .5) * .35).map((x, w) => x + b[w] * .05); H.push(nace(g.f, g.k, g.o, Q, .62 + .3 * r(), { n: [Z[0] * .7 + b[0] * .8, -.25 + b[1] * .5, Z[2] * .7 + b[2] * .8], h: .35 + .5 * r() })); }
+      yield; // flores: en los puntos más vivos del dibujo
       const V = Array.from({ length: por * 6 }, () => Math.floor(r() * L)).map((j) => { const x = d.c.slice(j * 3, j * 3 + 3); return { j, x, w: (Math.max(x[0], x[1], x[2]) - Math.min(x[0], x[1], x[2])) + .1 * r() }; }).sort((x, y) => y.w - x.w).slice(0, por);
       for (const w of V) { const b = bola(), Q = en(w.j, .18 + .1 * r()), m = Math.max(w.x[0], w.x[1], w.x[2], .01), vivo = [0, 1, 2].map((z) => Math.min(1, .25 + .75 * Math.pow(w.x[z] / m, 1.5))); W.push(nace(g.f, g.k, g.o, Q, .8 + .5 * r(), { n: [Z[0] + b[0] * .5, .35 + b[1] * .4, Z[2] + b[2] * .5], c: d.gen ? [.95, .80, .84] : vivo })); }
-    });
+    }
     // y las demás, por toda la copa: en racimos, más hacia las puntas
-    for (let i = H.length; i < nH; i++) { const f = Math.min(F.length - 1, Math.floor(Math.pow(r(), .55) * F.length)), k = col(F[f], Math.floor(r() * n2)), O = punto(f, k), b = bola(), l = (.04 + .26 * Math.pow(r(), .7)) * Math.min(1.4, .5 + copa * .12), P = [O[0] + b[0] * l, O[1] + b[1] * l * .8 + .02, O[2] + b[2] * l], q = Math.hypot(O[0], O[2]) + .01; H.push(nace(f, k, O, P, .7 + .6 * r(), { n: [b[0] + .5 * O[0] / q, b[1] * .6 - .15, b[2] + .5 * O[2] / q], h: r() })); }
+    for (let i = H.length; i < nH; i++) { if (i % 300 == 0) yield; const f = Math.min(F.length - 1, Math.floor(Math.pow(r(), .55) * F.length)), k = col(F[f], Math.floor(r() * n2)), O = punto(f, k), b = bola(), l = (.04 + .26 * Math.pow(r(), .7)) * Math.min(1.4, .5 + copa * .12), P = [O[0] + b[0] * l, O[1] + b[1] * l * .8 + .02, O[2] + b[2] * l], q = Math.hypot(O[0], O[2]) + .01; H.push(nace(f, k, O, P, .7 + .6 * r(), { n: [b[0] + .5 * O[0] / q, b[1] * .6 - .15, b[2] + .5 * O[2] / q], h: r() })); }
     // flores sueltas, en ramilletes, en la cara de afuera de la copa: con los colores de la obra más cercana
-    for (let i = 0, n = Math.min(160, T.length ? por * 6 : 0), A = H.slice().sort((x, y) => (y.p[0] ** 2 + y.p[2] ** 2 + .6 * y.p[1] ** 2) * (.6 + .4 * y.fa) - (x.p[0] ** 2 + x.p[2] ** 2 + .6 * x.p[1] ** 2) * (.6 + .4 * x.fa)); i < n; i++) {
-      const h = A[Math.floor(r() * A.length * .3)]; let m = 1e9, w = 0; T.forEach((P, j) => { const d = (P[0] - h.p[0]) ** 2 + (P[1] - h.p[1]) ** 2 + (P[2] - h.p[2]) ** 2; if (d < m) { m = d; w = j; } }); const d = D[w], l = Math.hypot(h.p[0], h.p[1] * .5, h.p[2]) + .01, L = d ? d.p.length / 2 : 0, z = Math.floor(r() * L), x = L && !d.gen ? d.c.slice(z * 3, z * 3 + 3) : [.95, .80, .84], v = Math.max(x[0], x[1], x[2], .01), q = [h.p[0] / l, .5 * h.p[1] / l, h.p[2] / l];
+    yield; const val = new Float32Array(H.length); H.forEach((x, i) => { val[i] = (x.p[0] ** 2 + x.p[2] ** 2 + .6 * x.p[1] ** 2) * (.6 + .4 * x.fa); }); yield; const corte = val.slice().sort()[Math.floor(H.length * .7)]; yield; const afuera = H.filter((_, i) => val[i] >= corte);
+    for (let i = 0, n = Math.min(160, T.length ? por * 6 : 0), A = afuera; i < n; i++) {
+      if (i % 10 == 0) yield; const h = A[Math.floor(r() * A.length)]; let m = 1e9, w = 0; T.forEach((P, j) => { const d = (P[0] - h.p[0]) ** 2 + (P[1] - h.p[1]) ** 2 + (P[2] - h.p[2]) ** 2; if (d < m) { m = d; w = j; } }); const d = D[w], l = Math.hypot(h.p[0], h.p[1] * .5, h.p[2]) + .01, L = d ? d.p.length / 2 : 0, z = Math.floor(r() * L), x = L && !d.gen ? d.c.slice(z * 3, z * 3 + 3) : [.95, .80, .84], v = Math.max(x[0], x[1], x[2], .01), q = [h.p[0] / l, .5 * h.p[1] / l, h.p[2] / l];
       for (let k = 0, c = 2 + Math.floor(r() * 4); k < c; k++) { const b = bola(); W.push(Object.assign({}, h, { o: h.o.map((y: number, a: number) => y + q[a] * .12 + b[a] * .16), p: h.p, ta: .7 + .6 * r(), fa: r(), n: [q[0] + b[0] * .5, q[1] + .3 + b[1] * .4, q[2] + b[2] * .5], c: x.map((y: number) => Math.min(1, .3 + .7 * Math.pow(y / v, 1.4))) })); }
     }
-    for (let i = H.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), x = H[i]; H[i] = H[j]; H[j] = x; }   // barajadas: con la mitad se ve la misma copa
+    yield; for (let i = H.length - 1; i > 0; i--) { if (i % 4000 == 0) yield; const j = Math.floor(r() * (i + 1)), x = H[i]; H[i] = H[j]; H[j] = x; }   // barajadas: con la mitad se ve la misma copa
     for (const [A, B, k] of [[H, hoja(), 0], [W, flor(), 1]] as any[]) {
-      const n = A.length, at = (t: number, f: (x: any) => number[]) => { const D = new Float32Array(n * t); A.forEach((x: any, i: number) => D.set(f(x), i * t)); return new THREE.InstancedBufferAttribute(D, t); }; if (!n) continue;
-      B.setAttribute("iA", at(4, (x) => [x.u, x.v, x.fa, r()])); B.setAttribute("iO", at(4, (x) => [...x.o, x.ta])); B.setAttribute("iN", at(4, (x) => { const l = Math.hypot(x.n[0], x.n[1], x.n[2]) || 1; return [x.n[0] / l, x.n[1] / l, x.n[2] / l, x.h || 0]; })); const L = at(3, () => [1, 1, 1]); L.setUsage(THREE.DynamicDrawUsage); B.setAttribute("iL", L); if (k) B.setAttribute("iC", at(3, (x) => x.c));
+      const n = A.length, at = function* (t: number, f: (x: any) => number[]): any { const D = new Float32Array(n * t); for (let i = 0; i < n; i++) { if (i % 700 == 0) yield; D.set(f(A[i]), i * t); } return new THREE.InstancedBufferAttribute(D, t); }; if (!n) continue;
+      B.setAttribute("iA", yield* at(4, (x) => [x.u, x.v, x.fa, r()])); B.setAttribute("iO", yield* at(4, (x) => [...x.o, x.ta])); B.setAttribute("iN", yield* at(4, (x) => { const l = Math.hypot(x.n[0], x.n[1], x.n[2]) || 1; return [x.n[0] / l, x.n[1] / l, x.n[2] / l, x.h || 0]; })); const L = yield* at(3, () => [1, 1, 1]); L.setUsage(THREE.DynamicDrawUsage); B.setAttribute("iL", L); if (k) B.setAttribute("iC", yield* at(3, (x) => x.c));
       const U = Object.assign({}, this.m.material.uniforms, { uTalla: { value: 1 }, uHoja: { value: .2 }, uBrota: { value: 0 }, uPasa: { value: k ? 0 : 1 } }), o = new THREE.Mesh(B, new THREE.ShaderMaterial({ vertexShader: k ? FLOR_VS : HOJA_VS, fragmentShader: FS, uniforms: U, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide }));
-      o.frustumCulled = false; o.renderOrder = -16; o.name = k ? "flores" : "hojas"; this.grupo.add(o); this.S.push({ o, U, A, L, n, k }); this.cuantas[k] = n;
+      o.frustumCulled = false; o.renderOrder = -16; o.name = k ? "flores" : "hojas"; this.S.push({ o, U, A, L, n, k }); this.cuantas[k] = n;
     }
-    this.llenar(H); this.armado = true;
+    yield* this.llenar(H); for (const x of this.S) this.grupo.add(x.o); this.armado = true;
   }
   // ---------------------------------------------------------------- la copa como volumen
   private G = new Float32Array(L3 * L3 * L3); private min = [0, 0, 0]; private paso = 1;
-  private llenar(H: any[]) {
-    const mi = [1e9, 1e9, 1e9], ma = [-1e9, -1e9, -1e9]; for (const h of H) for (let i = 0; i < 3; i++) { mi[i] = Math.min(mi[i], h.p[i]); ma[i] = Math.max(ma[i], h.p[i]); } this.paso = Math.max(.05, ma[0] - mi[0], ma[1] - mi[1], ma[2] - mi[2]) / (L3 - 1.01); this.min = mi;
-    const q = this.paso, ho = Math.max(.02, this.e.num("hoja_tamano", .2)); for (const h of H) this.G[this.celda(h.p)] += .30 * ho * ho * h.ta * h.ta / (q * q);   // cuánta hoja tapa cada vóxel
+  private *llenar(H: any[]): any {
+    const mi = [1e9, 1e9, 1e9], ma = [-1e9, -1e9, -1e9]; for (let n = 0; n < H.length; n++) { if (n % 1500 == 0) yield; const h = H[n]; for (let i = 0; i < 3; i++) { mi[i] = Math.min(mi[i], h.p[i]); ma[i] = Math.max(ma[i], h.p[i]); } } this.paso = Math.max(.05, ma[0] - mi[0], ma[1] - mi[1], ma[2] - mi[2]) / (L3 - 1.01); this.min = mi;
+    const q = this.paso, ho = Math.max(.02, this.e.num("hoja_tamano", .2)); let i = 0; for (const h of H) { if (i++ % 1000 == 0) yield; this.G[this.celda(h.p)] += .30 * ho * ho * h.ta * h.ta / (q * q); }   // cuánta hoja tapa cada vóxel
   }
   private celda(p: number[]): number { const i = [0, 1, 2].map((k) => Math.floor((p[k] - this.min[k]) / this.paso)); return i[0] < 0 || i[1] < 0 || i[2] < 0 || i[0] >= L3 || i[1] >= L3 || i[2] >= L3 ? -1 : i[0] + L3 * (i[1] + L3 * i[2]); }
   /** cuánta luz llega a cada vóxel desde una dirección */
-  private llega(d: any): Float32Array {
-    const R = new Float32Array(L3 * L3 * L3), G = this.G; for (let k = 0; k < L3; k++) for (let j = 0; j < L3; j++) for (let i = 0; i < L3; i++) { let s = 0, x = i + .5, y = j + .5, z = k + .5; for (let n = 0; n < 14; n++) { x += d.x; y += d.y; z += d.z; if (x < 0 || y < 0 || z < 0 || x >= L3 || y >= L3 || z >= L3) break; s += G[(x | 0) + L3 * ((y | 0) + L3 * (z | 0))]; } R[i + L3 * (j + L3 * k)] = Math.exp(-s * .8); } return R;
+  private *llega(d: any): any {
+    const R = new Float32Array(L3 * L3 * L3), G = this.G; for (let k = 0; k < L3; k++) { yield; for (let j = 0; j < L3; j++) for (let i = 0; i < L3; i++) { let s = 0, x = i + .5, y = j + .5, z = k + .5; for (let n = 0; n < 14; n++) { x += d.x; y += d.y; z += d.z; if (x < 0 || y < 0 || z < 0 || x >= L3 || y >= L3 || z >= L3) break; s += G[(x | 0) + L3 * ((y | 0) + L3 * (z | 0))]; } R[i + L3 * (j + L3 * k)] = Math.exp(-s * .8); } } return R;
   }
-  private cielo: Float32Array = null; private turno = 0; private sol: Float32Array = null; private luna: Float32Array = null;
-  private alumbrar(E: any) {
-    const s = E.sol.dir.value, l = E.luna.dir.value;   // un pedazo por cuadro: ninguno se nota
-    if (!this.turno) { if (this.cielo && s.distanceTo(this.luzDe) < .04 && l.distanceTo(this.lunaDe) < .04) return; this.luzDe.copy(s); this.lunaDe.copy(l); this.turno = 1; }
-    if (this.turno == 1) { if (!this.cielo) { const V = [[0, 1, 0], [.8, .6, 0], [-.4, .6, .69], [-.4, .6, -.69]].map((d) => this.llega({ x: d[0], y: d[1], z: d[2] })); this.cielo = V[0].map((_, i) => (V[0][i] + V[1][i] + V[2][i] + V[3][i]) / 4) as Float32Array; } this.turno = 2; return; }
-    if (this.turno == 2) { this.sol = this.llega(this.luzDe); this.turno = 3; return; } if (this.turno == 3) { this.luna = this.llega(this.lunaDe); this.turno = 4; return; }
-    for (const q of this.S) { const D = q.L.array; q.A.forEach((h: any, i: number) => { const c = this.celda(h.p), en = c < 0; D[i * 3] = en ? 1 : this.sol[c]; D[i * 3 + 1] = en ? 1 : this.luna[c]; D[i * 3 + 2] = en ? 1 : this.cielo[c]; }); q.L.needsUpdate = true; } this.turno = 0;
+  private cielo: Float32Array = null; private tarea: any = null; private lista = false;
+  /** la luz de cada hoja, cuando el sol o la luna se movieron */
+  private *alumbrar(s: any, l: any): any {
+    if (!this.cielo) { const C = new Float32Array(L3 * L3 * L3); for (const d of [[0, 1, 0], [.8, .6, 0], [-.4, .6, .69], [-.4, .6, -.69]]) { const V = yield* this.llega({ x: d[0], y: d[1], z: d[2] }); for (let i = 0; i < C.length; i++) C[i] += V[i] / 4; } this.cielo = C; }
+    const sol = yield* this.llega(s), luna = yield* this.llega(l);
+    for (const q of this.S) { const D = q.L.array; for (let i = 0; i < q.n; i++) { if (i % 700 == 0) yield; const c = this.celda(q.A[i].p), en = c < 0; D[i * 3] = en ? 1 : sol[c]; D[i * 3 + 1] = en ? 1 : luna[c]; D[i * 3 + 2] = en ? 1 : this.cielo[c]; } }
+    for (const q of this.S) q.L.needsUpdate = true; this.lista = true;
   }
+  /** adelanta el trabajo pendiente sin pasarse de `ms` en este cuadro */
+  private avanzar(ms: number) { const f = performance.now() + ms; do { if (this.tarea.next().done) { this.tarea = null; return; } } while (performance.now() < f); }
   /** cada cuadro. `cuanto` = follaje 0–1 · `nivel` = 0 cerca, 1, 2 lejos */
   cuadro(dt: number, ahora: number, cuanto: number, calidad: number, nivel: number, E: any) {
     const re = Math.max(0, Math.min(1, this.e.realista || 0)), f = Math.max(0, Math.min(1, cuanto * this.e.num("follaje", 0))); this.grupo.visible = f > .01 && re > .001; if (!this.grupo.visible) return;
-    if (!this.armado) { if (this.desde < 0) this.desde = ahora; if (ahora - this.desde < 9000 && this.ramas.some((o) => !this.dibujo(o))) return; this.armar(); }
-    this.alumbrar(E); if (this.cielo && this.luna) this.brota += (1 - this.brota) * Math.min(1, dt * .9);
+    if (!this.armado) { if (this.desde < 0) this.desde = ahora; if (ahora - this.desde < 9000 && !this.tarea && this.ramas.some((o) => !this.dibujo(o))) return; if (!this.tarea) this.tarea = this.armar(); this.avanzar(1.5); return; }
+    const s = E.sol.dir.value, l = E.luna.dir.value; if (!this.tarea && !(this.lista && s.distanceTo(this.luzDe) < .04 && l.distanceTo(this.lunaDe) < .04)) { this.luzDe.copy(s); this.lunaDe.copy(l); this.tarea = this.alumbrar(this.luzDe.clone(), this.lunaDe.clone()); } if (this.tarea) this.avanzar(1.5);
+    if (this.lista) this.brota += (1 - this.brota) * Math.min(1, dt * .9);
     const g = [1, .5, .22][Math.min(2, nivel)] * calidad, ta = Math.max(.02, this.e.num("hoja_tamano", .2)), k = this.m.material.uniforms.uEsc.value / this.talla0; for (const q of this.S) { const x = q.k ? 1 : f * g; q.o.geometry.maxInstancedCount = Math.max(1, Math.floor(q.n * x)); q.U.uHoja.value = ta * k * (q.k ? 1.15 : 1 / Math.sqrt(g)); q.U.uTalla.value = k; q.U.uBrota.value = this.brota; }
   }
-  soltar() { for (const q of this.S) { q.o.geometry.dispose(); q.o.material.dispose(); } this.S = []; if (this.grupo.parent) this.grupo.parent.remove(this.grupo); }
+  soltar() { this.tarea = null; for (const q of this.S) { q.o.geometry.dispose(); q.o.material.dispose(); } this.S = []; if (this.grupo.parent) this.grupo.parent.remove(this.grupo); }
 }
