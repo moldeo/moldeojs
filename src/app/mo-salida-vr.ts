@@ -17,14 +17,14 @@ import { dejarDeMedir, medirSola } from "./mo-medida";
  * three r110: el administrador se llama `renderer.vr`, y con `enabled` cambia la cámara de TODO render ⇒ se prende sólo para el último paso.
  */
 export class moSalidaVR {
-  sesion: any = null; error = ""; cuadros = 0;
+  sesion: any = null; error = ""; cuadros = 0; private largos = 0; private previo = 0;
   private R: any; private escena = new THREE.Scene(); private camara = new THREE.PerspectiveCamera(70, 1, .05, 1000);
   private camara2 = new THREE.PerspectiveCamera(70, 1, .05, 1000); private malla: THREE.Mesh = null; private aspecto = 0; private centrar = false; private boton: HTMLButtonElement; private q: URLSearchParams;
   private piso = true; private rig = new THREE.Group(); private lugar: any = null;
   private es = /^es/i.test(navigator.language || "");
 
   real = false; penumbra = .35; cuartos: moCuarto[] = null; private boton2: HTMLButtonElement = null; private ref: any = null; private firma = ""; 
-  apretado = [false, false]; private manos: any[] = []; private gatillo = -1; private armada = true;
+  apretado = [false, false]; agarra = [false, false]; private manos: any[] = []; private gatillo = -1; private armada = true;
 
   static pedida(): boolean { try { return new URLSearchParams(window.location.search).get("salida") == "vr"; } catch (e) { return false; } }
 
@@ -118,16 +118,23 @@ export class moSalidaVR {
     if (this.sesion) return; dejarDeMedir(); this.error = ""; this.boton.disabled = true; if (this.boton2) this.boton2.disabled = true; this.cuartos = null; this.firma = "";
     // con piso (local-floor) la altura es la real de quien mira; si el casco no lo da, "local" (la cabeza es el origen) y la altura la pone el efecto
     (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", { optionalFeatures: real ? ["local-floor", "hand-tracking", "plane-detection", "mesh-detection"] : ["local-floor", "hand-tracking"] }).then((s: any) => {
-      this.sesion = s; this.real = real; this.centrar = true; this.cerrar(this.donde); this.boton.style.display = "none"; this.avisar(real ? "entro cuarto" : "entro"); this.avisar("palabras=" + ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition ? "si" : "no")); if (this.boton2) this.boton2.style.display = "none"; const c0 = this.cuadros, t0 = Date.now(); setTimeout(() => { if (this.sesion == s) this.avisar("cps=" + ((this.cuadros - c0) / (Date.now() - t0) * 1000).toFixed(1)); }, 15000); this.boton.style.display = "none";
+      this.sesion = s; this.real = real; this.centrar = true; this.cerrar(this.donde); this.boton.style.display = "none"; this.avisar(real ? "entro cuarto" : "entro"); this.avisar("palabras=" + ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition ? "si" : "no")); if (this.boton2) this.boton2.style.display = "none"; const c0 = this.cuadros, t0 = Date.now(); setTimeout(() => { if (this.sesion == s) this.avisar("cps=" + ((this.cuadros - c0) / (Date.now() - t0) * 1000).toFixed(1) + " de " + (s.frameRate || "?") + " largos " + this.largos); }, 15000); this.boton.style.display = "none";
       s.addEventListener("select", (e: any) => { this.centrar = true; this.gatillo = e.inputSource.handedness == "left" ? 1 : 0; });
       for (const [n, v] of [["selectstart", true], ["selectend", false]] as any[]) s.addEventListener(n, (e: any) => { this.apretado[e.inputSource.handedness == "left" ? 1 : 0] = v; });
+      for (const [n, v] of [["squeezestart", true], ["squeezeend", false]] as any[]) s.addEventListener(n, (e: any) => { this.agarra[e.inputSource.handedness == "left" ? 1 : 0] = v; });   // el botón del costado
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
-      s.addEventListener("end", () => { this.sesion = null; this.manos.forEach((h) => h.z.apagar()); this.queHay = ""; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.guardado = null; this.repuesto = false; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
-      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); const cada = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leerManos(f); } catch (e) { console.error("manos:", e); return; } s.requestAnimationFrame(cada); }; s.requestAnimationFrame(cada); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
+      s.addEventListener("end", () => { this.sesion = null; this.manos.forEach((h) => h.z.apagar()); this.queHay = ""; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.guardado = null; this.repuesto = false; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; this.agarra = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
+      this.largos = 0; this.previo = 0; if (real) this.parejo(s);
+      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); const cada = (_t: number, f: any) => { if (this.sesion != s) return; if (this.previo && _t - this.previo > 1500 / (s.frameRate || 72)) this.largos++; this.previo = _t; try { this.leerManos(f); } catch (e) { console.error("manos:", e); return; } s.requestAnimationFrame(cada); }; s.requestAnimationFrame(cada); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
       s.requestReferenceSpace("local-floor").then((e: any) => { this.ref = e; seguir(true); }, () => s.requestReferenceSpace("local").then((e: any) => { this.ref = e; seguir(false); }));
     }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); if (this.boton2 && this.hayCuarto) { this.boton2.disabled = false; this.boton2.style.display = ""; } this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
   }
 
+  /** en el cuarto de verdad un salto se nota mucho, porque las paredes no saltan (FCA 27-dic, #197). Mejor 72 cuadros parejos que 90 a medias, y menos detalle donde el ojo no mira */
+  private parejo(s: any) {
+    const L = s.supportedFrameRates ? Array.from(s.supportedFrameRates as any[]) : [], nada = () => 0; if (s.updateTargetFrameRate && L.indexOf(72) >= 0) { const k = s.updateTargetFrameRate(72); if (k && k.catch) k.catch(nada); }
+    let n = 0; const fov = () => { if (this.sesion != s) return; const b = s.renderState && s.renderState.baseLayer; if (b && "fixedFoveation" in b) { try { b.fixedFoveation = .7; } catch (e) { /* no lo da */ } } else if (!b && n++ < 20) setTimeout(fov, 100); }; setTimeout(fov, 100);
+  }
   /** los planos del casco, dos veces por segundo; `cuartos` cambia sólo si el cuarto cambió (null = todavía no se sabe, [] = no hay escaneo) */
   private leer(f: any, ms: number) {
     this.crudo = this.ref ? { planos: this.partes(f, f.detectedPlanes, "planeSpace"), mallas: this.partes(f, f.detectedMeshes, "meshSpace") } : null;

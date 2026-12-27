@@ -3,8 +3,8 @@
  * De los planos que el casco ya escaneó (WebXR plane-detection) saca los cuartos: un piso = un cuarto, con el punto más libre para plantar, el alto del techo y el lugar que hay alrededor.
  * Leer no guarda ni manda nada: la forma de la casa sólo se guarda cuando la persona toca «Guardar cuarto», y sólo la abre ella.
  */
-export interface moCuarto { x: number; z: number; techo: number; libre: number; area: number; }
-const adentro = (x: number, z: number, P: number[][]) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) != (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+export interface moCuarto { x: number; z: number; techo: number; libre: number; area: number; P?: number[][]; }
+export const adentro = (x: number, z: number, P: number[][]) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) != (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 const borde = (x: number, z: number, P: number[][]) => { let m = 1e9; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[j], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)); } return m; };
 const area = (P: number[][]) => { let s = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) s += P[j][0] * P[i][1] - P[i][0] * P[j][1]; return Math.abs(s / 2); };
 
@@ -19,7 +19,7 @@ export function leerCuartos(planos: any[], quien: number[]): moCuarto[] {
       let l = borde(x, z, f.P); for (const c of cosas) l = Math.min(l, adentro(x, z, c.P) ? 0 : borde(x, z, c.P)); const v = Math.min(l, Math.hypot(x - quien[0], z - quien[1]) - .5);   // no le crece encima a quien mira
       if (v > mejor) { mejor = v; m = { x, z, libre: Math.max(.3, l) }; }
     }
-    const t = techos.filter((c) => adentro(m.x, m.z, c.P))[0] || techos[0]; return { x: m.x, z: m.z, libre: m.libre, techo: t ? t.y - f.y : 2.5, area: area(f.P) };
+    const t = techos.filter((c) => adentro(m.x, m.z, c.P))[0] || techos[0]; return { x: m.x, z: m.z, libre: m.libre, techo: t ? t.y - f.y : 2.5, area: area(f.P), P: f.P };
   }).sort((a, b) => b.area - a.area);
 }
 
@@ -42,6 +42,18 @@ export function calzar(guardado: any[], vivo: any[]): { m: number[], bien: numbe
   if (!mejor) return null; for (let i = 0; i < 12; i++) { const q = mejor, d = .02 / (1 + i / 3); gana(probar(q.g, q.s, q.v, q.dx + q.D[0], q.dy + q.D[1], q.dz + q.D[2])); for (const x of [-d, d]) gana(probar(mejor.g + x, mejor.s, mejor.v, mejor.dx, mejor.dy, mejor.dz)); }
   if (mejor.bien < Math.max(3, F.length * .6)) return null; const q = mejor, c = Math.cos(q.g), n = Math.sin(q.g), x = q.s.c, y = q.v.c;
   return { m: [c, 0, -n, 0, 0, 1, 0, 0, n, 0, c, 0, y[0] + q.dx - c * x[0] - n * x[2], y[1] + q.dy - x[1], y[2] + q.dz + n * x[0] - c * x[2], 1], bien: q.bien, de: F.length, error: q.e };
+}
+/**
+ * EL LUGAR ELEGIDO para el árbol de un cuarto (FCA 27-dic, #196). El casco cambia el origen cada vez, así que se anota contra el piso: desde su primera esquina y a lo largo de su primer lado.
+ * Vive sólo en este navegador (localStorage): cuatro números por cuarto, no se manda a ningún lado.
+ */
+const LUGARES = "forest.lugares", eje = (P: number[][]) => { const x = P[1][0] - P[0][0], z = P[1][1] - P[0][1], l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l, l }; };
+const leidos = (): any[] => { try { const L = JSON.parse(localStorage.getItem(LUGARES) || "[]"); return Array.isArray(L) ? L.filter((q: any) => q && [q.a, q.l, q.u, q.v].every((n: any) => isFinite(n))) : []; } catch (e) { return []; } };
+const mismo = (q: any, c: moCuarto) => Math.abs(q.a - c.area) < .25 && Math.abs(q.l - eje(c.P).l) < .12;
+export function lugarDe(c: moCuarto): { x: number, z: number } { if (!c.P) return null; const q = leidos().filter((k) => mismo(k, c))[0], e = eje(c.P); return q ? { x: c.P[0][0] + e.x * q.u - e.z * q.v, z: c.P[0][1] + e.z * q.u + e.x * q.v } : null; }
+export function anotarLugar(c: moCuarto, x: number, z: number) {
+  if (!c.P) return; const e = eje(c.P), X = x - c.P[0][0], Z = z - c.P[0][1], r = (n: number) => +n.toFixed(3);
+  try { localStorage.setItem(LUGARES, JSON.stringify([{ a: r(c.area), l: r(e.l), u: r(X * e.x + Z * e.z), v: r(-X * e.z + Z * e.x) }].concat(leidos().filter((k) => !mismo(k, c))).slice(0, 24))); } catch (e) { /* sin memoria en el navegador: vale por esta visita */ }
 }
 /** a · b, matrices de 16 por columnas */
 export function por(a: number[], b: number[]): number[] { const r: number[] = []; for (let c = 0; c < 4; c++) for (let f = 0; f < 4; f++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + f] * b[c * 4 + k]; r.push(+s.toFixed(5)); } return r; }

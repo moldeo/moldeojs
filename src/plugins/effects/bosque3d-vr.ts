@@ -227,7 +227,7 @@ export class BosqueVR {
     if (this.codigo.prendido && !(s && s.id)) { if (this.codigo.fijarLoSenalado()) return true; if (!this.codigo.fu) this.codigo.completo = !this.codigo.completo; return true; }
     if (!s) return false; if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.id) this.hacer(s.id); return true;
   }
-  private decir(t: string, ms = 3500) { this.aviso = { t, hasta: performance.now() + ms }; }
+  decir(t: string, ms = 3500) { this.aviso = { t, hasta: performance.now() + ms }; }
   /** «Guardar cuarto»: si ya hay cuartos propios pregunta si es uno nuevo o si actualiza uno (queda como otra versión, no pisa) */
   private guardarCuarto(id: string) {
     const fallo = (e: any) => { console.error("bosque VR:", e); this.elige = null; const t = "" + (e && e.message || e); this.decir(/session|sesi|login/i.test(t) ? "No se guardó: volvé a iniciar sesión en el navegador" : /escaneo|cuarto/i.test(t) ? "No se guardó: " + t : "No se guardó: falló la conexión", 6000); };

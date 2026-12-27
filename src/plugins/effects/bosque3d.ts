@@ -1,6 +1,7 @@
 import { Cielo } from "./bosque3d-cielo";
 import { moEscena, SOPLO } from "../../app/mo-escena";
 import { Vivero } from "./bosque3d-vivero";
+import { adentro as enPiso, lugarDe, anotarLugar } from "../../app/mo-cuarto";
 import { Relieve } from "./bosque3d-relieve";
 import * as MO from "moldeojs";
 import * as THREE from "three";
@@ -199,7 +200,7 @@ export class moEffectBosque3d extends MO.moEffect {
       for (const q of colonia(o.d, this.E)) { if (pf) { this.viv.plantar(o, this.bosque, this.E, this.un, o.x + q.x, this.alto(o.x + q.x, o.z + q.z), o.z + q.z, q.A.alto * A.alto / Math.max(.1, A.vida.alto), q.x * 7, false); continue; } const H: any = new THREE.LOD(); H.addLevel(this.malla(q.A, 1, 2, 1.3), 0); H.addLevel(this.malla(q.A, 3, 4, 3), tactil ? 5 : 9); H.position.set(o.x + q.x, this.alto(o.x + q.x, o.z + q.z), o.z + q.z); this.bosque.add(H); }   // temblón: muchos troncos, una raíz
       for (const h of A.trepadoras) {
         const inv = h.estado == "invited", n = h.pts.length, l = new THREE.Line(this.geo({ position: [h.pts, 3] }), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: this.un.t, viento: this.un.viento, o: { value: inv ? .55 : .95 } }, vertexShader: VT, fragmentShader: "uniform float o;void main(){gl_FragColor=vec4(1.,.498,.706,o);}" }));
-        l.position.copy(G.position); this.bosque.add(l); this.cartel(h.n, "#f3a6c8", .13, o.x + h.pts[n - 3], o.y + h.pts[n - 2], o.z + h.pts[n - 1], 5, { ir: o });
+        l.position.copy(G.position); l.userData.sube = o; this.bosque.add(l); this.cartel(h.n, "#f3a6c8", .13, o.x + h.pts[n - 3], o.y + h.pts[n - 2], o.z + h.pts[n - 1], 5, { ir: o });
       }
       this.cartel(o.d.nombre, "#f1fbf8", .2, o.x, o.c ? Math.min(o.c.techo - .12, Math.max(A.alto, ...A.ramas.map((q: any) => q.punta[1])) + .3) : o.y + A.alto + (A.brote ? .35 : pf ? .7 : 1.9), o.z, 60, { ir: o });
       for (const x of A.ramas) this.cartel(x.n, "#d6efe9", .14, o.x + x.punta[0], o.y + x.punta[1] + .5 * this.kd, o.z + x.punta[2], 9, { ficha: Object.assign({}, x, this.piezaDe(o.d, x)), de: o.d, punta: new THREE.Vector3(o.x + x.punta[0], o.y + x.punta[1], o.z + x.punta[2]) });
@@ -214,11 +215,28 @@ export class moEffectBosque3d extends MO.moEffect {
   /** en realidad mixta: un árbol por cuarto (FCA 26-dic). Sin escaneo, uno solo a 1,6 m adelante. Devuelve si el bosque está plantado en los cuartos; al salir vuelve el bosque entero */
   private enCuarto(): boolean {
     const vr = (window as any).moSalidaVR, C = vr && vr.real && vr.presente() ? vr.cuartos : null; if (vr) vr.penumbra = this.num("penumbra", .35);
-    if (!C) { if (this.plantado && !(vr && vr.real)) { this.plantado = null; this.T = this.todos; this.kd = 1; } return !!this.plantado; }
+    if (!C) { if (this.plantado && !(vr && vr.real)) { this.plantado = null; this.T = this.todos; this.kd = 1; this.lleva = null; this.aviseMover = false; if (this.aroPiso) this.aroPiso.visible = false; } return !!this.plantado; }
     if (this.plantado && this.plantado.C == C && this.plantado.n == this.corre) return true; if (!this.todos.length) return false;
     const e = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion), l = Math.hypot(e.x, e.z) || 1, Q = C.length ? C : [{ x: this.cam.position.x + e.x / l * 1.6, z: this.cam.position.z + e.z / l * 1.6, techo: 2.4, libre: .9 }], N = this.todos.length, V = this.todos.slice().sort((a, b) => b.d.piezas.length - a.d.piezas.length);
-    this.plantado = { C, n: this.corre }; this.vez++; this.kd = .42; this.vuelo = null; this.T = Q.slice(0, N).map((c: any, i: number) => ({ d: V[(i + this.corre) % N].d, x: c.x, z: c.z, c })); return true;
+    this.plantado = { C, n: this.corre }; this.vez++; this.kd = .42; this.vuelo = null; this.T = Q.slice(0, N).map((c: any, i: number) => { const l = lugarDe(c) || c; return { d: V[(i + this.corre) % N].d, x: l.x, z: l.z, c: this.bajoTecho(c, l.x, l.z), nace: c }; }); this.lleva = null; return true;
   }
+  /** la medida sigue siendo la del cuarto donde nació; el techo, el del lugar donde quedó */
+  private bajoTecho(c: any, x: number, z: number): any { const k = (this.plantado.C as any[]).filter((q) => q.P && enPiso(x, z, q.P))[0]; return k ? Object.assign({}, c, { techo: k.techo }) : c; }
+  // --- mover un árbol por el cuarto (FCA 27-dic, #196: «alguna técnica […] para mover cada uno de los árboles a un lugar»): se lo apunta, se mantiene el botón del costado, va a donde el rayo toca el piso, se suelta
+  private lleva: any = null; private agarraba = [false, false];
+  private llevar(vr: any, dt: number) {
+    for (const i of [0, 1]) { const a = !!vr.agarra[i], q = this.piezaAp[i], o = this.apuntado[i] || (q && this.T.filter((t) => t.d == q.de)[0]); if (a && !this.agarraba[i] && !this.lleva && o && o.A) { this.lleva = { i, o, x: o.x, z: o.z, x0: o.x, z0: o.z }; this.cerrar3D(); vr.pulso(i); } this.agarraba[i] = a; }
+    if (!this.lleva && !this.aviseMover && (this.apuntado[0] || this.apuntado[1])) { this.aviseMover = true; this.adentro.decir("Para moverlo: mantené el botón del costado", 5000); }
+    const l = this.lleva; if (!l) { if (this.aroPiso) this.aroPiso.visible = false; return; } const o = l.o, q = vr.rayos()[l.i];
+    if (!vr.agarra[l.i]) {   // soltar: ahí queda, y se rehace una vez para que todo lo que cuelga de él vaya con él
+      this.lleva = null; this.aroPiso.visible = false; vr.pulso(l.i); if (Math.hypot(o.x - l.x0, o.z - l.z0) > .1) anotarLugar(o.nace, o.x, o.z); o.c = this.bajoTecho(o.nace, o.x, o.z); this.vez++; return;
+    }
+    if (q) { const h = Math.hypot(q.hacia.x, q.hacia.z) || 1e-6, r = q.hacia.y < -.02 ? Math.min(8, Math.max(.4, q.de.y / -q.hacia.y * h)) : 8; l.x = q.de.x + q.hacia.x / h * r; l.z = q.de.z + q.hacia.z / h * r; vr.largo(l.i, Math.hypot(r, q.de.y), true); }
+    const k = 1 - Math.exp(-dt * 9), dx = (l.x - o.x) * k, dz = (l.z - o.z) * k; o.x += dx; o.z += dz; this.viv.mover(o, dx, dz);
+    if (!this.aroPiso) { const P: number[] = []; for (let i = 0; i <= 64; i++) for (const e of [.3, .34]) P.push(Math.cos(i * Math.PI / 32) * e, 0, Math.sin(i * Math.PI / 32) * e); const X: number[] = []; for (let i = 0; i < 64; i++) X.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); const g = this.geo({ position: [P, 3] }); g.setIndex(X); this.aroPiso = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .9, side: THREE.DoubleSide, depthTest: false, depthWrite: false })); this.aroPiso.renderOrder = 12; this.aroPiso.name = "aro"; this.Scene.add(this.aroPiso); }
+    this.aroPiso.visible = true; this.aroPiso.position.set(o.x, .02, o.z);
+  }
+  private aroPiso: any = null; private aviseMover = false;
   private otroArbol() { this.corre = (this.corre + 1) % Math.max(1, this.todos.length); }
   /** del tamaño que entra: debajo del techo y sin meterse en las paredes; las raíces se acuestan sobre el piso */
   private aMedida(o: any) {
@@ -446,7 +464,8 @@ export class moEffectBosque3d extends MO.moEffect {
       this.apuntar(vr);
     } else if (this.ficha3d || this.apuntado[0] || this.apuntado[1] || this.piezaAp[0] || this.piezaAp[1]) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.cerrar3D(); }
     const ver = this.num("etiquetas", 1) > .5;
-    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
+    const ido = this.lleva && this.lleva.o; if (this.bosque && this.plantado) for (const l of this.bosque.children) if (l.userData.sube) l.visible = l.userData.sube != ido; for (const d of this.dib) if (d.l) d.l.visible = !(ido && d.a.de == ido.d);   // mientras se lo lleva se ve el árbol y el aro; sus nombres y obras vuelven al soltarlo
+    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && !(ido && (u.o == ido || u.accion && (u.accion.ir == ido || u.accion.de == ido.d))) && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
     this.viv.cuadro(dt, this.cam); this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
     if (enVR) { this.adentro.cuadro(vr, dt, now); this.pos.copy(pie); this.EndDraw(); return; }
     try { R.clearDepth(); } catch (e) {}
@@ -653,7 +672,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private girando = 0;
   /** palancas (FCA #192 y #193): la izquierda es para ajustes finos, a la mitad; la derecha gira de corrido y arranca suave. `giro_vr` = grados por segundo a fondo; 0 = de a pasos */
   private caminarVR(vr: any, dt: number) {
-    if (this.plantado || vr.real) return this.quedarse(vr);
+    if (this.plantado || vr.real) return this.quedarse(vr, dt);
     const m = vr.mando(.5), p = this.pos, gv = Math.max(0, Math.min(180, this.num("giro_vr", 40)));
     if (gv > 0) { const x = Math.min(1, Math.max(0, Math.abs(m.gira) - .15) / .8); this.girando += (-Math.sign(m.gira) * x * x * gv * Math.PI / 180 - this.girando) * (1 - Math.exp(-dt * (x ? 6 : 14))); if (!x && Math.abs(this.girando) < .01) this.girando = 0; m.giro = this.girando * dt; }
     const r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
@@ -681,8 +700,8 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   private vuelo: any = null; private piso: number = null; private volver: any = null;
   /** en el cuarto se camina con los pies: la escena no se mueve nunca (si no, los árboles se correrían de su lugar). El gatillo sigue abriendo fichas y usando el menú */
-  private quedarse(vr: any) {
-    const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; if (m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
+  private quedarse(vr: any, dt: number) {
+    const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; this.llevar(vr, dt); if (this.lleva || m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
     const f = this.piezaAp[m.gatillo], ab = this.ficha3d; if (f && !(ab && ab.a == f)) this.abrirEn(f); else if (ab) this.cerrar3D();
   }
   /** los pies siguen el terreno, sin escalones. En el casco cuenta el centro del cuarto: los pasos de verdad no suben ni bajan (marea menos) */
@@ -698,7 +717,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private apuntar(vr: any) {
     const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null];
     vr.rayos().forEach((q: any, i: number) => {
-      if (!q || this.adentro.rayo(vr, i, q)) return; let m = .09, lejos = 3, dp = 1e9;
+      if (this.lleva) return; if (!q || this.adentro.rayo(vr, i, q)) return; let m = .09, lejos = 3, dp = 1e9;
       for (const s of this.carteles) {   // primero los nombres de piezas y raíces: son más chicos que un tronco
         const a = s.userData.accion; if (!s.visible || !a || !(a.ficha || a.flor)) continue; const l = s.position.distanceTo(q.de); if (l > dp) continue;
         v.copy(q.hacia).multiplyScalar(l).add(q.de).sub(s.position); if (Math.abs(v.y) < s.scale.y / 2 + l * .025 && Math.hypot(v.x, v.z) < s.scale.x / 2 + l * .015) { dp = l; this.piezaAp[i] = a; }
