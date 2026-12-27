@@ -11,15 +11,19 @@ const PORTE: any = { grande: "gomero", mediano: "arbol", arbusto: "arbusto", ala
 export class Vivero {
   private M: any[] = []; private nacio: { [k: string]: number } = {}; private t = 0; private desde = 0; private ultimo = 0; private paso = "";
   /** lo da bosque3d: el dibujo de la obra que cuelga de una rama (null = todavía no está) */
-  dibujo: (o: any, r: any) => any = () => null; follaje = 1; todos = 0; tope = 24000; calidad = 1; private reloj = 0;
+  dibujo: (o: any, r: any) => any = () => null; follaje = 1; todos = 0; tope = 24000; calidad = 1; justo = 0; private reloj = 0; private falta = 0;
   /** si el casco no llega a sus cuadros, la copa se dibuja con menos hojas y más grandes; vuelve de a poco cuando sobra */
   aliviar(dt: number, vr: any) {
-    if (!vr || !vr.presente || !vr.presente()) { this.calidad = 1; this.reloj = 0; return; } this.reloj += dt; const hay = this.M.some((m) => m.hojas && m.hojas.grupo.visible), so = this.escena.sombra.U.uSombra.value;
-    if ((hay || so > 0) && this.reloj > 4) this.calidad = Math.max(.35, Math.min(1, this.calidad + (vr.ritmo < .85 ? -.10 : vr.ritmo > .97 ? .012 : 0) * dt));
-    const R: any = this.especies(), n = Object.keys(R)[0]; vr.nota = "real " + (n ? R[n].realista || 0 : 0) + " hojas " + (hay ? (this.follaje * this.calidad).toFixed(2) : 0) + " sombra " + (so ? so.toFixed(2) + "/" + this.cadaSombra() : 0);
+    if (!vr || !vr.presente || !vr.presente()) { this.calidad = 1; this.reloj = this.justo = this.falta = 0; return; } this.reloj += dt; const hay = this.M.some((m) => m.hojas && m.hojas.grupo.visible), so = this.escena.sombra.U.uSombra.value;
+    // primero se baja la nitidez (la placa), después las hojas. Si el que no llega es el procesador, bajar la nitidez no sirve
+    const mal = vr.ritmo < .85, placa = vr.puedeNitidez && !(vr.calculo > 11); if (this.reloj > 3 && placa) { if (mal) vr.nitidez = Math.max(.6, vr.nitidez - .15 * dt); else if (vr.ritmo > .97 && this.calidad > .95) vr.nitidez = Math.min(1, vr.nitidez + .01 * dt); }
+    // y si con todo eso no alcanza, por el resto de la visita: 1 = hojas sólo en el árbol mayor y en los de cerca, y la sombra se rehace menos · 2 = sin sombras. No vuelve atrás: si no, las hojas aparecerían y desaparecerían
+    const piso = this.calidad < .36 && (!placa || vr.nitidez < .61); this.falta = piso && vr.ritmo < .8 ? this.falta + dt : 0; if (this.falta > 4 && this.justo < 2) { this.justo++; this.falta = 0; }
+    if ((hay || so > 0) && this.reloj > 4 && (!mal || !placa || vr.nitidez < .8)) this.calidad = Math.max(.35, Math.min(1, this.calidad + (vr.ritmo < .85 ? -.10 : vr.ritmo > .97 ? .012 : 0) * dt));
+    const R: any = this.especies(), n = Object.keys(R)[0]; vr.nota = "real " + (n ? R[n].realista || 0 : 0) + " hojas " + (hay ? (this.follaje * this.calidad).toFixed(2) : 0) + " sombra " + (so ? so.toFixed(2) + "/" + this.cadaSombra() : 0) + " nitidez " + (vr.puedeNitidez ? vr.nitidez.toFixed(2) : "no") + " calculo " + (vr.calculo || 0).toFixed(1) + " justo " + this.justo;
   }
   /** en el casco, cada cuántos cuadros se rehace el mapa de sombras: más espaciado si no llega */
-  cadaSombra(): number { return this.calidad < .7 ? 4 : 2; }
+  cadaSombra(): number { return this.justo ? 9 : this.calidad < .7 ? 4 : 2; }
   /** cuán fina la corteza según la distancia (0 = con las ramitas, 3 de cada 4 triángulos). Si el casco no llega, las ramitas se dibujan desde más cerca; 1 m de margen para que no parpadeen */
   private corteza(m: any, l: number): number {
     const k = (this.calidad - .35) / .65, a = 6 + 8 * k, b = 14 + 8 * k, v = m.fino === undefined ? -1 : m.fino; m.fino = l < a + (v == 0 ? 1 : 0) ? 0 : l < b + (v == 0 || v == 1 ? 1 : 0) ? 1 : 2; return m.fino;
@@ -86,7 +90,7 @@ export class Vivero {
   cuadro(dt: number, cam: any) {
     this.t += dt; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), v = new THREE.Vector3(), R = this.escena.texturas.relieve, L: any[] = [];
     for (const k of Object.keys(this.brote)) { const b = this.brote[k]; if (b.va) b.u = Math.min(1, b.u + dt / 14); if (b.u >= 1) delete this.brote[k]; }
-    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const b = this.brote[m.clave], l = v.length(), u = b ? .03 + .97 * b.u : Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + this.corteza(m, l)); if (m.hojas) L.push({ m, l, nivel: l < 12 ? 0 : l < 24 ? 1 : 2, va: (m.mayor ? 1 : this.todos) * (b ? Math.pow(Math.max(0, Math.min(1, (b.u - .5) / .5)), 1.5) : 1) }); }
+    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const b = this.brote[m.clave], l = v.length(), u = b ? .03 + .97 * b.u : Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + this.corteza(m, l)); if (m.hojas) L.push({ m, l, nivel: l < 12 ? 0 : l < 24 ? 1 : 2, va: (m.mayor ? 1 : this.justo && l > 7 ? 0 : this.todos) * (b ? Math.pow(Math.max(0, Math.min(1, (b.u - .5) / .5)), 1.5) : 1) }); }
     // el tope de hojas se reparte entre las copas que se ven, más para las cercanas; y se arma una por vez, la más cercana primero
     const V = L.filter((x) => x.m.o.visible && x.va > .01).sort((a, b) => a.l - b.l); let suma = 0, peso = 0; for (const x of V) { x.pide = x.m.hojas.pide(x.nivel, this.calidad); x.w = x.pide / (1 + x.l * x.l / 100); suma += x.pide; peso += x.w; }
     let queda = Math.max(100, this.tope); for (const x of V) { x.toca = suma > this.tope ? Math.min(x.pide, queda * x.w / Math.max(1e-6, peso)) : x.pide; queda -= x.toca; peso -= x.w; }

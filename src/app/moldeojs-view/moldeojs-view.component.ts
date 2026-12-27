@@ -304,6 +304,7 @@ export class MoldeojsViewComponent implements OnInit {
   }
 
   private cuadro() {
+    if (this.vr && this.vr.sesion) this.vr.empieza();
 
     if (this.salida) {
       const o = this.salida, n = performance.now(); if (!(o.ritmo > 0)) return;

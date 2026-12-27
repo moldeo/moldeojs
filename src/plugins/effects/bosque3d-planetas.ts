@@ -26,6 +26,11 @@ export function planeta(nombre: string, ms: number): { lon: number; lat: number;
   const T = (ms / 86400000 + 2440587.5 - 2451545) / 36525, P = orbita(PLANETAS[nombre].e, T), E = orbita(TIERRA, T), x = P[0] - E[0], y = P[1] - E[1], z = P[2] - E[2];
   return { lon: Math.atan2(y, x) / G + 1.39697 * T, lat: Math.atan2(z, Math.hypot(x, y)) / G, lejos: Math.hypot(x, y, z) };
 }
+/** la Tierra y los cinco, respecto del Sol; y cómo se ve desde acá un punto cualquiera (longitud y latitud) */
+export function sistema(ms: number): { L: any[]; desde: (p: number[]) => number[] } {
+  const T = (ms / 86400000 + 2440587.5 - 2451545) / 36525, E = orbita(TIERRA, T), L: any[] = [{ n: "tierra", t: "la Tierra", p: E, luz: [.35, .75, 1] }]; for (const n of Object.keys(PLANETAS)) L.push({ n, t: PLANETAS[n].t, p: orbita(PLANETAS[n].e, T), luz: PLANETAS[n].luz });
+  return { L, desde: (p) => { const x = p[0] - E[0], y = p[1] - E[1]; return [Math.atan2(y, x) / G + 1.39697 * T, Math.atan2(p[2] - E[2], Math.hypot(x, y)) / G]; } };
+}
 /** el dibujo, una sola vez. El planeta está en (-0.4, 0); el sol, a la izquierda; la cola se va a la derecha */
 export const CENTRO = -.4;
 export function dibujar(q: any, N = 512): any {
@@ -48,7 +53,7 @@ void main() {
   vec4 q = projectionMatrix * vec4(mat3(viewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99998, q.w);
 }`;
 const PLANETA_FS = `precision highp float;
-uniform sampler2D tDibujo, tRuido; uniform float t, uReal, uDia, uFuerza, uCuerpo, uIman, uBandas, uAnillo, uBrillo, uJunto, uTam; uniform vec3 uLuz, uColaCol, uPunto, uVecCol; varying vec2 u; varying float arriba, foco, otro;
+uniform sampler2D tDibujo, tRuido; uniform float t, uReal, uDia, uFuerza, uCuerpo, uIman, uBandas, uAnillo, uBrillo, uJunto, uUne, uTam; uniform vec3 uLuz, uColaCol, uPunto, uVecCol; varying vec2 u; varying float arriba, foco, otro;
 float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
 void main() {
   vec2 p = u - vec2(-0.4, 0.0); float r = length(p), lejos = smoothstep(uCuerpo, 0.7, r), a = uIman * 0.01745 * sin(t * 0.21) * (1.0 - lejos), c = cos(a), s = sin(a);   // el imán está inclinado: al girar el planeta, cabecea
@@ -62,7 +67,7 @@ void main() {
   // el cuerpo: bandas que giran, más claras en el borde
   vec2 b = p / uCuerpo; float q = length(b), z = sqrt(max(0.0, 1.0 - q * q)), cuerpo = smoothstep(1.03, 0.95, q), banda = 0.5 + 0.5 * sin(b.y * 15.0 + 1.6 * ru(vec2(atan(b.x, z + 0.01) * 2.0 - t * 0.12 + 20.0, b.y * 5.0 + 9.0))); banda = mix(smoothstep(0.25, 0.75, ru(b * 2.3 + vec2(-t * 0.05 + 5.0, 21.0))), banda, uBandas);
   vec2 an = mat2(0.94, -0.34, 0.34, 0.94) * b; float ra = length(vec2(an.x, an.y * 3.1)), aro = uAnillo * smoothstep(1.30, 1.42, ra) * smoothstep(2.45, 2.30, ra) * (0.55 + 0.45 * sin(ra * 21.0)) * (1.0 - 0.85 * smoothstep(0.05, 0.0, abs(ra - 2.0))) * (an.y > 0.0 ? 1.0 - cuerpo : 1.0);
-  float e = 0.16 + 1.0 * foco; col = col * e * (1.0 - cuerpo) + cuerpo * uLuz * (0.35 + 0.65 * banda) * (0.35 + 0.65 * z) * (0.45 + 0.55 * foco) + exp(-abs(q - 1.0) * 5.0) * uLuz * 0.35 * e; col = mix(col, uLuz * vec3(1.0, 0.96, 0.9) * (0.35 + 0.65 * foco), aro * 0.85);
+  float e = 0.16 + 1.0 * max(foco, 0.6 * uUne); col = col * e * (1.0 - cuerpo) + cuerpo * uLuz * (0.35 + 0.65 * banda) * (0.35 + 0.65 * z) * (0.45 + 0.55 * foco) + exp(-abs(q - 1.0) * 5.0) * uLuz * 0.35 * e; col = mix(col, uLuz * vec3(1.0, 0.96, 0.9) * (0.35 + 0.65 * foco), aro * 0.85);
   col = mix(col, uPunto * uBrillo * (exp(-r * r * uTam * uTam * 69000.0) * 1.3 + 0.10 * exp(-r * uTam * 165.0)) * (1.0 - uDia), uReal);   // a ojo desnudo: un punto que brilla más que las estrellas
   gl_FragColor = vec4(col * arriba * uFuerza, 1.0);
 }`;
@@ -89,7 +94,7 @@ export class Planetas {
   grupo = new THREE.Group(); private L: any[] = [];
   constructor(E: any) {
     this.grupo.name = "planetas"; for (const n of Object.keys(PLANETAS)) {
-      const q = PLANETAS[n], v = (a: number[]) => ({ value: new THREE.Vector3(a[0], a[1], a[2]) }), U: any = { uD: v([0, 1, 0]), uCola: v([1, 0, 0]), uTam: { value: .3 }, t: E.t, tDibujo: { value: null }, tRuido: { value: texturaRuido() }, uReal: { value: 0 }, uDia: { value: 0 }, uFuerza: { value: 1 }, uCuerpo: { value: q.cuerpo }, uIman: { value: q.iman }, uLuz: v(q.luz), uColaCol: v(q.cola), uPunto: v(q.punto), uBrillo: { value: q.brillo }, uBandas: { value: q.bandas }, uAnillo: { value: q.anillo }, uVec: v([0, -1, 0]), uVecCol: v([0, 0, 0]), uJunto: { value: 0 } };
+      const q = PLANETAS[n], v = (a: number[]) => ({ value: new THREE.Vector3(a[0], a[1], a[2]) }), U: any = { uD: v([0, 1, 0]), uCola: v([1, 0, 0]), uTam: { value: .3 }, t: E.t, tDibujo: { value: null }, tRuido: { value: texturaRuido() }, uReal: { value: 0 }, uDia: { value: 0 }, uFuerza: { value: 1 }, uCuerpo: { value: q.cuerpo }, uIman: { value: q.iman }, uLuz: v(q.luz), uColaCol: v(q.cola), uPunto: v(q.punto), uBrillo: { value: q.brillo }, uBandas: { value: q.bandas }, uAnillo: { value: q.anillo }, uVec: v([0, -1, 0]), uVecCol: v([0, 0, 0]), uJunto: { value: 0 }, uUne: { value: 0 } };
       const m = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2, 16, 16), new THREE.ShaderMaterial({ vertexShader: PLANETA_VS, fragmentShader: PLANETA_FS, uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
       m.frustumCulled = false; m.renderOrder = -59; m.name = n; m.visible = false; this.grupo.add(m); this.L.push({ n, m, U, q });
     }
@@ -103,5 +108,7 @@ export class Planetas {
     let uno = false; for (const o of this.L) { const U = o.U; o.m.visible = fuerza > .001 && !!o.dir && o.dir[1] > -.5; if (!o.m.visible) continue; if (!U.tDibujo.value) { if (uno) { o.m.visible = false; continue; } uno = true; U.tDibujo.value = dibujar(o.q, o.q.tam < .7 ? 256 : 512); }   // un dibujo por cuadro: sin tirón
       U.uFuerza.value = fuerza; U.uTam.value = Math.tan(Math.max(2, Math.min(45, tam)) * G) * o.q.tam; U.uReal.value = real; U.uDia.value = dia; }
   }
+  /** el que está conectado con otro se enciende aunque no se lo mire (bosque3d-espiral.ts) */
+  unir(k: (n: string) => number) { for (const o of this.L) o.U.uUne.value = k(o.n); }
   estado() { return this.L.map((o) => ({ n: o.n, t: o.q.t, dir: o.dir, visible: o.m.visible, junto: o.junto, baja: o.U.uTam.value * o.q.cuerpo * (o.q.anillo ? 1.5 : 1) })); }
 }

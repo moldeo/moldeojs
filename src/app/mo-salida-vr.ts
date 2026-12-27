@@ -132,16 +132,16 @@ export class moSalidaVR {
       for (const [n, v] of [["squeezestart", true], ["squeezeend", false]] as any[]) s.addEventListener(n, (e: any) => { this.agarra[e.inputSource.handedness == "left" ? 1 : 0] = v; });   // el botón del costado
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
       s.addEventListener("end", () => { this.sesion = null; this.manos.forEach((h) => h.z.apagar()); this.queHay = ""; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.guardado = null; this.repuesto = false; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; this.agarra = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
-      this.largos = 0; this.previo = 0; this.ritmo = 1; if (real) this.parejo(s);
-      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); const cada = (_t: number, f: any) => { if (this.sesion != s) return; if (this.previo && _t - this.previo > 1500 / (s.frameRate || 72)) this.largos++; if (this.previo && _t > this.previo && _t - this.previo < 500) this.ritmo += (Math.min(1, 1000 / (s.frameRate || 72) / (_t - this.previo)) - this.ritmo) * .02; this.previo = _t; try { this.leerManos(f); } catch (e) { console.error("manos:", e); return; } s.requestAnimationFrame(cada); }; s.requestAnimationFrame(cada); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
+      this.largos = 0; this.previo = 0; this.ritmo = 1; this.nitidez = 1; this.calculo = 0; this.parejo(s, real);
+      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); this.R.vr.setSession(s); const cada = (_t: number, f: any) => { if (this.sesion != s) return; if (this.previo && _t - this.previo > 1500 / (s.frameRate || 72)) this.largos++; if (this.previo && _t > this.previo && _t - this.previo < 500) this.ritmo += (Math.min(1, 1000 / (s.frameRate || 72) / (_t - this.previo)) - this.ritmo) * .02; this.previo = _t; try { this.leerManos(f); this.resolver(f); } catch (e) { console.error("manos:", e); return; } s.requestAnimationFrame(cada); }; s.requestAnimationFrame(cada); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
       s.requestReferenceSpace("local-floor").then((e: any) => { this.ref = e; seguir(true); }, () => s.requestReferenceSpace("local").then((e: any) => { this.ref = e; seguir(false); }));
     }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); if (this.boton2 && this.hayCuarto) { this.boton2.disabled = false; this.boton2.style.display = ""; } this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
   }
 
   /** en el cuarto de verdad un salto se nota mucho, porque las paredes no saltan (FCA 27-dic, #197). Mejor 72 cuadros parejos que 90 a medias, y menos detalle donde el ojo no mira */
-  private parejo(s: any) {
+  private parejo(s: any, real: boolean) {
     const L = s.supportedFrameRates ? Array.from(s.supportedFrameRates as any[]) : [], nada = () => 0; if (s.updateTargetFrameRate && L.indexOf(72) >= 0) { const k = s.updateTargetFrameRate(72); if (k && k.catch) k.catch(nada); }
-    let n = 0; const fov = () => { if (this.sesion != s) return; const b = s.renderState && s.renderState.baseLayer; if (b && "fixedFoveation" in b) { try { b.fixedFoveation = .7; } catch (e) { /* no lo da */ } } else if (!b && n++ < 20) setTimeout(fov, 100); }; setTimeout(fov, 100);
+    let n = 0; const fov = () => { if (this.sesion != s) return; const b = s.renderState && s.renderState.baseLayer; if (b && "fixedFoveation" in b) { try { b.fixedFoveation = real ? .7 : .5; } catch (e) { /* no lo da */ } } else if (!b && n++ < 20) setTimeout(fov, 100); }; setTimeout(fov, 100);
   }
   /** los planos del casco, dos veces por segundo; `cuartos` cambia sólo si el cuarto cambió (null = todavía no se sabe, [] = no hay escaneo) */
   private leer(f: any, ms: number) {
@@ -242,12 +242,19 @@ export class moSalidaVR {
   rayos(): any[] { return this.manos.map((h) => h.c.visible ? { de: new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld), hacia: new THREE.Vector3(0, 0, -1).transformDirection(h.c.matrixWorld) } : null); }
   /** un golpecito en el control de esa mano, si vibra */
   pulso(i: number) { for (const f of Array.from((this.sesion && this.sesion.inputSources) || []) as any[]) if ((f.handedness == "left") == (i == 1)) { const v = f.gamepad && f.gamepad.hapticActuators && f.gamepad.hapticActuators[0]; if (v && v.pulse) { const k = v.pulse(.5, 30); if (k && k.catch) k.catch(() => 0); } } }
+  /** cuánta resolución se usa, de .5 a 1: la baja quien dibuja si el casco no llega (bosque3d-vivero.ts). Se pide por cuadro, sin cortar la sesión · `calculo` = milisegundos de procesador por cuadro: si son pocos y no llega, frena la placa */
+  nitidez = 1; calculo = 0; puedeNitidez = false; private inicio = 0;
+  private resolver(f: any) {
+    const P = this.ref && f.getViewerPose ? f.getViewerPose(this.ref) : null; if (!P) return; for (const v of P.views) if (v.requestViewportScale) { this.puedeNitidez = true; v.requestViewportScale(Math.max(.5, Math.min(1, this.nitidez))); }
+  }
+  /** al empezar cada cuadro; `dibujar` lo cierra */
+  empieza() { this.inicio = performance.now(); }
   largo(i: number, metros: number, toca: boolean) { const h = this.manos[i]; if (h) { h.l.scale.z = metros; h.l.material.opacity = toca ? 1 : .35; } }
 
   /** después de moConsole.Draw: el mismo cuadro, ahora para los dos ojos */
   dibujar() {
-    const R = this.R; if (!this.presente()) return;
-    const L = this.lugar; this.lugar = null; if (L) { this.pasar(L, this.camara2); return; }
+    const R = this.R; if (!this.presente()) return; const fin = () => { if (this.inicio) this.calculo += (performance.now() - this.inicio - this.calculo) * .05; };
+    const L = this.lugar; this.lugar = null; if (L) { this.pasar(L, this.camara2); fin(); return; }
     const t = this.RM.m_RendererTarget, a = t.width / t.height; if (!this.malla || Math.abs(a - this.aspecto) > .001) this.armar(a);
     const m = this.malla.material as THREE.MeshBasicMaterial; if (m.map != t.texture) { m.map = t.texture; m.needsUpdate = true; }
     if (this.centrar) {
