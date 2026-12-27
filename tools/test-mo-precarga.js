@@ -14,7 +14,8 @@ const nodo = (attrs, inner) => ({
   getElementsByTagName: (t) => { const o = [], re = new RegExp(`<${t}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${t}>)`, "g"); let m; while ((m = re.exec(inner))) { o.push(nodo(m[1], m[2] || "")); } return o; },
 });
 global.DOMParser = class { parseFromString(s) { return nodo("", s); } };
-function nuevo() {
+function nuevo(search = "?precarga=1") {
+  global.window = { location: { search } };
   const mod = { exports: {} };
   new Function("module", "exports", "require", js)(mod, mod.exports, () => ({ moCacheBust: (u) => u }));
   const h = { vivos: 0, max: 0, pedidas: [], disco: {}, fallar: {} };
@@ -40,6 +41,10 @@ t("nunca más de seis a la vez y cada .cfg una sola vez", async () => {
   assert.strictEqual(h.max, 6);
   const cfg = h.pedidas.filter((u) => u.endsWith(".cfg")); assert.strictEqual(new Set(cfg).size, cfg.length);
 });
+t("sin precarga=1 en la URL todo sigue como siempre: de a una", async () => {
+  const h = nuevo("?role=player"); await h.leer("/m/a.mol"); await pausa(30);
+  assert.deepStrictEqual(h.pedidas, ["/m/a.mol"]); await h.leer("/m/cielo.cfg"); assert.strictEqual(h.pedidas.length, 2); assert.strictEqual(h.max, 1);
+});
 t("la segunda lectura va al server: se ve lo recién guardado", async () => {
   const h = nuevo(); await h.leer("/m/a.mol"); await h.leer("/m/cielo.cfg");
   h.disco["/m/cielo.cfg"] = "v2"; assert.strictEqual(await h.leer("/m/cielo.cfg"), "v2");
@@ -51,6 +56,12 @@ t("volver a abrir el .mol descarta lo adelantado", async () => {
 t("lo adelantado vence al minuto", async () => {
   const h = nuevo(), real = Date.now; await h.leer("/m/a.mol"); await pausa(80); h.disco["/m/cielo.cfg"] = "v2";
   Date.now = () => real() + 61000; try { assert.strictEqual(await h.leer("/m/cielo.cfg"), "v2"); } finally { Date.now = real; }
+});
+t("se entregan en el orden en que se piden, aunque bajen en otro o una falle", async () => {
+  const h = nuevo(), orden = []; h.fallar["/m/valle.cfg"] = 1; await h.leer("/m/a.mol");
+  const c = ["arbol_grande", "valle", "cielo", "erase"]; // el primero está al final de la cola
+  await Promise.all(c.map((x) => h.leer("/m/" + x + ".cfg").then(() => orden.push(x))));
+  assert.deepStrictEqual(orden, c); assert.ok(h.max <= 7, "a la vez " + h.max); // seis + el reintento de la que falló
 });
 t("si el adelanto falla, se pide de nuevo; si también falla, avisa", async () => {
   const h = nuevo(); h.fallar["/m/valle.cfg"] = 1; h.fallar["/m/cielo.cfg"] = 2; await h.leer("/m/a.mol");
