@@ -1,0 +1,88 @@
+/**
+ * Precarga de las .cfg de un proyecto.
+ *
+ * La consola inicia los objetos en orden y cada uno pide su .cfg recién cuando terminó el anterior: con 22 objetos y
+ * 0,18 s por pedido son ~4,5 s de espera con el procesador ocioso. Acá, al llegar el .mol, se piden las .cfg que nombra
+ * de a MO_PRECARGA_JUNTAS y quedan en memoria; el orden de inicio NO cambia, sólo encuentra el texto ya bajado.
+ *
+ * - De a pocas: el server limita los pedidos simultáneos por visitante (429).
+ * - Un uso por pieza y vence al minuto: en el editor, volver a cargar una .cfg la pide de nuevo.
+ * - Si la precarga de una pieza falla, se pide como siempre.
+ */
+import { HttpClient } from "@angular/common/http";
+import { moCacheBust } from "./mo-cache-bust";
+
+export const MO_PRECARGA_JUNTAS = 6;
+const VENCE_MS = 60000;
+
+interface Pieza {
+  largar: () => void;
+  texto: Promise<string>;
+  hasta: number;
+}
+
+const piezas = new Map<string, Pieza>();
+
+function pedir(http: HttpClient, url: string) {
+  return http.get(moCacheBust(url + "?rd=" + (Math.random() * 1000000000)), { responseType: "text" });
+}
+
+/** Nombres de .cfg que nombra un .mol: el 2.º dato de cada objeto (clase, configuración, etiqueta…), sin repetir. */
+export function moConfigsDelMol(mol: string): string[] {
+  const nombres: string[] = [];
+  const doc = new DOMParser().parseFromString(mol, "text/xml");
+  if (doc.getElementsByTagName("parsererror").length) { return nombres; }
+  Array.from(doc.getElementsByTagName("PARAM")).forEach((param) => {
+    if (param.getAttribute("type") !== "MOLDEOOBJECT") { return; }
+    Array.from(param.getElementsByTagName("VAL")).forEach((val) => {
+      const datos = val.getElementsByTagName("D");
+      const nombre = datos.length > 1 ? (datos[1].textContent || "").trim() : "";
+      if (nombre && nombres.indexOf(nombre) < 0) { nombres.push(nombre); }
+    });
+  });
+  return nombres;
+}
+
+function precargar(http: HttpClient, urlMol: string, mol: string) {
+  piezas.clear();
+  const base = urlMol.replace(/[^\/]*$/, "");
+  const cola: Pieza[] = [];
+  let enCurso = 0;
+  const seguir = () => {
+    while (enCurso < MO_PRECARGA_JUNTAS && cola.length) { cola.shift().largar(); }
+  };
+  moConfigsDelMol(mol).forEach((nombre) => {
+    const url = base + nombre + ".cfg";
+    let largada = false;
+    const pieza: Pieza = { largar: null, texto: null, hasta: Date.now() + VENCE_MS };
+    pieza.texto = new Promise<string>((ok, mal) => {
+      pieza.largar = () => {
+        if (largada) { return; }
+        largada = true;
+        enCurso++;
+        const fin = () => { enCurso--; seguir(); };
+        pedir(http, url).subscribe((t) => { ok(t); fin(); }, (e) => { mal(e); fin(); });
+      };
+    });
+    pieza.texto.catch(() => { /* la pide de nuevo quien la necesite */ });
+    piezas.set(url, pieza);
+    cola.push(pieza);
+  });
+  seguir();
+}
+
+/** Pide un archivo de texto; si es un .mol, adelanta sus .cfg; si es una .cfg adelantada, usa la que ya bajó. */
+export function moPedirTexto(http: HttpClient, url: string, listo: (texto: string) => void, falla: (error: any) => void) {
+  const directo = () => pedir(http, url).subscribe((texto) => {
+    if (/\.mol$/i.test(url)) {
+      try { precargar(http, url, texto); } catch (e) { console.warn("precarga de .cfg:", e); }
+    }
+    listo(texto);
+  }, falla);
+  const pieza = piezas.get(url);
+  piezas.delete(url);
+  if (!pieza || Date.now() > pieza.hasta) { directo(); return; }
+  pieza.largar();
+  // .then(a, b): un error DENTRO de listo no debe volver a pedir la pieza
+  pieza.texto.then(listo, directo);
+}
