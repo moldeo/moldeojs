@@ -105,11 +105,11 @@ export class Follaje {
     for (const q of this.S) { const D = q.L.array; q.A.forEach((h: any, i: number) => { const c = this.celda(h.p), en = c < 0; D[i * 3] = en ? 1 : this.sol[c]; D[i * 3 + 1] = en ? 1 : this.luna[c]; D[i * 3 + 2] = en ? 1 : this.cielo[c]; }); q.L.needsUpdate = true; } this.turno = 0;
   }
   /** cada cuadro. `cuanto` = follaje 0–1 · `nivel` = 0 cerca, 1, 2 lejos */
-  cuadro(dt: number, ahora: number, cuanto: number, nivel: number, E: any) {
+  cuadro(dt: number, ahora: number, cuanto: number, calidad: number, nivel: number, E: any) {
     const re = Math.max(0, Math.min(1, this.e.realista || 0)), f = Math.max(0, Math.min(1, cuanto * this.e.num("follaje", 0))); this.grupo.visible = f > .01 && re > .001; if (!this.grupo.visible) return;
     if (!this.armado) { if (this.desde < 0) this.desde = ahora; if (ahora - this.desde < 9000 && this.ramas.some((o) => !this.dibujo(o))) return; this.armar(); }
     this.alumbrar(E); if (this.cielo && this.luna) this.brota += (1 - this.brota) * Math.min(1, dt * .9);
-    const g = [1, .5, .22][Math.min(2, nivel)], ta = Math.max(.02, this.e.num("hoja_tamano", .2)), k = this.m.material.uniforms.uEsc.value / this.talla0; for (const q of this.S) { const x = q.k ? 1 : f * g; q.o.geometry.maxInstancedCount = Math.max(1, Math.floor(q.n * x)); q.U.uHoja.value = ta * k * (q.k ? 1.15 : 1 / Math.sqrt(g)); q.U.uTalla.value = k; q.U.uBrota.value = this.brota; }
+    const g = [1, .5, .22][Math.min(2, nivel)] * calidad, ta = Math.max(.02, this.e.num("hoja_tamano", .2)), k = this.m.material.uniforms.uEsc.value / this.talla0; for (const q of this.S) { const x = q.k ? 1 : f * g; q.o.geometry.maxInstancedCount = Math.max(1, Math.floor(q.n * x)); q.U.uHoja.value = ta * k * (q.k ? 1.15 : 1 / Math.sqrt(g)); q.U.uTalla.value = k; q.U.uBrota.value = this.brota; }
   }
   soltar() { for (const q of this.S) { q.o.geometry.dispose(); q.o.material.dispose(); } this.S = []; if (this.grupo.parent) this.grupo.parent.remove(this.grupo); }
 }

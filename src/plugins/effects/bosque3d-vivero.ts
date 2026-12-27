@@ -11,7 +11,13 @@ const PORTE: any = { grande: "gomero", mediano: "arbol", arbusto: "arbusto", ala
 export class Vivero {
   private M: any[] = []; private nacio: { [k: string]: number } = {}; private t = 0; private desde = 0;
   /** lo da bosque3d: el dibujo de la obra que cuelga de una rama (null = todavía no está) */
-  dibujo: (o: any, r: any) => any = () => null; follaje = 1;
+  dibujo: (o: any, r: any) => any = () => null; follaje = 1; calidad = 1; private reloj = 0;
+  /** si el casco no llega a sus cuadros, la copa se dibuja con menos hojas y más grandes; vuelve de a poco cuando sobra */
+  aliviar(dt: number, vr: any) {
+    if (!vr || !vr.presente || !vr.presente()) { this.calidad = 1; this.reloj = 0; return; } this.reloj += dt; const hay = this.M.some((m) => m.hojas && m.hojas.grupo.visible);
+    if (hay && this.reloj > 4) this.calidad = Math.max(.35, Math.min(1, this.calidad + (vr.ritmo < .85 ? -.10 : vr.ritmo > .97 ? .012 : 0) * dt));
+    const R: any = this.especies(), n = Object.keys(R)[0]; vr.nota = "real " + (n ? R[n].realista || 0 : 0) + " hojas " + (hay ? (this.follaje * this.calidad).toFixed(2) : 0);
+  }
   constructor(private escena: any) {}
   especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
   /** cambia cuando nace una especie o termina de crecer un individuo: ahí se rehace el bosque, una vez */
@@ -61,7 +67,7 @@ export class Vivero {
   /** cada cuadro: crecen al aparecer, y de lejos se dibujan con menos hebras */
   cuadro(dt: number, cam: any) {
     this.t += dt; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), v = new THREE.Vector3(), R = this.escena.texturas.relieve;
-    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + (l < 14 ? 0 : l < 22 ? 1 : 2)); if (m.o.visible && m.hojas) m.hojas.cuadro(dt, this.t * 1000, this.follaje, l < 12 ? 0 : l < 24 ? 1 : 2, this.escena.entorno); }
+    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + (l < 14 ? 0 : l < 22 ? 1 : 2)); if (m.o.visible && m.hojas) m.hojas.cuadro(dt, this.t * 1000, this.follaje, this.calidad, l < 12 ? 0 : l < 24 ? 1 : 2, this.escena.entorno); }
   }
   estado() { return { plantas: this.M.length, visibles: this.M.filter((m) => m.o.visible).length, especies: Object.keys(this.especies()), quieto: this.quieto() }; }
 }
