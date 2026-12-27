@@ -5,9 +5,14 @@
  * 0,18 s por pedido son ~4,5 s de espera con el procesador ocioso. Acá, al llegar el .mol, se piden las .cfg que nombra
  * de a MO_PRECARGA_JUNTAS y quedan en memoria; el orden de inicio NO cambia, sólo encuentra el texto ya bajado.
  *
+ * APAGADA salvo que la URL del player traiga `precarga=1`: hay proyectos cuyo arranque depende de la demora de la red (con la
+ * precarga, Bosque_Forest, L10_Bajorrelieve y L11_Memoria se ven distintos). Encenderla sólo donde se comparó el dibujo.
+ *
  * - De a pocas: el server limita los pedidos simultáneos por visitante (429).
  * - Un uso por pieza y vence al minuto: en el editor, volver a cargar una .cfg la pide de nuevo.
  * - Si la precarga de una pieza falla, se pide como siempre.
+ * - Se ENTREGAN en el orden en que se piden: los recursos (cámara, recorte de persona) piden su .cfg antes que las capas y
+ *   crean texturas que las capas buscan por nombre; si la capa se adelanta, no la encuentra (espejo/01_Recorte).
  */
 import { HttpClient } from "@angular/common/http";
 import { moCacheBust } from "./mo-cache-bust";
@@ -17,11 +22,17 @@ const VENCE_MS = 60000;
 
 interface Pieza {
   largar: () => void;
+  apurar: () => void;
   texto: Promise<string>;
   hasta: number;
 }
 
 const piezas = new Map<string, Pieza>();
+let entregaAnterior: Promise<void> = Promise.resolve();
+
+export function moPrecargaActiva(): boolean {
+  return new URLSearchParams(window.location.search).get("precarga") === "1";
+}
 
 function pedir(http: HttpClient, url: string) {
   return http.get(moCacheBust(url + "?rd=" + (Math.random() * 1000000000)), { responseType: "text" });
@@ -53,17 +64,18 @@ function precargar(http: HttpClient, urlMol: string, mol: string) {
   };
   moConfigsDelMol(mol).forEach((nombre) => {
     const url = base + nombre + ".cfg";
-    let largada = false;
-    const pieza: Pieza = { largar: null, texto: null, hasta: Date.now() + VENCE_MS };
+    const pieza: Pieza = { largar: null, apurar: null, texto: null, hasta: Date.now() + VENCE_MS };
     pieza.texto = new Promise<string>((ok, mal) => {
       pieza.largar = () => {
-        if (largada) { return; }
-        largada = true;
         enCurso++;
         const fin = () => { enCurso--; seguir(); };
         pedir(http, url).subscribe((t) => { ok(t); fin(); }, (e) => { mal(e); fin(); });
       };
     });
+    pieza.apurar = () => {
+      const i = cola.indexOf(pieza);
+      if (i > 0) { cola.splice(i, 1); cola.unshift(pieza); }
+    };
     pieza.texto.catch(() => { /* la pide de nuevo quien la necesite */ });
     piezas.set(url, pieza);
     cola.push(pieza);
@@ -73,16 +85,23 @@ function precargar(http: HttpClient, urlMol: string, mol: string) {
 
 /** Pide un archivo de texto; si es un .mol, adelanta sus .cfg; si es una .cfg adelantada, usa la que ya bajó. */
 export function moPedirTexto(http: HttpClient, url: string, listo: (texto: string) => void, falla: (error: any) => void) {
-  const directo = () => pedir(http, url).subscribe((texto) => {
-    if (/\.mol$/i.test(url)) {
+  const directo = (fin?: () => void) => pedir(http, url).subscribe((texto) => {
+    if (/\.mol$/i.test(url) && moPrecargaActiva()) {
       try { precargar(http, url, texto); } catch (e) { console.warn("precarga de .cfg:", e); }
     }
-    listo(texto);
-  }, falla);
+    try { listo(texto); } finally { if (fin) { fin(); } }
+  }, (error) => {
+    try { falla(error); } finally { if (fin) { fin(); } }
+  });
   const pieza = piezas.get(url);
   piezas.delete(url);
   if (!pieza || Date.now() > pieza.hasta) { directo(); return; }
-  pieza.largar();
-  // .then(a, b): un error DENTRO de listo no debe volver a pedir la pieza
-  pieza.texto.then(listo, directo);
+  pieza.apurar();
+  const turno = entregaAnterior;
+  entregaAnterior = new Promise<void>((fin) => {
+    // la siguiente espera a que ésta se entregue (o a que se vuelva a pedir, si falló)
+    turno.then(() => pieza.texto).then(
+      (texto) => { try { listo(texto); } finally { fin(); } },
+      () => { directo(fin); });
+  });
 }
