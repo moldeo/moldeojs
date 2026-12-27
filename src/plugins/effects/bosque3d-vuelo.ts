@@ -2,28 +2,33 @@
  * EL ÁGUILA (FCA 27-dic-2026, #208: «la idea de la vista de águila era ver esos mismos árboles sólo desde una cierta altura»; #207: «literalmente, sobrevolar»).
  * No es otra escena: es la misma persona en el mismo bosque, levantada `alza` metros. Los árboles, las obras y los nombres siguen siendo los mismos.
  * Para que no maree: sube y baja derecho y con suavidad, la velocidad crece y se corta de a poco y es proporcional a la altura (de más alto, el suelo pasa igual de lento), y el piso no la mece: arriba la altura es fija.
- * El planeta con sus islas es otra cosa y queda aparte (bosque3d-aguila.ts).
+ * Más arriba no hay otra pantalla: la misma altura sigue hasta ver el planeta entero (bosque3d-aguila.ts). Se sube y se baja por proporción, no por metros: cada segundo se está una vez y media más lejos.
  */
-const MIN = 4, MAX = 42;
+const MIN = 4, MAX = 42, CIELO = 260, PLANETA = 235, Z = 5;
 export class Vuelo {
   va = false; /** metros sobre el lugar donde se estaría parado */ alza = 0; private ida: any = null; private vx = 0; private vz = 0; private vy = 0;
   constructor(private B: any) {}
-  /** en el aire, aunque ya esté bajando */
-  get arriba(): boolean { return this.va || this.alza > .01; }
-  /** a cuánto sube: que entren el árbol más alto y sus vecinos */
+  /** adónde va, o dónde está */
+  get meta(): number { return this.ida ? this.ida.b : this.alza; }
+  /** arriba de todo: se está con el planeta más que con el bosque */
+  get lejos(): boolean { return this.va && this.meta > 66; }
+  /** en pantalla, hacia dónde mira a esta altura: al frente en el suelo, a las copas desde el aire, y arriba al centro del planeta */
+  get inclina(): number { const h = this.alza, s = (a: number, b: number) => { const k = Math.max(0, Math.min(1, (h - a) / (b - a))); return k * k * (3 - 2 * k); }; return .12 - .74 * s(0, 14) - .58 * s(14, 42) + .58 * s(74, 135); }
+  /** a cuánto sube el águila: que entren el árbol más alto y sus vecinos */
   private get techo(): number { return Math.max(9, Math.min(MAX * .7, Math.max(...this.B.T.map((o: any) => o.A ? o.A.alto : 0)) * 1.7)); }
-  private a(h: number) { const q = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? .01 : 1; this.ida = { a: this.alza, b: h, u: 0, T: Math.max(1.6, Math.min(4.5, Math.abs(h - this.alza) / 4)) * q }; this.vy = 0; }
-  subir() { if (this.va || !this.B.T.length) return; this.va = true; this.vx = this.vz = 0; this.a(this.techo); }
+  private a(h: number) { const q = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? .01 : 1; this.ida = { a: Math.log(this.alza + Z), b: h, u: 0, T: Math.max(1.6, Math.min(8, Math.abs(Math.log((h + Z) / (this.alza + Z))) * 2.4)) * q }; this.vy = 0; }
+  /** `planeta`: hasta verlo entero; si no, sobre los árboles */
+  subir(planeta = false) { if (!this.B.T.length) return; if (!this.va) this.vx = this.vz = 0; else if (this.lejos == planeta) return; this.va = true; this.a(planeta ? PLANETA : this.techo); }
   bajar() { if (!this.va) return; this.va = false; this.a(0); }
   /** sin animación: cuando la persona aparece en otro lado */
   posar() { this.va = false; this.alza = this.vx = this.vz = this.vy = 0; this.ida = null; }
-  /** la altura de este cuadro. `sube` = -1 a 1 */
+  /** la altura de este cuadro. `sube` = -1 a 1: la persona siempre puede tomar el mando */
   altura(dt: number, sube: number) {
-    const i = this.ida; if (i) { i.u = Math.min(1, i.u + dt / i.T); const s = i.u * i.u * i.u * (i.u * (i.u * 6 - 15) + 10); this.alza = i.a + (i.b - i.a) * s; if (i.u >= 1) this.ida = null; return; }
-    if (!this.va) { this.alza = 0; return; } this.vy += (sube * (1.5 + .22 * this.alza) - this.vy) * (1 - Math.exp(-dt * 3)); this.alza = Math.max(MIN, Math.min(MAX, this.alza + this.vy * dt));
+    const i = this.ida; if (i && !(this.va && sube)) { i.u = Math.min(1, i.u + dt / i.T); const s = i.u * i.u * i.u * (i.u * (i.u * 6 - 15) + 10), b = Math.log(i.b + Z); this.alza = i.u >= 1 ? i.b : Math.exp(i.a + (b - i.a) * s) - Z; if (i.u >= 1) this.ida = null; return; }
+    this.ida = null; if (!this.va) { this.alza = 0; return; } this.vy += (sube * .42 - this.vy) * (1 - Math.exp(-dt * 3)); this.alza = Math.max(MIN, Math.min(this.B.aguila.puede ? CIELO : MAX, (this.alza + Z) * Math.exp(this.vy * dt) - Z));
   }
   /** cuánto se avanza en este cuadro: `av` y `la` = palanca, `g` = hacia dónde mira */
   paso(dt: number, av: number, la: number, g: number): [number, number] {
-    const v = 1.2 + .34 * this.alza, q = 1 - Math.exp(-dt * 2.5); this.vx += ((-Math.sin(g) * av + Math.cos(g) * la) * v - this.vx) * q; this.vz += ((-Math.cos(g) * av - Math.sin(g) * la) * v - this.vz) * q; return [this.vx * dt, this.vz * dt];
+    const v = 1.5 + .45 * this.alza, q = 1 - Math.exp(-dt * 2.5); this.vx += ((-Math.sin(g) * av + Math.cos(g) * la) * v - this.vx) * q; this.vz += ((-Math.cos(g) * av - Math.sin(g) * la) * v - this.vz) * q; const x = this.vx * dt, z = this.vz * dt, A = this.B.aguila; A.mover(x, z); return A.llena ? [0, 0] : [x, z];
   }
 }

@@ -78,7 +78,7 @@ vec3 forma(vec3 P, float px) { vec3 d = normalize(P); float h = altura(d, px).x;
 const VS = (T: string) => T + `uniform float uT, uPx, uPunto; uniform vec3 uOjo; attribute vec3 A, B; attribute vec2 n; varying vec3 vP, vW; varying float nace;
 void main() { float k = clamp((uT - n.x) / 0.7, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k); nace = 1.0 - k; vec3 P = position; vP = P; float px = max(1e-6, distance(uOjo, normalize(P)) * uPx); vec3 w = forma(P, px); if (k < 1.0) w = mix(0.5 * (forma(A, px) + forma(B, px)), w, k);   // nace en el medio de sus dos madres y va a su lugar
   vW = w; gl_Position = projectionMatrix * modelViewMatrix * vec4(w, 1.0); gl_PointSize = uPunto * mix(1.0, 2.6, nace) * clamp(2.6 - 0.10 * n.y, 0.7, 2.6); }`;
-const FS = (T: string, NP: number) => T + `uniform float uPx, uVer; uniform vec3 uSol, uOjo; varying vec3 vP, vW; varying float nace;
+const FS = (T: string, NP: number) => T + `uniform float uPx, uVer, uK; uniform vec3 uSol, uOjo; varying vec3 vP, vW; varying float nace;
 void main() {
   vec3 d = normalize(vP), V = uOjo - vW; float l = length(V); V /= l; if (uVer > 1.5) { vec2 q = gl_PointCoord - 0.5; if (dot(q, q) > 0.25) discard; }
   vec4 h = altura(d, max(1e-7, l * uPx)); bool mar = uTipo < 1.5 && h.x < 0.0; vec3 g = h.yzw - d * dot(h.yzw, d), N0 = d; if (uRed < 0.985) { N0 = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(N0, d) < 0.0) N0 = -N0; N0 = normalize(mix(N0, d, smoothstep(0.75, 0.985, uRed))); }
@@ -91,8 +91,8 @@ void main() {
   float s = dot(N, uSol), luz = max(0.0, s) * smoothstep(-0.12, 0.10, dot(d, uSol)); vec3 col = c * (vec3(2.7, 2.5, 2.2) * luz + vec3(0.10, 0.13, 0.19));
   if (mar) col += vec3(1.0, 0.85, 0.6) * pow(max(0.0, dot(normalize(uSol + V), N0)), 420.0) * 0.6 * luz; bool aire = uTipo < 1.5 || uTipo > 2.5; vec3 ca = uTipo > 2.5 ? vec3(0.75, 0.42, 0.26) : vec3(0.28, 0.48, 0.85);
   if (aire) { float dia = smoothstep(-0.25, 0.35, dot(d, uSol)), bo = pow(1.0 - max(0.0, dot(d, V)), 3.0); col = mix(col, ca * dia, max(0.55 * bo, 0.65 * (1.0 - exp(-l * 1.6)) * smoothstep(0.6, 0.0, length(uOjo) - 1.0))); }
-  if (uVer > 0.5) { col = mix(c * 2.0 + 0.10, vec3(1.0, 0.85, 0.5), 0.75 * nace) * (0.35 + 0.65 * smoothstep(-0.3, 0.6, dot(d, uSol))); gl_FragColor = vec4(col, 1.0); return; }
-  col = col / (1.0 + 0.32 * col); gl_FragColor = vec4(pow(col, vec3(0.80)), 1.0); }`;
+  if (uVer > 0.5) { col = mix(c * 2.0 + 0.10, vec3(1.0, 0.85, 0.5), 0.75 * nace) * (0.35 + 0.65 * smoothstep(-0.3, 0.6, dot(d, uSol))); gl_FragColor = vec4(col, uK); return; }
+  col = col / (1.0 + 0.32 * col); gl_FragColor = vec4(pow(col, vec3(0.80)), uK); }`;
 const BASES = ["icosaedro", "octaedro", "cubo"], V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), HALO_FS = "precision highp float;uniform vec3 uOjo,uSol,c;varying vec3 w;void main(){vec3 d=normalize(w-uOjo);float b=dot(uOjo,d);vec3 q=uOjo-b*d;float r=length(q),h=exp(-max(0.,r-1.)*26.);float den=1.-smoothstep(1.12,1.32,length(uOjo));vec3 z=normalize(uOjo);float al=max(0.,dot(d,z));h=mix(h,.55+.75*exp(-al*5.),den);float s=smoothstep(-.35,.5,mix(dot(normalize(q),uSol),dot(z,uSol),den));gl_FragColor=vec4(c*h*s*.85,1.);}";
 export interface moIsla { alto: number; color: number; }
 /** el planeta, de radio 1, en `grupo`. Quien lo usa le dice cada cuadro desde dónde se lo mira */
@@ -102,7 +102,7 @@ export class Planeta {
   private I: Uint32Array; private IL: Uint32Array; private n2: Float32Array; private a: any = {}; private M: any[]; private negro: any; private halo: any; private hace: any = null; private enPlaca = 0; private umbral = 1; private otra = false; private k = ""; private ult = V3(9, 9, 9); private ultT = 0; private ojo = V3(0, 0, 3); private medir: any = null;
   constructor(public islas: moIsla[], cabe = 260000) {
     const NP = Math.max(1, islas.length), T = TERRENO(NP), G = this.G = new Geodesica(BASES[0], cabe, cabe * 2), t = tabla();
-    this.U = { tR: { value: t }, uTipo: { value: 0 }, uRel: { value: 1 }, uRed: { value: 1 }, uCol: { value: -1 }, uP: { value: [] }, uQ: { value: [] }, uT: { value: 0 }, uPx: { value: .001 }, uSol: { value: V3(.55, .45, .7).normalize() }, uVer: { value: 0 }, uOjo: { value: this.ojo }, uPunto: { value: 2 } };
+    this.U = { tR: { value: t }, uTipo: { value: 0 }, uRel: { value: 1 }, uRed: { value: 1 }, uCol: { value: -1 }, uP: { value: [] }, uQ: { value: [] }, uT: { value: 0 }, uPx: { value: .001 }, uSol: { value: V3(.55, .45, .7).normalize() }, uVer: { value: 0 }, uOjo: { value: this.ojo }, uPunto: { value: 2 }, uK: { value: 1 } };
     this.I = new Uint32Array(G.maxT * 3); this.IL = new Uint32Array(G.maxT * 3); this.n2 = new Float32Array(G.maxV * 2);
     const din = (x: any) => { x.setUsage(THREE.DynamicDrawUsage); return x; }, AB = din(new THREE.InterleavedBuffer(G.M, 6)), A: any = this.a = { P: din(new THREE.BufferAttribute(G.P, 3)), N: din(new THREE.BufferAttribute(this.n2, 2)), AB, i: [this.I, this.IL, new Uint32Array(G.maxV)].map((x) => din(new THREE.BufferAttribute(x, 1))) };
     const con = (i: any) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", A.P); g.setAttribute("n", A.N); g.setAttribute("A", new THREE.InterleavedBufferAttribute(AB, 3, 0)); g.setAttribute("B", new THREE.InterleavedBufferAttribute(AB, 3, 3)); g.setIndex(i); g.setDrawRange(0, 0); return g; };
@@ -119,6 +119,13 @@ export class Planeta {
   }
   /** radio del suelo en la dirección `d`: la misma cuenta que dibuja, leyendo un punto de la placa */
   suelo(R: any, d: any): number { const m = this.medir, v = R.getRenderTarget(); m.u.p.value.copy(d); R.setRenderTarget(m.rt); R.render(m.e, m.c); R.readRenderTargetPixels(m.rt, 0, 0, 1, 1, m.b); R.setRenderTarget(v); return m.b[0]; }
+  /** `k` = cuánto se ve, sobre lo que ya está dibujado: 1 = macizo, y entonces va primero, como cualquier cuerpo */
+  fundir(k: number) {
+    this.U.uK.value = this.k1 = k; const t = k < 1; for (const m of this.M.concat(this.negro)) { m.material.transparent = t; m.renderOrder = (t ? 19 : -1000) - (m == this.negro ? 1 : 0) * .1; if (!m.userData.f) { m.userData.f = 1; m.onBeforeRender = (R: any) => { if (this.k1 < 1 && m == this.M[this.dibujo]) R.clearDepth(); }; } } this.halo.renderOrder = t ? 19.1 : -50; this.grupo.visible = k > 0;
+  }
+  private k1 = 1;
+  /** las estrellas, alrededor del ojo `o` y no del planeta. `l` = a cuántos radios · `v` = cuánto se ven */
+  alrededor(o: any, l: number, v: number) { if (!this.cielo) return; this.cielo.position.copy(o); this.cielo.scale.setScalar(l / 90); this.cielo.visible = v > .01; this.cielo.material.transparent = true; this.cielo.material.opacity = v; this.cielo.renderOrder = -55; }
   /** las estrellas de fondo, cuando no las pone mirar() */
   conCielo(si: boolean) { if (!this.cielo) this.cielo = this.estrellas(); this.cielo.visible = si; }
   private estrellas(): any { const p: number[] = [], a = ((s) => () => (s = s * 16807 % 2147483647) / 2147483647)(7); for (let i = 0; i < 1400; i++) { const z = a() * 2 - 1, t = a() * 6.283, q = Math.sqrt(1 - z * z); p.push(q * Math.cos(t) * 90, z * 90, q * Math.sin(t) * 90); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); const e = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8fa3b5, size: 1.3, sizeAttenuation: false, depthWrite: false })); e.name = "estrellas"; this.grupo.add(e); return e; }
@@ -131,7 +138,7 @@ export class Planeta {
   /** cada cuadro. `ojo` = desde dónde se mira, en radios · `px` = cuánto mide un punto de la imagen a distancia 1 · `alto` = altura sobre el suelo */
   cuadro(ojo: any, px: number, alto: number, piso: number, t: number) {
     const U = this.U; this.ojo.copy(ojo); U.uPx.value = px; U.uT.value = t; U.uTipo.value = this.tipo; U.uVer.value = this.dibujo; this.M.forEach((m, i) => m.visible = i == this.dibujo); this.negro.visible = this.dibujo > 0;
-    this.halo.visible = this.tipo != 2 && U.uRed.value > .97 && this.generaciones > 5; const c = this.halo.material.uniforms.c.value; if (this.tipo == 3) c.set(.85, .45, .25); else c.set(.3, .5, .95);
+    this.halo.visible = this.tipo != 2 && U.uRed.value > .97 && this.generaciones > 5; const c = this.halo.material.uniforms.c.value; if (this.tipo == 3) c.set(.85, .45, .25); else c.set(.3, .5, .95); if (this.k1 < 1) c.multiplyScalar(this.k1);
     if (this.G.base != BASES[this.base]) { this.hace = null; this.enPlaca = 0; this.umbral = 1; this.G.sembrar(BASES[this.base]); }
     const k = [this.base, this.dibujo, Math.round(this.generaciones), this.detalle, U.uRed.value, this.tope].join(), va = this.detalle && this.ult.distanceTo(ojo) / Math.max(.004, alto) > .05;
     if (!this.hace && (k != this.k || va || this.otra) && performance.now() - this.ultT > 60) { this.k = k; this.ult.copy(ojo); this.ultT = performance.now(); this.hace = this.rehacer(piso); }
@@ -146,7 +153,7 @@ export class Planeta {
   const us = new Uint8Array(G.nv), ip = this.a.i[2].array; let m = 0, gm = 0, k = 0; for (let i = 0; i < h; i++) { if ((i & 4095) == 0) yield; const v = I[i]; if (!us[v]) { us[v] = 1; ip[m++] = v; if (G.G[v] > gm) gm = G.G[v]; } } if (ver == 1) for (let i = 0; i < h; i += 3) { if (i % 3072 == 0) yield; const a = I[i], b = I[i + 1], d = I[i + 2]; if (a < b) { IL[k++] = a; IL[k++] = b; } if (b < d) { IL[k++] = b; IL[k++] = d; } if (d < a) { IL[k++] = d; IL[k++] = a; } }
   // las nuevas nacen ahora, cuando se las va a ver; a la placa van sólo ellas
   const T = this.U.uT.value; for (let i = n0; i < G.nv; i++) { this.n2[i * 2] = G.N[i] < 0 ? -9 : T; this.n2[i * 2 + 1] = G.G[i]; } yield;
-  const A = this.a, pone = (a: any, o: number, n: number) => { if (n > 0) { a.updateRange.offset = o; a.updateRange.count = n; a.needsUpdate = true; } }, d = G.nv - n0; pone(A.P, n0 * 3, d * 3); pone(A.N, n0 * 2, d * 2); pone(A.AB, n0 * 6, d * 6); this.enPlaca = G.nv; pone(A.i[ver], 0, [h, k, m][ver]); if (ver) pone(A.i[0], 0, h); this.M[0].geometry.setDrawRange(0, h); this.M[1].geometry.setDrawRange(0, k); this.M[2].geometry.setDrawRange(0, m);
+  const A = this.a, pone = (a: any, o: number, n: number) => { if (n > 0) { const u = a.updateRange; if (u.count > 0) { const f = Math.max(o + n, u.offset + u.count); o = Math.min(o, u.offset); n = f - o; } u.offset = o; u.count = n; a.needsUpdate = true; }   /* si lo anterior todavía no se subió (no se dibujó), se suben los dos */ }, d = G.nv - n0; pone(A.P, n0 * 3, d * 3); pone(A.N, n0 * 2, d * 2); pone(A.AB, n0 * 6, d * 6); this.enPlaca = G.nv; pone(A.i[ver], 0, [h, k, m][ver]); if (ver) pone(A.i[0], 0, h); this.M[0].geometry.setDrawRange(0, h); this.M[1].geometry.setDrawRange(0, k); this.M[2].geometry.setDrawRange(0, m);
   const n = h / 3; if (this.detalle) { const u = this.umbral; this.umbral = n > this.tope ? u * Math.max(1.05, Math.sqrt(n / this.tope) * 1.04) : n < this.tope * .68 && u > 1 ? Math.max(1, u * .93) : u; this.otra = u != this.umbral; } else this.otra = false; this.info = { particulas: m, triangulos: n, generacion: gm, nuevas: d }; this.listas++;
   }
   soltar() { for (const x of this.M.concat(this.negro, this.halo, this.cielo || [])) { x.geometry.dispose(); x.material.dispose(); } this.U.tR.value.dispose(); this.medir.rt.dispose(); this.medir.q.geometry.dispose(); this.medir.q.material.dispose(); if (this.grupo.parent) this.grupo.parent.remove(this.grupo); }
