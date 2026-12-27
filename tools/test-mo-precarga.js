@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Test de src/app/mo-precarga.ts (las .cfg de un proyecto se piden de a seis).   node tools/test-mo-precarga.js
+ * Test de src/app/mo-precarga.ts (las .cfg de un proyecto se piden de a cuatro).   node tools/test-mo-precarga.js
  * Sin navegador: http y DOMParser de mentira; el .mol es el REAL de L07_Paisaje.
  */
 const fs = require("fs"), path = require("path"), assert = require("assert");
@@ -35,10 +35,10 @@ t("lee del .mol los nombres, sin repetir", async () => {
   assert.ok(c.includes("cielo") && c.includes("arbol_grande") && c.includes("erase"));
   assert.strictEqual(new Set(c).size, c.length);
 });
-t("nunca más de seis a la vez y cada .cfg una sola vez", async () => {
+t("nunca más de cuatro a la vez y cada .cfg una sola vez", async () => {
   const h = nuevo(); await h.leer("/m/a.mol");
   for (const c of h.M.moConfigsDelMol(MOL)) { assert.strictEqual(await h.leer("/m/" + c + ".cfg"), "v1"); }
-  assert.strictEqual(h.max, 6);
+  assert.strictEqual(h.max, 4);
   const cfg = h.pedidas.filter((u) => u.endsWith(".cfg")); assert.strictEqual(new Set(cfg).size, cfg.length);
 });
 t("sin precarga=1 en la URL todo sigue como siempre: de a una", async () => {
@@ -61,7 +61,7 @@ t("se entregan en el orden en que se piden, aunque bajen en otro o una falle", a
   const h = nuevo(), orden = []; h.fallar["/m/valle.cfg"] = 1; await h.leer("/m/a.mol");
   const c = ["arbol_grande", "valle", "cielo", "erase"]; // el primero está al final de la cola
   await Promise.all(c.map((x) => h.leer("/m/" + x + ".cfg").then(() => orden.push(x))));
-  assert.deepStrictEqual(orden, c); assert.ok(h.max <= 7, "a la vez " + h.max); // seis + el reintento de la que falló
+  assert.deepStrictEqual(orden, c); assert.ok(h.max <= 5, "a la vez " + h.max); // cuatro + el reintento de la que falló
 });
 t("si el adelanto falla, se pide de nuevo; si también falla, avisa", async () => {
   const h = nuevo(); h.fallar["/m/valle.cfg"] = 1; h.fallar["/m/cielo.cfg"] = 2; await h.leer("/m/a.mol");

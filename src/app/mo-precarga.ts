@@ -8,7 +8,8 @@
  * APAGADA salvo que la URL del player traiga `precarga=1`: hay proyectos cuyo arranque depende de la demora de la red.
  * Encenderla donde se comparó el dibujo ya terminado (hay escenas que crecen: una foto temprana parece distinta).
  *
- * - De a pocas: el server limita los pedidos simultáneos por visitante (429).
+ * - De a cuatro: el server corta a 16 pedidos simultáneos por visitante (429) y las imágenes no se reintentan. De a seis, dos
+ *   personas con la misma conexión perdían imágenes; de a cuatro no, y tarda lo mismo (medido 27-dic-2026).
  * - Un uso por pieza y vence al minuto: en el editor, volver a cargar una .cfg la pide de nuevo.
  * - Si la precarga de una pieza falla, se pide como siempre.
  * - Se ENTREGAN en el orden en que se piden: los recursos (cámara, recorte de persona) piden su .cfg antes que las capas y
@@ -17,7 +18,7 @@
 import { HttpClient } from "@angular/common/http";
 import { moCacheBust } from "./mo-cache-bust";
 
-export const MO_PRECARGA_JUNTAS = 6;
+export const MO_PRECARGA_JUNTAS = 4;
 const VENCE_MS = 60000;
 
 interface Pieza {
