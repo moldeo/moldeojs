@@ -97,7 +97,7 @@ const BASES = ["icosaedro", "octaedro", "cubo"], V3 = (x: number, y: number, z: 
 export interface moIsla { alto: number; color: number; }
 /** el planeta, de radio 1, en `grupo`. Quien lo usa le dice cada cuadro desde dónde se lo mira */
 export class Planeta {
-  grupo: any = new THREE.Group(); G: Geodesica; U: any; lugares: any[] = []; info: any = null; peor = 0; listas = 0;
+  grupo: any = new THREE.Group(); G: Geodesica; U: any; lugares: any[] = []; info: any = null; private piso = 1; private t = 0; private cielo: any = null; peor = 0; listas = 0;
   tipo = 0; dibujo = 0; base = 0; generaciones = 26; detalle = true; tope = 66000; ms = 3;
   private I: Uint32Array; private IL: Uint32Array; private n2: Float32Array; private a: any = {}; private M: any[]; private negro: any; private halo: any; private hace: any = null; private enPlaca = 0; private umbral = 1; private otra = false; private k = ""; private ult = V3(9, 9, 9); private ultT = 0; private ojo = V3(0, 0, 3); private medir: any = null;
   constructor(public islas: moIsla[]) {
@@ -119,6 +119,13 @@ export class Planeta {
   }
   /** radio del suelo en la dirección `d`: la misma cuenta que dibuja, leyendo un punto de la placa */
   suelo(R: any, d: any): number { const m = this.medir, v = R.getRenderTarget(); m.u.p.value.copy(d); R.setRenderTarget(m.rt); R.render(m.e, m.c); R.readRenderTargetPixels(m.rt, 0, 0, 1, 1, m.b); R.setRenderTarget(v); return m.b[0]; }
+  private estrellas(): any { const p: number[] = [], a = ((s) => () => (s = s * 16807 % 2147483647) / 2147483647)(7); for (let i = 0; i < 1400; i++) { const z = a() * 2 - 1, t = a() * 6.283, q = Math.sqrt(1 - z * z); p.push(q * Math.cos(t) * 90, z * 90, q * Math.sin(t) * 90); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); const e = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8fa3b5, size: 1.3, sizeAttenuation: false, depthWrite: false })); e.name = "estrellas"; this.grupo.add(e); return e; }
+  /** la cámara a `h` radios sobre la dirección `d`, con `no` = hacia dónde es adelante. Arriba mira al centro; al bajar levanta la vista hacia el horizonte. `al` = alto de la imagen */
+  mirar(R: any, c: any, d: any, no: any, h: number, dt: number, al: number) {
+    const q = h < 1 ? this.suelo(R, d) : 1; this.piso += (q - this.piso) * Math.min(1, dt * 7); if (this.piso + h < q + .002) this.piso = q + .002 - h; const ojo = d.clone().multiplyScalar(this.piso + h), k = 1 - Math.min(1, Math.max(0, (h - .02) / .5)), b = k * k * (3 - 2 * k) * 1.27, U = this.U, pr = R.getPixelRatio();
+    c.near = Math.max(.0004, h * .12); c.position.copy(ojo); c.up.copy(no).multiplyScalar(Math.cos(b)).addScaledVector(d, Math.sin(b)); c.lookAt(ojo.clone().addScaledVector(d, -Math.cos(b)).addScaledVector(no, Math.sin(b))); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
+    U.uSol.value.copy(d).multiplyScalar(.75).add(no.clone().cross(d).multiplyScalar(.55)).addScaledVector(no, .4 - .75 * b).normalize(); U.uPunto.value = 2.3 * pr; if (!this.cielo) this.cielo = this.estrellas(); this.cielo.visible = h > .2 || this.tipo == 2; this.t += dt; this.cuadro(ojo, 2 * Math.tan(c.fov * Math.PI / 360) / (al * pr), h, this.piso, this.t);
+  }
   /** cada cuadro. `ojo` = desde dónde se mira, en radios · `px` = cuánto mide un punto de la imagen a distancia 1 · `alto` = altura sobre el suelo */
   cuadro(ojo: any, px: number, alto: number, piso: number, t: number) {
     const U = this.U; this.ojo.copy(ojo); U.uPx.value = px; U.uT.value = t; U.uTipo.value = this.tipo; U.uVer.value = this.dibujo; this.M.forEach((m, i) => m.visible = i == this.dibujo); this.negro.visible = this.dibujo > 0;
@@ -140,29 +147,24 @@ export class Planeta {
   const A = this.a, pone = (a: any, o: number, n: number) => { if (n > 0) { a.updateRange.offset = o; a.updateRange.count = n; a.needsUpdate = true; } }, d = G.nv - n0; pone(A.P, n0 * 3, d * 3); pone(A.N, n0 * 2, d * 2); pone(A.AB, n0 * 6, d * 6); this.enPlaca = G.nv; pone(A.i[ver], 0, [h, k, m][ver]); if (ver) pone(A.i[0], 0, h); this.M[0].geometry.setDrawRange(0, h); this.M[1].geometry.setDrawRange(0, k); this.M[2].geometry.setDrawRange(0, m);
   const n = h / 3; if (this.detalle) { const u = this.umbral; this.umbral = n > this.tope ? u * Math.max(1.05, Math.sqrt(n / this.tope) * 1.04) : n < this.tope * .68 && u > 1 ? Math.max(1, u * .93) : u; this.otra = u != this.umbral; } else this.otra = false; this.info = { particulas: m, triangulos: n, generacion: gm, nuevas: d }; this.listas++;
   }
-  soltar() { for (const x of this.M.concat(this.negro, this.halo)) { x.geometry.dispose(); x.material.dispose(); } this.U.tR.value.dispose(); this.medir.rt.dispose(); this.medir.q.geometry.dispose(); this.medir.q.material.dispose(); if (this.grupo.parent) this.grupo.parent.remove(this.grupo); }
+  soltar() { for (const x of this.M.concat(this.negro, this.halo, this.cielo || [])) { x.geometry.dispose(); x.material.dispose(); } this.U.tR.value.dispose(); this.medir.rt.dispose(); this.medir.q.geometry.dispose(); this.medir.q.material.dispose(); if (this.grupo.parent) this.grupo.parent.remove(this.grupo); }
 }
 const NUM: { [k: string]: string } = { tipo: "0", dibujo: "0", base: "0", redondez: "1", relieve: "1", generaciones: "26", detalle: "1", alto: "2.1", lon: "0", lat: "15", rumbo: "0", giro: "3", campo: "45", islas: "7", color: "-1", tope: "66000" };
 export class moEffectPlaneta extends MO.moEffect {
-  RM: MO.moRenderManager; Scene: any = null; cam: any = null; planeta: Planeta = null; private vuelta = 0; private piso = 1; private antes = 0; private t = 0; private lista = false;
+  RM: MO.moRenderManager; Scene: any = null; cam: any = null; planeta: Planeta = null; private vuelta = 0; private antes = 0; private lista = false;
   constructor() { super(); this.SetName("planeta"); }
   Init(callback?: any): boolean { this.RM = this.m_pResourceManager.GetRenderMan(); return this.PreInit((res) => { if (callback) callback(res); }) != false; }
   private num(n: string): number { const d = Number(NUM[n]), P = this.m_Config && this.m_Config.m_ParamsByName; if (!P || !P[n]) return d; try { const v = Number(this.m_Config.Eval(n)); return isNaN(v) ? d : v; } catch (e) { return d; } }
   Draw(p_tempo: MO.moTempo, p_parentstate: MO.moEffectState = null): void {
     this.BeginDraw(p_tempo, p_parentstate); if (!this.RM) { this.EndDraw(); return; }
     const R: any = this.RM.m_Renderer, now = performance.now(), dt = this.antes ? Math.min(.05, (now - this.antes) / 1000) : 0, en = (n: string, a: number, b: number) => Math.max(a, Math.min(b, Math.round(this.num(n)))), g = Math.PI / 180; this.antes = now;
-    if (((window as any).moTransport || "play") == "play") { this.t += dt; this.vuelta += dt * this.num("giro"); }
-    if (!this.Scene) { this.Scene = new MO.moSceneNode(); this.cam = new THREE.PerspectiveCamera(45, 1, .01, 200); this.estrellas(); }
+    if (((window as any).moTransport || "play") == "play") { this.vuelta += dt * this.num("giro"); }
+    if (!this.Scene) { this.Scene = new MO.moSceneNode(); this.cam = new THREE.PerspectiveCamera(45, 1, .01, 200); }
     const n = en("islas", 0, 24); if (!this.planeta || this.planeta.islas.length != n) { if (this.planeta) this.planeta.soltar(); this.planeta = new Planeta(Array.from({ length: n }, (_, i) => ({ alto: ((i * .618 + .35) % 1), color: ((i * .382 + .2) % 1) }))); this.Scene.add(this.planeta.grupo); }
     const P = this.planeta, U = P.U; P.tipo = en("tipo", 0, 3); P.dibujo = en("dibujo", 0, 2); P.base = en("base", 0, 2); P.generaciones = Math.max(0, Math.min(26, this.num("generaciones"))); P.detalle = this.num("detalle") > .5; P.tope = Math.max(2000, Math.min(300000, this.num("tope"))); U.uRed.value = Math.max(0, Math.min(1, this.num("redondez"))); U.uRel.value = Math.max(0, this.num("relieve")); U.uCol.value = this.num("color");
-    // arriba mira al centro; al bajar levanta la vista hacia el horizonte
-    const lo = (this.num("lon") + this.vuelta) * g, la = Math.max(-89, Math.min(89, this.num("lat"))) * g, d = V3(Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)), no = V3(-Math.sin(la) * Math.sin(lo), Math.cos(la), -Math.sin(la) * Math.cos(lo)).applyAxisAngle(d, -this.num("rumbo") * g), h = Math.max(.004, Math.min(20, this.num("alto"))), q = h < 1 ? P.suelo(R, d) : 1;
-    this.piso += (q - this.piso) * Math.min(1, dt * 7); if (this.piso + h < q + .002) this.piso = q + .002 - h; const ojo = d.clone().multiplyScalar(this.piso + h), k = 1 - Math.min(1, Math.max(0, (h - .02) / .5)), b = k * k * (3 - 2 * k) * 1.27, c = this.cam, s: any = new MO.moVector2(); R.getSize(s); const w = s.width || s.x, al = Math.max(1, s.height || s.y);
-    c.fov = Math.max(5, Math.min(150, this.num("campo"))); c.aspect = w / al; c.near = Math.max(.0004, h * .12); c.position.copy(ojo); c.up.copy(no).multiplyScalar(Math.cos(b)).addScaledVector(d, Math.sin(b)); c.lookAt(ojo.clone().addScaledVector(d, -Math.cos(b)).addScaledVector(no, Math.sin(b))); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
-    U.uSol.value.copy(d).multiplyScalar(.75).add(no.clone().cross(d).multiplyScalar(.55)).addScaledVector(no, .4 - .75 * b).normalize(); const pr = R.getPixelRatio(); U.uPunto.value = 2.3 * pr; this.Scene.children.forEach((x: any) => { if (x.name == "estrellas") x.visible = h > .2 || P.tipo == 2; });
-    P.cuadro(ojo, 2 * Math.tan(c.fov * g / 2) / (al * pr), h, this.piso, this.t); try { R.clearDepth(); } catch (e) {} this.RM.Render(this.Scene, c); if (P.listas && !this.lista) { this.lista = true; const f = (window as any).moEntrada; if (f) f("listo"); } this.EndDraw();
+    const lo = (this.num("lon") + this.vuelta) * g, la = Math.max(-89, Math.min(89, this.num("lat"))) * g, d = V3(Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)), no = V3(-Math.sin(la) * Math.sin(lo), Math.cos(la), -Math.sin(la) * Math.cos(lo)).applyAxisAngle(d, -this.num("rumbo") * g), c = this.cam, s: any = new MO.moVector2(); R.getSize(s); const w = s.width || s.x, al = Math.max(1, s.height || s.y);
+    c.fov = Math.max(5, Math.min(150, this.num("campo"))); c.aspect = w / al; P.mirar(R, c, d, no, Math.max(.004, Math.min(20, this.num("alto"))), dt, al); try { R.clearDepth(); } catch (e) {} this.RM.Render(this.Scene, c); if (P.listas && !this.lista) { this.lista = true; const f = (window as any).moEntrada; if (f) f("listo"); } this.EndDraw();
   }
-  private estrellas() { const p: number[] = [], a = ((s) => () => (s = s * 16807 % 2147483647) / 2147483647)(7); for (let i = 0; i < 1400; i++) { const z = a() * 2 - 1, t = a() * 6.283, q = Math.sqrt(1 - z * z); p.push(q * Math.cos(t) * 90, z * 90, q * Math.sin(t) * 90); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); const e = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8fa3b5, size: 1.3, sizeAttenuation: false, depthWrite: false })); e.name = "estrellas"; this.Scene.add(e); }
   /** para la prueba */
   estado(): any { const P = this.planeta; return P ? Object.assign({ peor: P.peor, listas: P.listas, grietas: P.G.grietas() }, P.info) : null; }
   Update(p_Event: MO.moEventList): void { super.Update(p_Event); }

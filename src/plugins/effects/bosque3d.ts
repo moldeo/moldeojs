@@ -4,6 +4,7 @@ import { Vivero } from "./bosque3d-vivero";
 import { Follaje } from "./particlesfractal-follaje";
 import { adentro as enPiso, lugarDe, anotarLugar } from "../../app/mo-cuarto";
 import { Relieve } from "./bosque3d-relieve";
+import { Aguila } from "./bosque3d-aguila";
 import * as MO from "moldeojs";
 import * as THREE from "three";
 import { moCacheBust } from "../../app/mo-cache-bust";
@@ -31,6 +32,7 @@ import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosqu
  * VIAJE en el casco: `viaje` = velocidad máxima, en m/s, al ir a un árbol con el gatillo (0 = salto).
  * NOMBRES: no se pisan (gana el más cercano). Clic / toque en un árbol = ir; en una pieza con `mol` = la obra corre ahí mismo (`url_obra`); en otra pieza o raíz = ficha (con link si el .json trae `url_pieza` con {id}).
  * SENDEROS (FCA 24-dic): todos los proyectos están unidos por un rizoma a ras del suelo; lo que pasa entre dos suma en cada tramo del camino. Al caminar se marcan (huella: sólo en este navegador). `senderos` = brillo, 0 los apaga.
+ * ÁGUILA: `aguila` 1 muestra el botón que sube hasta ver el planeta, una isla por proyecto (bosque3d-aguila.ts) · `aguila_dibujo` 0 piel, 1 red, 2 partículas. 0 = apagada.
  * MIRADAS: `mirada` 0 = todo · 1 = abeja (el bosque se atenúa y se encienden las flores = comentarios y tareas abiertas: `senales` de cada árbol y `sueltas`). Los botones salen sólo si el .json trae `senales`.
  * CAMINAR: flechas / WASD, arrastrar = mirar; táctil: arrastrar = mirar, dos dedos = avanzar. En VR (`?salida=vr`): se está adentro, a escala real (mo-salida-vr.ts).
  */
@@ -352,7 +354,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const a = Math.min(1, Math.max(0, this.num("alpha", 1)));
     for (const f of this.flores) { const g = (.30 + .70 * this.mi) * a * (f.sin ? 1 + .18 * Math.sin(this.un.t.value * 2.4) : .85); f.F.material.uniforms.g.value = g; f.N.material.uniforms.g.value = g * (.15 + .85 * this.mi) * (.35 + .65 * f.hu); f.F.quaternion.copy(this.cam.quaternion); }
   }
-  public ponerMirada(m: number) { this.mirada = m > 0 ? 1 : 0; this.cerrar(); this.botones(); if (this.mirada) this.refrescar(); }
+  public ponerMirada(m: number) { if (m == 2) { if (!this.enVR && this.num("aguila", 0) > .5) this.aguila.subir(); this.mirada = 0; } else { if (this.aguila.va) this.aguila.bajar(); this.mirada = m > 0 ? 1 : 0; } this.cerrar(); this.botones(); if (this.mirada) this.refrescar(); }
   /** comentarios y tareas abiertas, lo sin responder primero: el mismo orden en la lista y en el casco. Se arma una vez por .json */
   private pend: any = null;
   pendientes(): any[] {
@@ -368,10 +370,11 @@ export class moEffectBosque3d extends MO.moEffect {
     const todas = this.pendientes(), sin = todas.filter((x: any) => !x.s.atendida).length;
     const b = this.barra = nuevo("div", "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px;z-index:40;font:500 14px/1.2 system-ui,sans-serif"); b.id = "bosque3d-miradas"; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Cómo mirar el bosque");
     const ico = ["M12 21v-7M12 14c-4 0-6-2.6-6-5.5S8.500 3 12 3s6 2.600 6 5.500S16 14 12 14z", "M9 8.500a3 3 0 0 1 6 0M8.500 9h7v6a3.500 3.500 0 0 1-7 0zM8.500 12h7M8.500 10C6 6.500 3 7.500 3.500 10s3 3 5 2M15.500 10c2.500-3.500 5.500-2.500 5 0s-3 3-5 2"];
-    [["Todo", 0], ["Abeja", 1]].forEach(([t, m]: any) => {
-      const x = nuevo("button", "display:flex;align-items:center;gap:7px;border:0;border-radius:22px;padding:11px 16px;min-height:44px;white-space:nowrap;font:inherit;cursor:pointer;" + (this.mirada == m ? "background:#e8f7c8;color:#10200a" : "background:rgba(11,21,27,.86);color:#eef9f6"), "", b);
-      x.innerHTML = '<span style="display:flex"><svg aria-hidden="true" style="position:static;display:block;width:20px;height:20px;flex:none;margin:0;transform:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + ico[m] + '"/></svg></span>'; nuevo("span", "", t + (m && sin ? " · " + sin : ""), x);
-      x.setAttribute("aria-pressed", "" + (this.mirada == m)); x.title = m ? "Ver comentarios y tareas abiertas" : "Ver todo el bosque"; x.onclick = () => this.ponerMirada(m);
+    ico.push("M2.500 8c3.500-.5 6.500 1 8.500 4l1 2 1-2c2-3 5-4.500 8.500-4-1.500 4-4.500 6.500-8 7l-1.500 4-1.500-4c-3.500-.5-6.500-3-8-7z"); const hoy = this.aguila.va ? 2 : this.mirada, M: any[] = [["Todo", 0], ["Abeja", 1]]; if (this.num("aguila", 0) > .5) M.push(["Águila", 2]);
+    M.forEach(([t, m]: any) => {
+      const x = nuevo("button", "display:flex;align-items:center;gap:7px;border:0;border-radius:22px;padding:11px 16px;min-height:44px;white-space:nowrap;font:inherit;cursor:pointer;" + (hoy == m ? "background:#e8f7c8;color:#10200a" : "background:rgba(11,21,27,.86);color:#eef9f6"), "", b);
+      x.innerHTML = '<span style="display:flex"><svg aria-hidden="true" style="position:static;display:block;width:20px;height:20px;flex:none;margin:0;transform:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + ico[m] + '"/></svg></span>'; nuevo("span", "", t + (m == 1 && sin ? " · " + sin : ""), x);
+      x.setAttribute("aria-pressed", "" + (hoy == m)); x.title = m == 2 ? "Subir y ver todos los proyectos como islas de un planeta" : m ? "Ver comentarios y tareas abiertas" : "Ver todo el bosque"; x.onclick = () => this.ponerMirada(m);
     });
     document.body.appendChild(b); if (!this.mirada) return;
     const chico = window.innerWidth < 640, p = this.lista = nuevo("div", "position:fixed;z-index:39;background:rgba(11,21,27,.92);color:#d6efe9;border-radius:12px;padding:14px 8px 8px;box-sizing:border-box;overflow:auto;font:400 14px/1.4 system-ui,sans-serif;" + (chico ? "left:10px;right:10px;bottom:76px;max-height:34vh" : "left:18px;top:18px;width:310px;max-height:calc(100vh - 110px)"));
@@ -452,9 +455,10 @@ export class moEffectBosque3d extends MO.moEffect {
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
     this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
-    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (this.volver && !(vr && vr.real && enVR)) { this.pos.x = this.volver.x; this.pos.z = this.volver.z; this.yaw = this.volver.yaw; this.volver = null; this.piso = null; } if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; this.caminar(dt); }
+    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (this.volver && !(vr && vr.real && enVR)) { this.pos.x = this.volver.x; this.pos.z = this.volver.z; this.yaw = this.volver.yaw; this.volver = null; this.piso = null; } if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; if (!this.aguila.activa) this.caminar(dt); }
     if (enVR && !vr.presente()) { this.EndDraw(); return; }   // «Salir» puede cerrar la sesión en este mismo cuadro
-    this.camara(w / h); if (this.datos && this.huella) this.andar(dt, now); this.mecer(); this.mirar(dt);
+    this.camara(w / h); if (this.aguila.mira()) this.botones(); if (enVR) this.aguila.cortar(); else if (this.aguila.cuadro(R, dt, w, h)) { for (const s of this.carteles) s.visible = false; this.EndDraw(); return; }
+    if (this.datos && this.huella) this.andar(dt, now); this.mecer(); this.mirar(dt);
     if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi); if (this.oye.luz) this.un.tinte.value.multiplyScalar(1 + this.oye.luz);
     // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
     const pie = enVR ? this.pos.clone() : null;
@@ -487,6 +491,7 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   /** clic o toque sin arrastrar (coordenadas del lienzo) */
   private tocar(x: number, y: number) {
+    if (this.aguila.activa) return;   // en el planeta se tocan los nombres de las islas
     const s = this.carteles.find((c) => { const k = c.visible && c.userData.caja; return k && Math.abs(k.x - x) < k.a + 6 && Math.abs(k.y - y) < Math.max(k.b, 14) + 4; });
     if (!s && this.viva && this.viva.malla) { const q = this.viva.a.punta.clone().project(this.cam), k = this.tam.h / 2 / Math.tan(this.cam.fov * Math.PI / 360) / this.viva.a.punta.distanceTo(this.pos); if (q.z < 1 && Math.abs((q.x + 1) / 2 * this.tam.w - x) < .7 * k && Math.abs((1 - q.y) / 2 * this.tam.h - y) < .45 * k) { this.verObra(this.viva.a); return; } }
     if (!s || !s.userData.accion) { this.cerrar(); return; }
@@ -508,7 +513,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const v: any = this.viva = { a, d, f, w: this.ancho(), h: this.ancho() / 2, cuadro: -1, luz: 0, malla: null, abierta: false }; this.chica(v); d.appendChild(f); document.body.appendChild(d);
     f.onload = () => { try { f.contentWindow.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); }); } catch (e) {} };
   }
-  private enVR = false; private adentro = new BosqueVR(this);
+  private aguila = new Aguila(this); private enVR = false; private adentro = new BosqueVR(this);
   /** pixels de la obra viva. En el casco nace ya grande: allí el navegador puede no avisarle a la obra que cambió de tamaño */
   private ancho(): number { return this.enVR ? 1024 : 512; }
   private chica(v: any) { v.f.style.width = v.w + "px"; v.f.style.height = v.h + "px"; }
@@ -781,7 +786,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (this.bound) return; this.bound = true;
     try { (R.domElement as HTMLElement).style.touchAction = "none"; } catch (x) {}
     const escribe = (e: any) => { const t = e.target; return !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); };
-    window.addEventListener("keydown", (e: KeyboardEvent) => { if (performance.now() - this.drawT > 500 || escribe(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key == "Escape") this.cerrar(); const te = (window as any).moTouchEdit; if (te && te.enabled) return; if (/^(Key[WASD]|Arrow)/.test(e.code)) { this.tecla[e.code] = 1; e.preventDefault(); } });
+    window.addEventListener("keydown", (e: KeyboardEvent) => { if (performance.now() - this.drawT > 500 || escribe(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key == "Escape") { this.cerrar(); if (this.aguila.va) this.ponerMirada(0); } const te = (window as any).moTouchEdit; if (te && te.enabled) return; if (/^(Key[WASD]|Arrow)/.test(e.code)) { this.tecla[e.code] = 1; e.preventDefault(); } });
     window.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); });
     window.addEventListener("keyup", (e: KeyboardEvent) => { this.tecla[e.code] = 0; });
     window.addEventListener("blur", () => { this.tecla = {}; this.dedos = {}; });
@@ -797,7 +802,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["follaje", "1"], ["follaje_todos", "0"], ["hojas_total", "24000"], ["sombras", "0"], ["sombras_detalle", "0"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.28"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["aguila", "0"], ["aguila_dibujo", "0"], ["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["follaje", "1"], ["follaje_todos", "0"], ["hojas_total", "24000"], ["sombras", "0"], ["sombras_detalle", "0"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.28"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
