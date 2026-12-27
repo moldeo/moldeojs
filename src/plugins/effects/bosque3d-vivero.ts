@@ -14,10 +14,12 @@ export class Vivero {
   dibujo: (o: any, r: any) => any = () => null; follaje = 1; todos = 0; tope = 24000; calidad = 1; private reloj = 0;
   /** si el casco no llega a sus cuadros, la copa se dibuja con menos hojas y más grandes; vuelve de a poco cuando sobra */
   aliviar(dt: number, vr: any) {
-    if (!vr || !vr.presente || !vr.presente()) { this.calidad = 1; this.reloj = 0; return; } this.reloj += dt; const hay = this.M.some((m) => m.hojas && m.hojas.grupo.visible);
-    if (hay && this.reloj > 4) this.calidad = Math.max(.35, Math.min(1, this.calidad + (vr.ritmo < .85 ? -.10 : vr.ritmo > .97 ? .012 : 0) * dt));
-    const R: any = this.especies(), n = Object.keys(R)[0]; vr.nota = "real " + (n ? R[n].realista || 0 : 0) + " hojas " + (hay ? (this.follaje * this.calidad).toFixed(2) : 0);
+    if (!vr || !vr.presente || !vr.presente()) { this.calidad = 1; this.reloj = 0; return; } this.reloj += dt; const hay = this.M.some((m) => m.hojas && m.hojas.grupo.visible), so = this.escena.sombra.U.uSombra.value;
+    if ((hay || so > 0) && this.reloj > 4) this.calidad = Math.max(.35, Math.min(1, this.calidad + (vr.ritmo < .85 ? -.10 : vr.ritmo > .97 ? .012 : 0) * dt));
+    const R: any = this.especies(), n = Object.keys(R)[0]; vr.nota = "real " + (n ? R[n].realista || 0 : 0) + " hojas " + (hay ? (this.follaje * this.calidad).toFixed(2) : 0) + " sombra " + (so ? so.toFixed(2) + "/" + this.cadaSombra() : 0);
   }
+  /** en el casco, cada cuántos cuadros se rehace el mapa de sombras: más espaciado si no llega */
+  cadaSombra(): number { return this.calidad < .7 ? 4 : 2; }
   constructor(private escena: any) {}
   especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
   /** cambia cuando nace una especie o termina de crecer un individuo: ahí se rehace el bosque, una vez */
