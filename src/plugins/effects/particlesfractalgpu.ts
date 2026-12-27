@@ -872,7 +872,10 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (re > .001) {
       if (!this.tubos) this.tubos = this.tubosDe(this.filas || this.memoria());
       if (!S) { S = m.userData.solido = new THREE.Mesh(this.tubos[0], new THREE.ShaderMaterial({ vertexShader: TUBO_VS, fragmentShader: TUBO_FS, uniforms: U, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide })); S.frustumCulled = false; S.renderOrder = -17; S.name = "corteza"; m.add(S); }
-      S.geometry = this.tubos[Math.min(2, solido)]; U.uFin.value = S.geometry.userData.fin; U.uReal.value = re; U.uTono.value = Math.max(0, Math.min(1, quien.num("corteza_tono", .2))); U.uMusgo.value = Math.max(0, Math.min(1, quien.num("musgo", 0)));
+      { // las ramas y raíces finas CRECEN al acercarse y se guardan al alejarse, a una generación por segundo: nunca aparecen de golpe (FCA #209)
+        const T = this.tubos, d = m.userData, ya = performance.now() / 1000, meta = T[Math.min(2, solido)].userData.fin, p = ya - d.finT; d.fin = !(p < .5) ? meta : d.fin < meta ? Math.min(meta, d.fin + p) : Math.max(meta, d.fin - p); d.finT = ya;
+        let g = 2; while (g > 0 && T[g].userData.fin < d.fin - 1e-3) g--; S.geometry = T[g]; U.uFin.value = d.fin; }
+      U.uReal.value = re; U.uTono.value = Math.max(0, Math.min(1, quien.num("corteza_tono", .2))); U.uMusgo.value = Math.max(0, Math.min(1, quien.num("musgo", 0)));
     } if (S) S.visible = re > .001; m.material.visible = re < .999; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; if (m.userData.tronco) U.uTronco.value = m.userData.tronco(); U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = (1 - re) * [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
   }
   /** anota dónde está cada partícula en este paso: una fila de la memoria */
