@@ -20,6 +20,10 @@ export class Vivero {
   }
   /** en el casco, cada cuántos cuadros se rehace el mapa de sombras: más espaciado si no llega */
   cadaSombra(): number { return this.calidad < .7 ? 4 : 2; }
+  /** cuán fina la corteza según la distancia (0 = con las ramitas, 3 de cada 4 triángulos). Si el casco no llega, las ramitas se dibujan desde más cerca; 1 m de margen para que no parpadeen */
+  private corteza(m: any, l: number): number {
+    const k = (this.calidad - .35) / .65, a = 6 + 8 * k, b = 14 + 8 * k, v = m.fino === undefined ? -1 : m.fino; m.fino = l < a + (v == 0 ? 1 : 0) ? 0 : l < b + (v == 0 || v == 1 ? 1 : 0) ? 1 : 2; return m.fino;
+  }
   constructor(private escena: any) {}
   especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
   /** cambia cuando nace una especie o termina de crecer un individuo: ahí se rehace el bosque, una vez */
@@ -69,7 +73,7 @@ export class Vivero {
   /** cada cuadro: crecen al aparecer, y de lejos se dibujan con menos hebras */
   cuadro(dt: number, cam: any) {
     this.t += dt; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), v = new THREE.Vector3(), R = this.escena.texturas.relieve, L: any[] = [];
-    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + (l < 14 ? 0 : l < 22 ? 1 : 2)); if (m.hojas) L.push({ m, l, nivel: l < 12 ? 0 : l < 24 ? 1 : 2, va: m.mayor ? 1 : this.todos }); }
+    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + this.corteza(m, l)); if (m.hojas) L.push({ m, l, nivel: l < 12 ? 0 : l < 24 ? 1 : 2, va: m.mayor ? 1 : this.todos }); }
     // el tope de hojas se reparte entre las copas que se ven, más para las cercanas; y se arma una por vez, la más cercana primero
     const V = L.filter((x) => x.m.o.visible && x.va > .01).sort((a, b) => a.l - b.l); let suma = 0, peso = 0; for (const x of V) { x.pide = x.m.hojas.pide(x.nivel, this.calidad); x.w = x.pide / (1 + x.l * x.l / 100); suma += x.pide; peso += x.w; }
     let queda = Math.max(100, this.tope); for (const x of V) { x.toca = suma > this.tope ? Math.min(x.pide, queda * x.w / Math.max(1e-6, peso)) : x.pide; queda -= x.toca; peso -= x.w; }
