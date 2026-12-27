@@ -100,8 +100,8 @@ export class Planeta {
   grupo: any = new THREE.Group(); G: Geodesica; U: any; lugares: any[] = []; info: any = null; private piso = 1; private t = 0; private cielo: any = null; peor = 0; listas = 0;
   tipo = 0; dibujo = 0; base = 0; generaciones = 26; detalle = true; tope = 66000; ms = 3;
   private I: Uint32Array; private IL: Uint32Array; private n2: Float32Array; private a: any = {}; private M: any[]; private negro: any; private halo: any; private hace: any = null; private enPlaca = 0; private umbral = 1; private otra = false; private k = ""; private ult = V3(9, 9, 9); private ultT = 0; private ojo = V3(0, 0, 3); private medir: any = null;
-  constructor(public islas: moIsla[]) {
-    const NP = Math.max(1, islas.length), T = TERRENO(NP), G = this.G = new Geodesica(BASES[0]), t = tabla();
+  constructor(public islas: moIsla[], cabe = 260000) {
+    const NP = Math.max(1, islas.length), T = TERRENO(NP), G = this.G = new Geodesica(BASES[0], cabe, cabe * 2), t = tabla();
     this.U = { tR: { value: t }, uTipo: { value: 0 }, uRel: { value: 1 }, uRed: { value: 1 }, uCol: { value: -1 }, uP: { value: [] }, uQ: { value: [] }, uT: { value: 0 }, uPx: { value: .001 }, uSol: { value: V3(.55, .45, .7).normalize() }, uVer: { value: 0 }, uOjo: { value: this.ojo }, uPunto: { value: 2 } };
     this.I = new Uint32Array(G.maxT * 3); this.IL = new Uint32Array(G.maxT * 3); this.n2 = new Float32Array(G.maxV * 2);
     const din = (x: any) => { x.setUsage(THREE.DynamicDrawUsage); return x; }, AB = din(new THREE.InterleavedBuffer(G.M, 6)), A: any = this.a = { P: din(new THREE.BufferAttribute(G.P, 3)), N: din(new THREE.BufferAttribute(this.n2, 2)), AB, i: [this.I, this.IL, new Uint32Array(G.maxV)].map((x) => din(new THREE.BufferAttribute(x, 1))) };

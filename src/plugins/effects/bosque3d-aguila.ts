@@ -15,12 +15,27 @@ export class Aguila {
   get enCasco(): boolean { return this.modo > 0; }
   /** el globo tapa todo: el bosque no hace falta dibujarlo */
   get llena(): boolean { return this.modo == 2 || this.modo == 3; }
-  subirVR() {
-    const B = this.B; if (this.modo == 1 || this.modo == 2 || !B.todos.length) return; if (this.modo) { this.modo = this.modo == 3 ? 2 : 1; return; } this.islas(); this.modo = 1; this.k = 0; this.isla = -1; B.vuelo = null; B.cerrar3D();
+  private armarGlobo() {
     if (!this.globo) {
       this.globo = new THREE.Group(); this.bola = new THREE.Group(); this.globo.add(this.bola);
       this.noche = new THREE.Mesh(new THREE.SphereBufferGeometry(60, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: "varying float y;void main(){y=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}", fragmentShader: "uniform float k;varying float y;void main(){gl_FragColor=vec4(mix(vec3(.010,.016,.026),vec3(.020,.034,.055),smoothstep(-.6,.7,y)),k);}" })); this.noche.frustumCulled = false; this.globo.add(this.noche);
     }
+  }
+  /** Con la tapa de carga puesta: arma el planeta y lo dibuja una vez, chiquito y lejos, para que al tocar «Águila» no haya tirón. Una cosa por cuadro; da true cuando terminó. */
+  private prep = 0;
+  preparado(R: any): boolean {
+    const B = this.B; if (this.prep > 5 || B.num("aguila", 0) < .5) return true; const n = this.prep++;
+    try {
+      if (n == 0) this.islas(); else if (n == 1) { this.P.conCielo(true); this.armarGlobo(); if (this.P.lugares.length) this.P.cuadro(this.P.lugares[0].clone().multiplyScalar(2.8), .0015, 1.8, 1, 0); }
+      else if (n == 2) R.compile(this.S, this.cam);
+      else if (n == 3) { this.bola.add(this.P.grupo); this.P.grupo.visible = true; this.bola.scale.setScalar(1e-4); this.bola.position.set(0, -50, 0); this.noche.material.uniforms.k.value = 0; this.globo.traverse((o: any) => { o.frustumCulled = false; }); B.Scene.add(this.globo); }
+      else if (n == 5) { B.Scene.remove(this.globo); this.S.add(this.P.grupo); }
+    } catch (e) { this.prep = 9; if (this.globo && this.globo.parent) this.globo.parent.remove(this.globo); }
+    return this.prep > 5;
+  }
+  subirVR() {
+    const B = this.B; if (this.modo == 1 || this.modo == 2 || !B.todos.length) return; if (this.modo) { this.modo = this.modo == 3 ? 2 : 1; return; } this.islas(); this.modo = 1; this.k = 0; this.isla = -1; B.vuelo = null; B.cerrar3D();
+    this.armarGlobo();
     const P = this.P; this.bola.add(P.grupo); P.grupo.visible = false; P.tope = 24000; P.ms = 2; P.conCielo(true); P.U.uSol.value.set(-.45, .5, .74).normalize(); B.Scene.add(this.globo);
     for (const n of this.nombres) { this.globo.remove(n); n.material.map.dispose(); n.material.dispose(); } this.nombres = this.L.map((o: any) => { const n = this.letrero(o.d.nombre, o.d.piezas.length == 1 ? "1 obra" : o.d.piezas.length + " obras"); this.globo.add(n); return n; });
     const c = B.cam, d = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), l = Math.hypot(d.x, d.z) || 1; this.bola.position.set(c.position.x + d.x / l * 2.1, c.position.y - .12, c.position.z + d.z / l * 2.1);
@@ -82,7 +97,7 @@ export class Aguila {
   private islas() {
     const L = this.B.todos.slice().sort((a: any, b: any) => b.d.piezas.length - a.d.piezas.length).slice(0, MAX), m = Math.max(1, ...L.map((o: any) => o.d.piezas.length)), s = Math.max(1, ...L.map((o: any) => (o.d.senales || []).length)), I = L.map((o: any) => ({ alto: o.d.piezas.length / m, color: (o.d.senales || []).length / s }));
     if (this.P && this.P.islas.length != L.length) { this.P.soltar(); this.P = null; } if (!this.S) { this.S = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(45, 1, .01, 200); }
-    if (!this.P) { this.P = new Planeta(I); } else this.P.setIslas(I); this.S.add(this.P.grupo); this.P.grupo.visible = true; this.L = L; this.carteles();
+    if (!this.P) { this.P = new Planeta(I, 130000); } else this.P.setIslas(I); this.S.add(this.P.grupo); this.P.grupo.visible = true; this.L = L; this.carteles();
   }
   /** los nombres son botones de verdad: se llega con el teclado */
   private carteles() {
