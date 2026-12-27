@@ -354,7 +354,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const a = Math.min(1, Math.max(0, this.num("alpha", 1)));
     for (const f of this.flores) { const g = (.30 + .70 * this.mi) * a * (f.sin ? 1 + .18 * Math.sin(this.un.t.value * 2.4) : .85); f.F.material.uniforms.g.value = g; f.N.material.uniforms.g.value = g * (.15 + .85 * this.mi) * (.35 + .65 * f.hu); f.F.quaternion.copy(this.cam.quaternion); }
   }
-  public ponerMirada(m: number) { if (m == 2) { if (!this.enVR && this.num("aguila", 0) > .5) this.aguila.subir(); this.mirada = 0; } else { if (this.aguila.va) this.aguila.bajar(); this.mirada = m > 0 ? 1 : 0; } this.cerrar(); this.botones(); if (this.mirada) this.refrescar(); }
+  public ponerMirada(m: number) { if (m == 2) { if (this.num("aguila", 0) > .5) { if (!this.enVR) this.aguila.subir(); else if (!this.plantado && !(window as any).moSalidaVR.real) this.aguila.subirVR(); } this.mirada = 0; } else { if (this.aguila.va) this.aguila.bajar(); this.mirada = m > 0 ? 1 : 0; } this.cerrar(); this.botones(); if (this.mirada) this.refrescar(); }
   /** comentarios y tareas abiertas, lo sin responder primero: el mismo orden en la lista y en el casco. Se arma una vez por .json */
   private pend: any = null;
   pendientes(): any[] {
@@ -455,7 +455,7 @@ export class moEffectBosque3d extends MO.moEffect {
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
     this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
-    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (this.volver && !(vr && vr.real && enVR)) { this.pos.x = this.volver.x; this.pos.z = this.volver.z; this.yaw = this.volver.yaw; this.volver = null; this.piso = null; } if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; if (!this.aguila.activa) this.caminar(dt); }
+    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (this.volver && !(vr && vr.real && enVR)) { this.pos.x = this.volver.x; this.pos.z = this.volver.z; this.yaw = this.volver.yaw; this.volver = null; this.piso = null; } this.aguila.devolver(); if (!enVR || this.plantado || vr.real) this.aguila.cortarVR(); if (this.aguila.enCasco) this.aguila.mandos(vr, dt); else if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; if (!this.aguila.activa) this.caminar(dt); }
     if (enVR && !vr.presente()) { this.EndDraw(); return; }   // «Salir» puede cerrar la sesión en este mismo cuadro
     this.camara(w / h); if (this.aguila.mira()) this.botones(); if (enVR) this.aguila.cortar(); else if (this.aguila.cuadro(R, dt, w, h)) { for (const s of this.carteles) s.visible = false; this.EndDraw(); return; }
     if (this.datos && this.huella) this.andar(dt, now); this.mecer(); this.mirar(dt);
@@ -467,14 +467,14 @@ export class moEffectBosque3d extends MO.moEffect {
       const q = vr.espacio(this.Scene, pie.x, pie.z, this.yaw, pie.y, this.piso || 0); this.un.px.value = q.px / 900; this.un.fino.value = Math.max(.25, Math.min(1.5, q.px / 900));   // hilos de 1 pixel: con menos pixels por ojo se amontonan y se queman
      
       q.matriz.decompose(this.cam.position, this.cam.quaternion, new THREE.Vector3()); this.cam.fov = 100; this.cam.aspect = 1; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.pos.copy(this.cam.position);
-      this.apuntar(vr);
+      if (this.aguila.enCasco) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.aguila.apuntar(vr); this.aguila.cuadroVR(dt, 2 * Math.tan(Math.PI / 6) / q.px, vr); } else this.apuntar(vr);
     } else if (this.ficha3d || this.apuntado[0] || this.apuntado[1] || this.piezaAp[0] || this.piezaAp[1]) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.cerrar3D(); }
     const ver = this.num("etiquetas", 1) > .5;
     const ido = this.lleva && this.lleva.o; if (this.bosque && this.plantado) for (const l of this.bosque.children) if (l.userData.sube) l.visible = l.userData.sube != ido; for (const d of this.dib) if (d.l) d.l.visible = !(ido && d.a.de == ido.d);   // mientras se lo lleva se ve el árbol y el aro; sus nombres y obras vuelven al soltarlo
     for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && !(ido && (u.o == ido || u.accion && (u.accion.ir == ido || u.accion.de == ido.d))) && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
     this.viv.follaje = this.num("follaje", 1); Follaje.talla = Math.max(.3, Math.min(2.5, this.num("hojas_talla", 1))); this.viv.todos = Math.max(0, Math.min(1, this.num("follaje_todos", 0))); this.viv.tope = this.num("hojas_total", 24000); this.viv.aliviar(dt, (window as any).moSalidaVR); this.viv.cuadro(dt, this.cam); this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
-    { const k = this.plantado || !this.fractal() || this.num("realista", 0) < .5 ? 0 : this.num("sombras", 0), d = Math.max(512, Math.min(4096, Math.round(this.num("sombras_detalle", 0)))); this.escena.sombra.cuadro(R, this.viv.plantas(), this.cam, this.escena.entorno, k, this.num("sombras_detalle", 0) > 0 ? d : enVR ? 1536 : 3072, enVR ? this.viv.cadaSombra() : 1, !enVR); }   // una vez por cuadro, no por ojo
-    if (enVR) { this.adentro.cuadro(vr, dt, now); this.pos.copy(pie); this.EndDraw(); return; }
+    if (!this.aguila.llena) { const k = this.plantado || !this.fractal() || this.num("realista", 0) < .5 ? 0 : this.num("sombras", 0), d = Math.max(512, Math.min(4096, Math.round(this.num("sombras_detalle", 0)))); this.escena.sombra.cuadro(R, this.viv.plantas(), this.cam, this.escena.entorno, k, this.num("sombras_detalle", 0) > 0 ? d : enVR ? 1536 : 3072, enVR ? this.viv.cadaSombra() : 1, !enVR); }   // una vez por cuadro, no por ojo
+    if (enVR) { if (this.aguila.llena) { vr.nota = "aguila"; this.aguila.esconder([vr.rig, (this.adentro as any).G]); } this.adentro.cuadro(vr, dt, now); this.pos.copy(pie); this.EndDraw(); return; }
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();

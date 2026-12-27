@@ -119,6 +119,8 @@ export class Planeta {
   }
   /** radio del suelo en la dirección `d`: la misma cuenta que dibuja, leyendo un punto de la placa */
   suelo(R: any, d: any): number { const m = this.medir, v = R.getRenderTarget(); m.u.p.value.copy(d); R.setRenderTarget(m.rt); R.render(m.e, m.c); R.readRenderTargetPixels(m.rt, 0, 0, 1, 1, m.b); R.setRenderTarget(v); return m.b[0]; }
+  /** las estrellas de fondo, cuando no las pone mirar() */
+  conCielo(si: boolean) { if (!this.cielo) this.cielo = this.estrellas(); this.cielo.visible = si; }
   private estrellas(): any { const p: number[] = [], a = ((s) => () => (s = s * 16807 % 2147483647) / 2147483647)(7); for (let i = 0; i < 1400; i++) { const z = a() * 2 - 1, t = a() * 6.283, q = Math.sqrt(1 - z * z); p.push(q * Math.cos(t) * 90, z * 90, q * Math.sin(t) * 90); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); const e = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8fa3b5, size: 1.3, sizeAttenuation: false, depthWrite: false })); e.name = "estrellas"; this.grupo.add(e); return e; }
   /** la cámara a `h` radios sobre la dirección `d`, con `no` = hacia dónde es adelante. Arriba mira al centro; al bajar levanta la vista hacia el horizonte. `al` = alto de la imagen */
   mirar(R: any, c: any, d: any, no: any, h: number, dt: number, al: number) {
