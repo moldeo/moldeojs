@@ -45,15 +45,15 @@ export function calzar(guardado: any[], vivo: any[]): { m: number[], bien: numbe
 }
 /**
  * EL LUGAR ELEGIDO para el árbol de un cuarto (FCA 27-dic, #196). El casco cambia el origen cada vez, así que se anota contra el piso: desde su primera esquina y a lo largo de su primer lado.
- * Vive sólo en este navegador (localStorage): cuatro números por cuarto, no se manda a ningún lado.
+ * Vive sólo en este navegador (localStorage): cinco números por cuarto (el quinto, cuánto lo agrandó la persona), no se manda a ningún lado.
  */
 const LUGARES = "forest.lugares", eje = (P: number[][]) => { const x = P[1][0] - P[0][0], z = P[1][1] - P[0][1], l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l, l }; };
 const leidos = (): any[] => { try { const L = JSON.parse(localStorage.getItem(LUGARES) || "[]"); return Array.isArray(L) ? L.filter((q: any) => q && [q.a, q.l, q.u, q.v].every((n: any) => isFinite(n))) : []; } catch (e) { return []; } };
 const mismo = (q: any, c: moCuarto) => Math.abs(q.a - c.area) < .25 && Math.abs(q.l - eje(c.P).l) < .12;
-export function lugarDe(c: moCuarto): { x: number, z: number } { if (!c.P) return null; const q = leidos().filter((k) => mismo(k, c))[0], e = eje(c.P); return q ? { x: c.P[0][0] + e.x * q.u - e.z * q.v, z: c.P[0][1] + e.z * q.u + e.x * q.v } : null; }
-export function anotarLugar(c: moCuarto, x: number, z: number) {
+export function lugarDe(c: moCuarto): { x: number, z: number, t?: number } { if (!c.P) return null; const q = leidos().filter((k) => mismo(k, c))[0], e = eje(c.P); return q ? { x: c.P[0][0] + e.x * q.u - e.z * q.v, z: c.P[0][1] + e.z * q.u + e.x * q.v, t: q.t > .2 && q.t < 4 ? q.t : 1 } : null; }
+export function anotarLugar(c: moCuarto, x: number, z: number, t = 1) {
   if (!c.P) return; const e = eje(c.P), X = x - c.P[0][0], Z = z - c.P[0][1], r = (n: number) => +n.toFixed(3);
-  try { localStorage.setItem(LUGARES, JSON.stringify([{ a: r(c.area), l: r(e.l), u: r(X * e.x + Z * e.z), v: r(-X * e.z + Z * e.x) }].concat(leidos().filter((k) => !mismo(k, c))).slice(0, 24))); } catch (e) { /* sin memoria en el navegador: vale por esta visita */ }
+  try { localStorage.setItem(LUGARES, JSON.stringify([{ a: r(c.area), l: r(e.l), u: r(X * e.x + Z * e.z), v: r(-X * e.z + Z * e.x), t: r(t) }].concat(leidos().filter((k) => !mismo(k, c))).slice(0, 24))); } catch (e) { /* sin memoria en el navegador: vale por esta visita */ }
 }
 /** a · b, matrices de 16 por columnas */
 export function por(a: number[], b: number[]): number[] { const r: number[] = []; for (let c = 0; c < 4; c++) for (let f = 0; f < 4; f++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + f] * b[c * 4 + k]; r.push(+s.toFixed(5)); } return r; }

@@ -218,20 +218,21 @@ export class moEffectBosque3d extends MO.moEffect {
     if (!C) { if (this.plantado && !(vr && vr.real)) { this.plantado = null; this.T = this.todos; this.kd = 1; this.lleva = null; this.aviseMover = false; if (this.aroPiso) this.aroPiso.visible = false; } return !!this.plantado; }
     if (this.plantado && this.plantado.C == C && this.plantado.n == this.corre) return true; if (!this.todos.length) return false;
     const e = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion), l = Math.hypot(e.x, e.z) || 1, Q = C.length ? C : [{ x: this.cam.position.x + e.x / l * 1.6, z: this.cam.position.z + e.z / l * 1.6, techo: 2.4, libre: .9 }], N = this.todos.length, V = this.todos.slice().sort((a, b) => b.d.piezas.length - a.d.piezas.length);
-    this.plantado = { C, n: this.corre }; this.vez++; this.kd = .42; this.vuelo = null; this.T = Q.slice(0, N).map((c: any, i: number) => { const l = lugarDe(c) || c; return { d: V[(i + this.corre) % N].d, x: l.x, z: l.z, c: this.bajoTecho(c, l.x, l.z), nace: c }; }); this.lleva = null; return true;
+    this.plantado = { C, n: this.corre }; this.vez++; this.kd = .42; this.vuelo = null; this.T = Q.slice(0, N).map((c: any, i: number) => { const l: any = lugarDe(c) || c; return { talla: l.t || 1, d: V[(i + this.corre) % N].d, x: l.x, z: l.z, c: this.bajoTecho(c, l.x, l.z), nace: c }; }); this.lleva = null; return true;
   }
   /** la medida sigue siendo la del cuarto donde nació; el techo, el del lugar donde quedó */
   private bajoTecho(c: any, x: number, z: number): any { const k = (this.plantado.C as any[]).filter((q) => q.P && enPiso(x, z, q.P))[0]; return k ? Object.assign({}, c, { techo: k.techo }) : c; }
   // --- mover un árbol por el cuarto (FCA 27-dic, #196: «alguna técnica […] para mover cada uno de los árboles a un lugar»): se lo apunta, se mantiene el botón del costado, va a donde el rayo toca el piso, se suelta
   private lleva: any = null; private agarraba = [false, false];
-  private llevar(vr: any, dt: number) {
-    for (const i of [0, 1]) { const a = !!vr.agarra[i], q = this.piezaAp[i], o = this.apuntado[i] || (q && this.T.filter((t) => t.d == q.de)[0]); if (a && !this.agarraba[i] && !this.lleva && o && o.A) { this.lleva = { i, o, x: o.x, z: o.z, x0: o.x, z0: o.z }; this.cerrar3D(); vr.pulso(i); } this.agarraba[i] = a; }
-    if (!this.lleva && !this.aviseMover && (this.apuntado[0] || this.apuntado[1])) { this.aviseMover = true; this.adentro.decir("Para moverlo: mantené el botón del costado", 5000); }
+  private llevar(vr: any, dt: number, empuja: number) {
+    for (const i of [0, 1]) { const a = !!vr.agarra[i], q = this.piezaAp[i], o = this.apuntado[i] || (q && this.T.filter((t) => t.d == q.de)[0]); if (a && !this.agarraba[i] && !this.lleva && o && o.A) { this.lleva = { i, o, x: o.x, z: o.z, x0: o.x, z0: o.z, t0: o.talla }; this.cerrar3D(); vr.pulso(i); } this.agarraba[i] = a; }
+    if (!this.lleva && !this.aviseMover && (this.apuntado[0] || this.apuntado[1])) { this.aviseMover = true; this.adentro.decir("Para moverlo: mantené el botón del costado · con la palanca, más grande o más chico", 7000); }
     const l = this.lleva; if (!l) { if (this.aroPiso) this.aroPiso.visible = false; return; } const o = l.o, q = vr.rayos()[l.i];
     if (!vr.agarra[l.i]) {   // soltar: ahí queda, y se rehace una vez para que todo lo que cuelga de él vaya con él
-      this.lleva = null; this.aroPiso.visible = false; vr.pulso(l.i); if (Math.hypot(o.x - l.x0, o.z - l.z0) > .1) anotarLugar(o.nace, o.x, o.z); o.c = this.bajoTecho(o.nace, o.x, o.z); this.vez++; return;
+      this.lleva = null; this.aroPiso.visible = false; vr.pulso(l.i); if (Math.hypot(o.x - l.x0, o.z - l.z0) > .1 || o.talla != l.t0) anotarLugar(o.nace, o.x, o.z, o.talla); o.c = this.bajoTecho(o.nace, o.x, o.z); this.vez++; return;
     }
     if (q) { const h = Math.hypot(q.hacia.x, q.hacia.z) || 1e-6, r = q.hacia.y < -.02 ? Math.min(8, Math.max(.4, q.de.y / -q.hacia.y * h)) : 8; l.x = q.de.x + q.hacia.x / h * r; l.z = q.de.z + q.hacia.z / h * r; vr.largo(l.i, Math.hypot(r, q.de.y), true); }
+    if (empuja) { const t = Math.max(.3, Math.min(3, o.talla * Math.exp(Math.max(-1, Math.min(1, empuja)) * dt * .8))); this.viv.agrandar(o, t / o.talla); o.talla = t; }
     const k = 1 - Math.exp(-dt * 9), dx = (l.x - o.x) * k, dz = (l.z - o.z) * k; o.x += dx; o.z += dz; this.viv.mover(o, dx, dz);
     if (!this.aroPiso) { const P: number[] = []; for (let i = 0; i <= 64; i++) for (const e of [.3, .34]) P.push(Math.cos(i * Math.PI / 32) * e, 0, Math.sin(i * Math.PI / 32) * e); const X: number[] = []; for (let i = 0; i < 64; i++) X.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); const g = this.geo({ position: [P, 3] }); g.setIndex(X); this.aroPiso = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .9, side: THREE.DoubleSide, depthTest: false, depthWrite: false })); this.aroPiso.renderOrder = 12; this.aroPiso.name = "aro"; this.Scene.add(this.aroPiso); }
     this.aroPiso.visible = true; this.aroPiso.position.set(o.x, .02, o.z);
@@ -240,7 +241,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private otroArbol() { this.corre = (this.corre + 1) % Math.max(1, this.todos.length); }
   /** del tamaño que entra: debajo del techo y sin meterse en las paredes; las raíces se acuestan sobre el piso */
   private aMedida(o: any) {
-    const A = o.A, al = Math.max(A.alto, ...A.ramas.map((q: any) => q.punta[1] + .5)), an = Math.max(.3, A.vasto || 0, ...A.ramas.map((q: any) => Math.hypot(q.punta[0], q.punta[2]))); escalar(A, Math.min(1, (o.c.techo - .35) / al, (o.c.libre + .35) / an));
+    const A = o.A, al = Math.max(A.alto, ...A.ramas.map((q: any) => q.punta[1] + .5)), an = Math.max(.3, A.vasto || 0, ...A.ramas.map((q: any) => Math.hypot(q.punta[0], q.punta[2]))); escalar(A, Math.min(1, (o.c.techo - .35) / al, (o.c.libre + .35) / an) * (o.talla || 1));
     const pi = (y: number) => y < 0 ? y * .04 + .02 : y; for (const h of A.hilos) for (let i = 1; i < h.pts.length; i += 4) h.pts[i] = pi(h.pts[i]); for (const q of A.raices) q.punta[1] = pi(q.punta[1]);
   }
   // ---------------------------------------------------------------- relieve
@@ -701,7 +702,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private vuelo: any = null; private piso: number = null; private volver: any = null;
   /** en el cuarto se camina con los pies: la escena no se mueve nunca (si no, los árboles se correrían de su lugar). El gatillo sigue abriendo fichas y usando el menú */
   private quedarse(vr: any, dt: number) {
-    const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; this.llevar(vr, dt); if (this.lleva || m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
+    const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; this.llevar(vr, dt, m.avanza); if (this.lleva || m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
     const f = this.piezaAp[m.gatillo], ab = this.ficha3d; if (f && !(ab && ab.a == f)) this.abrirEn(f); else if (ab) this.cerrar3D();
   }
   /** los pies siguen el terreno, sin escalones. En el casco cuenta el centro del cuarto: los pasos de verdad no suben ni bajan (marea menos) */

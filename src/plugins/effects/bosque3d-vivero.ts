@@ -52,6 +52,7 @@ export class Vivero {
     if (raiz && q.raiz && q.raiz.i.listo && !o.A.brote) { const k = this.kRaiz(o) * s; pone(q.raiz, k, E.colorRaiz, E.colorRaiz, q.raiz.i.base * k, true); this.M[this.M.length - 1].o.userData.haz = () => q.copa.e.grosor() * s / k * 1.15 / Math.sqrt(Math.max(1, q.raiz.e.repite.length)); this.M[this.M.length - 1].o.userData.tronco = () => q.copa.e.grosor() * s / k; this.M[this.M.length - 1].o.userData.de = q.copa.e; }   // mismo grosor total que el tronco
   }
   /** llevar un árbol a otro lado del cuarto, sin rehacerlo */
+  agrandar(o: any, f: number) { const k = o.d.pf && o.d.pf.n + o.d.semilla; for (const m of this.M) if (m.clave == k) { const U = m.o.material.uniforms; U.uEsc.value *= f; U.uSube.value *= f; } }
   mover(o: any, dx: number, dz: number) { const k = o.d.pf && o.d.pf.n + o.d.semilla; for (const m of this.M) if (m.clave == k) { m.o.position.x += dx; m.o.position.z += dz; m.dir.x += dx; m.dir.z += dz; const b = m.o.material.uniforms.uBase.value; b.x += dx; b.y -= dz; } }
   /** cada cuadro: crecen al aparecer, y de lejos se dibujan con menos hebras */
   cuadro(dt: number, cam: any) {
