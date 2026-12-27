@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { azar, escalar } from "./bosque3d-arbol";
+import { Follaje } from "./particlesfractal-follaje";
 /**
  * EL VIVERO (FCA 26-dic-2026: «las mismas funcionalidades que teníamos antes, pero utilizando partículas fractales en el entrar al forest»).
  * Una ESPECIE es un .cfg de Partículas Fractales con `especie` = 1, anotado en la escena «bosque». No se dibuja a sí misma: de ella nace un individuo distinto por proyecto (misma semilla ⇒ mismo árbol).
@@ -9,6 +10,8 @@ import { azar, escalar } from "./bosque3d-arbol";
 const PORTE: any = { grande: "gomero", mediano: "arbol", arbusto: "arbusto", alamo_negro: "alamo", alamo_blanco: "alamo", alamo_temblon: "alamo" };
 export class Vivero {
   private M: any[] = []; private nacio: { [k: string]: number } = {}; private t = 0; private desde = 0;
+  /** lo da bosque3d: el dibujo de la obra que cuelga de una rama (null = todavía no está) */
+  dibujo: (o: any, r: any) => any = () => null; follaje = 1;
   constructor(private escena: any) {}
   especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
   /** cambia cuando nace una especie o termina de crecer un individuo: ahí se rehace el bosque, una vez */
@@ -40,7 +43,7 @@ export class Vivero {
   }
   /** las raíces, en proporción a la copa */
   private kRaiz(o: any): number { const q = o.d.pf; return q.copa.i.vasto / q.raiz.i.vasto * (q.n == "gomero" ? .85 : .5); }
-  limpiar() { for (const m of this.M) { if (m.o.parent) m.o.parent.remove(m.o); m.o.material.dispose(); if (m.o.userData.solido) m.o.userData.solido.material.dispose(); } this.M = []; }
+  limpiar() { for (const m of this.M) { if (m.hojas) m.hojas.soltar(); if (m.o.parent) m.o.parent.remove(m.o); m.o.material.dispose(); if (m.o.userData.solido) m.o.userData.solido.material.dispose(); } this.M = []; }
   /** los dibuja: uno por árbol y otro por sus raíces. `un` = los uniformes del bosque (tiempo, viento, bruma, luz) */
   plantar(o: any, G: any, E: any, un: any, x: number, y: number, z: number, alto: number, giraMas = 0, raiz = true) {
     const q = o.d.pf; if (!q || !q.copa.i.listo) return; const V: any = o.A.vida ? o.A.vida.P : {}, s = alto / q.copa.i.alto, c = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]), clave = q.n + o.d.semilla; if (!(clave in this.nacio)) this.nacio[clave] = this.t;
@@ -49,6 +52,7 @@ export class Vivero {
       m.position.set(x, y, z); G.add(m); this.M.push({ o: m, e: p.e, clave, dir: new THREE.Vector3(x, y + alto * .4, z) });
     };
     pone(q.copa, s, V.hoja || E.colorHoja, V.corteza || E.colorTronco, 0, false);
+    if (raiz && q.copa.e.num("follaje", 0) > 0) { const m = this.M[this.M.length - 1]; m.hojas = new Follaje(q.copa.e.R, q.copa.e, q.copa.i, m.o, q.gira + giraMas, s, o.A.ramas, o.d.semilla, (r) => this.dibujo(o, r)); }
     if (raiz && q.raiz && q.raiz.i.listo && !o.A.brote) { const k = this.kRaiz(o) * s; pone(q.raiz, k, E.colorRaiz, E.colorRaiz, q.raiz.i.base * k, true); this.M[this.M.length - 1].o.userData.haz = () => q.copa.e.grosor() * s / k * 1.15 / Math.sqrt(Math.max(1, q.raiz.e.repite.length)); this.M[this.M.length - 1].o.userData.tronco = () => q.copa.e.grosor() * s / k; this.M[this.M.length - 1].o.userData.de = q.copa.e; }   // mismo grosor total que el tronco
   }
   /** llevar un árbol a otro lado del cuarto, sin rehacerlo */
@@ -57,7 +61,7 @@ export class Vivero {
   /** cada cuadro: crecen al aparecer, y de lejos se dibujan con menos hebras */
   cuadro(dt: number, cam: any) {
     this.t += dt; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), v = new THREE.Vector3(), R = this.escena.texturas.relieve;
-    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + (l < 14 ? 0 : l < 22 ? 1 : 2)); }
+    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const l = v.length(), u = Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + (l < 14 ? 0 : l < 22 ? 1 : 2)); if (m.o.visible && m.hojas) m.hojas.cuadro(dt, this.t * 1000, this.follaje, l < 12 ? 0 : l < 24 ? 1 : 2, this.escena.entorno); }
   }
   estado() { return { plantas: this.M.length, visibles: this.M.filter((m) => m.o.visible).length, especies: Object.keys(this.especies()), quieto: this.quieto() }; }
 }

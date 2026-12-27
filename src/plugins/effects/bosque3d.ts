@@ -192,7 +192,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (this.bosque) { this.Scene.remove(this.bosque); this.limpiar(this.bosque); }
     this.bosque = new THREE.Group(); this.Scene.add(this.bosque); this.carteles = []; this.dib = [];
     const tactil = window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
-    const pf = this.fractal(); this.viv.limpiar(); for (const o of this.T) o.A = arbol(o.d, pf ? Object.assign({}, this.E, { hilosPorPieza: 1 }) : this.E); if (pf) this.viv.sembrar(this.T, this.todos); for (const o of this.T) if (o.c) this.aMedida(o);
+    const pf = this.fractal(); this.viv.limpiar(); for (const o of this.T) o.A = arbol(o.d, pf ? Object.assign({}, this.E, { hilosPorPieza: 1 }) : this.E); this.viv.dibujo = (o, r) => this.dibujoPara(o, r); if (pf) this.viv.sembrar(this.T, this.todos); for (const o of this.T) if (o.c) this.aMedida(o);
     this.levantar();
     for (const o of this.T) {
       const n0 = this.carteles.length, A: any = o.A, G: any = new THREE.LOD(); if (pf) this.viv.plantar(o, this.bosque, this.E, this.un, o.x, o.y, o.z, A.alto); else { G.addLevel(this.malla(A, 1, 1, 1), 0); G.addLevel(this.malla(A, 3, 3, 2.4), tactil ? 7 : 13); }
@@ -467,7 +467,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const ver = this.num("etiquetas", 1) > .5;
     const ido = this.lleva && this.lleva.o; if (this.bosque && this.plantado) for (const l of this.bosque.children) if (l.userData.sube) l.visible = l.userData.sube != ido; for (const d of this.dib) if (d.l) d.l.visible = !(ido && d.a.de == ido.d);   // mientras se lo lleva se ve el árbol y el aro; sus nombres y obras vuelven al soltarlo
     for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && !(ido && (u.o == ido || u.accion && (u.accion.ir == ido || u.accion.de == ido.d))) && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
-    this.viv.cuadro(dt, this.cam); this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
+    this.viv.follaje = this.num("follaje", 1); this.viv.cuadro(dt, this.cam); this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
     if (enVR) { this.adentro.cuadro(vr, dt, now); this.pos.copy(pie); this.EndDraw(); return; }
     try { R.clearDepth(); } catch (e) {}
     this.RM.Render(this.Scene, this.cam);
@@ -555,6 +555,10 @@ export class moEffectBosque3d extends MO.moEffect {
     if (n) { n.visible = k > 0; n.material.uniforms.k.value = k * v.luz; n.scale.setScalar(this.kd); n.position.copy(v.a.punta); n.quaternion.copy(this.cam.quaternion); } return k;
   }
   /** espectro del dibujo de una pieza: de su `vineta` (url de la imagen; la dibuja este navegador) o ya hecho (`dibujo: true` + `url_dibujo` con {id}). Sólo del mismo servidor. Sin imagen o si falla = espiral; null = todavía no está */
+  /** lo mismo, como puntos y colores: por ahí se acomodan las hojas y las flores de esa rama. El que no tiene imagen es una espiral y sus flores son claras */
+  private dibujoPara(o: any, r: any): any {
+    const e = this.espectroDe(Object.assign({}, r, this.piezaDe(o.d, r))); if (!e) return null; if (e.hojas) return e.hojas; const [A, B] = sumar(e, 60), p: number[] = [], c: number[] = [], q = Math.max(1, Math.floor(e.N / 1024)); for (let i = 0; i < e.N; i += q) if (!e.S[i]) { p.push(A[i], B[i]); c.push(e.C[i * 3], e.C[i * 3 + 1], e.C[i * 3 + 2]); } return e.hojas = { p, c, gen: e == this.espectros[""] };
+  }
   private espectroDe(x: any): any {
     const E = this.espectros, gen = E[""] || (E[""] = espiral()), hecho = x.dibujo && this.datos && this.datos.url_dibujo ? ("" + this.datos.url_dibujo).replace(/\{id\}/g, encodeURIComponent("" + x.id)) : "", u = x.vineta || hecho; if (!u) return gen;
     const id = "" + x.id; if (E[id] !== undefined) return E[id]; E[id] = null; let f: URL; try { f = new URL(u, window.location.href); } catch (e) { return E[id] = gen; }
@@ -791,7 +795,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["follaje", "1"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.42"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();

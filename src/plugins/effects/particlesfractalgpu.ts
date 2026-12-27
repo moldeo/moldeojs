@@ -317,7 +317,7 @@ void main() {
 /** EL VIENTO EN LAS RAMAS (FCA #180 y #188: «más cerca del tronco, más rígido»).
    y = recorrido desde el pie: 0 en la tierra, 1 en la punta. El tronco no cede, la rama gruesa casi nada, la punta es la que se mueve.
    Donde una rama se divide las dos hijas vienen con el mismo recorrido, así que se mueven juntas y nada se despega. Las raíces no se mueven */
-const BRISA = `
+export const BRISA = `
 vec3 brisa(vec3 p, float t, float y) {
   float cede = y * y * y, brazo = length(p);
   float f = dot(modelMatrix[3].xz, vec2(0.8, 0.6)) * 0.22 + dot(p.xz, vec2(0.10, 0.07));
@@ -794,6 +794,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(E.length / 4 * 3), 3)); B.setAttribute("aEst", new THREE.BufferAttribute(new Float32Array(E), 4)); B.setAttribute("aHilo", new THREE.BufferAttribute(new Float32Array(H), 3));
     return B;
   }
+  /** quién ocupa cada rama en el paso i: una hoja puede colgar de una columna que en ese momento todavía era su antepasado */
+  columnas(M: number): (i: number, k: number) => number { const N = this.N, g = this.gene, f = Math.fround, inc = f(this.P.inc), lim = f(1 - inc - 1e-4), G: number[] = []; let ge = 0, ma = 0; for (let i = 0; i < M; i++) { if (i == 0) { ge = 0; ma = inc; } else if (ma >= lim) { ge++; ma = inc; } else ma = f(ma + inc); G.push(ge); } return (i, k) => { while (k && g.gb[k] > G[i]) k = g.fj[k] * N + g.fi[k]; return k; }; }
   /** los tubos de la corteza: un anillo cada tantos pasos, con más lados cuanto más gruesa la rama. Ordenados de gruesa a fina: de lejos se dibujan menos */
   private tubosDe(M: number): any {
     const N = this.N, N2 = N * N, g = this.gene, pad = (k: number) => g.fj[k] * N + g.fi[k], f = Math.fround, inc = f(this.P.inc), lim = f(1 - inc - 1e-4), G: number[] = []; let ge = 0, ma = 0; for (let i = 0; i < M; i++) { if (i == 0) { ge = 0; ma = inc; } else if (ma >= lim) { ge++; ma = inc; } else ma = f(ma + inc); G.push(ge + ma); }
