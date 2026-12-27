@@ -28,10 +28,13 @@ export class Vivero {
   especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
   /** cambia cuando nace una especie o termina de crecer un individuo: ahí se rehace el bosque, una vez */
   firma(): string { const E = this.especies(); if (!this.quieto()) return "creciendo"; return Object.keys(E).map((n) => n + E[n].version()).join(); }
-  quieto(): boolean { const E = this.especies(), L = Object.keys(E); return L.length > 0 && L.every((n) => E[n].criados()); }
+  /** cuántas partículas del proyecto todavía no leyeron su .cfg: cada especie llega por separado, y sin esperarlas el bosque se creía completo. `espera` se apaga al entrar: una que nunca llega no traba nada */
+  espera = true;
+  private faltan(): number { if (!this.espera) return 0; try { return (window as any).MoldeoJSView.MoldeoCS.m_Console.m_EffectManager.m_Effects.filter((e: any) => e && e.GetName() == "particlesfractal" && e.Activated() && !Object.keys((e.m_Config && e.m_Config.m_ParamsByName) || {}).length).length; } catch (e) { return 0; } }
+  quieto(): boolean { const E = this.especies(), L = Object.keys(E); return L.length > 0 && !this.faltan() && L.every((n) => E[n].criados()); }
   /** para no quedarse esperando si algo falla */
   tarde(now: number): boolean {
-    const E = this.especies(), a = Object.keys(E).map((n) => E[n].avance()).join(); if (!this.desde) this.desde = this.ultimo = now; if (a != this.paso) { this.paso = a; this.ultimo = now; }
+    const E = this.especies(), a = Object.keys(E).map((n) => E[n].avance()).join() + this.faltan(); if (!this.desde) this.desde = this.ultimo = now; if (a != this.paso) { this.paso = a; this.ultimo = now; }
     return now - this.ultimo > 9000 || now - this.desde > 60000;   // una máquina lenta que sigue creciendo no está trabada: si no, el bosque se rehace con el casco ya puesto
   }
   static vida(d: any): number { return (d.actividad || []).reduce((a: number, b: number) => a + b, 0) + d.piezas.length + d.raices.length + (d.senales || []).length; }
