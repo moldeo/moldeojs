@@ -376,6 +376,35 @@ vec3 verde(vec2 x) { return mix(vec3(0.050, 0.090, 0.040), vec3(0.150, 0.170, 0.
 `;
 /** la misma cadencia que la brisa de las copas, para algo que llega al tobillo */
 const BRISA_PASTO = `vec2 sopla(vec2 p, float t) { float f = dot(p, vec2(0.8, -0.6)) * 0.22; return vec2(0.8, -0.6) * (0.16 + 0.14 * sin(t * 0.7 - f * 3.0 + 1.5 * ru(p * 0.7))); }`;
+/** CORTEZA (FCA 27-dic: «los árboles en formato realista, corteza, después puede cambiar el color»). La misma planta que ARBOL_VS, pero maciza: un tubo por rama, sobre la misma memoria del recorrido,
+   con el mismo grosor (Leonardo) y el mismo viento. aNudo = columna, fila, generación, ángulo · aVec = la fila de antes y la de después: de ahí sale hacia dónde va la rama. `corteza_tono`: 0 gris, 1 rojiza */
+const TUBO_VS = SUELO + SOPLO + BRISA + `
+uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; attribute vec4 aNudo, aVec; varying vec3 n, p; varying vec2 k; varying float z;
+void main() {
+  float y = aNudo.y, g = aNudo.z, an = aNudo.w, pie = exp(-y * 26.0), c = cos(uGira), d = sin(uGira);
+  vec3 m = texture2D(tHist, aNudo.xy).xyz * uAncho, T = normalize(texture2D(tHist, aVec.zw).xyz - texture2D(tHist, aVec.xy).xyz + vec3(0.0, 1e-5, 0.0));
+  float r = uHaz * uAncho * (pow(0.7071, g) + (uApoya > 0.5 ? 0.0 : 0.8 * pie)) * smoothstep(0.0, 0.03, uFilas - y) * (1.0 - 0.8 * smoothstep(0.93, 1.0, y));
+  float surco = uCostillas > 0.5 ? uCorteza * (0.10 * pow(0.7, g) + 0.22 * pie) : 0.0, l = an * uCostillas + 0.9 * sin(an * 2.0 + 1.0), rr = 1.0 + surco * cos(l), dr = -surco * sin(l) * (uCostillas + 1.8 * cos(an * 2.0 + 1.0));
+  vec3 e = vec3(cos(an), 0.0, sin(an)), o = vec3(-e.z, 0.0, e.x), v = e * rr, N = e * rr - o * dr, h = T + vec3(0.0, 1.0, 0.0); float q = max(0.02, 1.0 + T.y);
+  v -= h * dot(h, v) / q; N -= h * dot(h, N) / q;   // el anillo gira lo justo para quedar atravesado a la rama
+  m = (m + v * r) * uEsc; n = normalize(N); m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); p = m; n = vec3(n.x * c - n.z * d, n.y, n.x * d + n.z * c);
+  if (uApoya > 0.5) m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho);
+  if (uRas > 0.5) m.y = 0.015 + 0.25 * max(0.0, m.y); else if (uApoya < 0.5) m += brisa(m, t, y);
+  vec4 w = modelViewMatrix * vec4(m, 1.0); z = -w.z; k = vec2(0.5 + 0.5 * cos(l), uApoya > 0.5 ? 0.6 : pie + 0.25 * exp(-y * 7.0)); gl_Position = projectionMatrix * w;
+}`;
+const TUBO_FS = `precision highp float;` + TIERRA_COMUN + `
+uniform float uTono; uniform vec3 tinte; varying vec3 n, p; varying vec2 k; varying float z;
+float tres(vec3 q, vec3 b) { return ru(q.zy) * b.x + ru(q.xz + 17.0) * b.y + ru(q.xy + 31.0) * b.z; }
+void main() {
+  vec3 N = normalize(n), b = N * N; b /= b.x + b.y + b.z;
+  float cerca = 1.0 - smoothstep(5.0, 14.0, z), mancha = tres(p * 0.9 + 40.0, b), veta = tres(p * vec3(8.0, 2.6, 8.0) + 1.5 * mancha, b), lente = tres(p * vec3(21.0, 30.0, 21.0) + 5.0, b), alto = veta * 0.65 + 0.35 * lente * cerca;
+  vec3 X = dFdx(p), Y = dFdy(p), s = cross(Y, N), u = cross(N, X); float j = dot(X, s);   // relieve de la corteza: la luz lo toca sin agregar triángulos
+  N = normalize(N - 0.030 * cerca * sign(j) * (dFdx(alto) * s + dFdy(alto) * u) / max(abs(j), 1e-7) * step(1e-9, abs(j)));
+  vec3 col = mix(vec3(0.420, 0.385, 0.335), vec3(0.440, 0.240, 0.145), uTono) * (0.55 + 0.75 * alto) * mix(0.82, 1.18, mancha) * mix(1.0, 0.45 + 0.65 * k.x, min(1.0, k.y + 0.35));
+  col = mix(col, verde(p.xz + p.y) * 1.7, 0.65 * min(1.0, k.y) * smoothstep(0.45, 0.75, mancha + 0.25 * veta));   // musgo, abajo
+  col *= tinte * (uAmbiente * (0.6 + 0.4 * N.y) + uLunaCol * max(0.0, dot(N, uLunaDir)) + uSolCol * max(0.0, dot(N, uSolDir)));
+  gl_FragColor = vec4(mix(uHorizonte, col, exp(-max(0.0, z * 0.8 - 6.0) * niebla * 0.6)), uReal);
+}`;
 const TIERRA_VS = TIERRA_COMUN + `
 varying vec2 w; varying float z;
 void main() { vec2 p = position.xy; w = p; vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.012, -p.y * uAncho, 1.0); z = -q.z; gl_Position = projectionMatrix * q; }`;
@@ -713,7 +742,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
 
   // ---------------------------------------------------------------- EN UNA ESCENA (mo-escena.ts)
-  public grupo: any = null; public prendido = false; public intensidad = 1; public realista = 0; private suelos: any[] = []; private enEsc: moEscena = null; private uE: any = null;
+  public grupo: any = null; public prendido = false; public intensidad = 1; public realista = 0; private suelos: any[] = []; private tubos: any = null; private enEsc: moEscena = null; private uE: any = null;
   private texto(n: string): string { if (!this.has(n)) return ""; try { const P: any = this.m_Config.m_ParamsByName[n]; return ("" + P.m_Values[Math.max(0, P.GetIndexValue())].m_List[0].m_Text).trim(); } catch (e) { return ""; } }
   /** false = no está en ninguna escena */
   private anotarse(): boolean {
@@ -746,6 +775,21 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(E.length / 4 * 3), 3)); B.setAttribute("aEst", new THREE.BufferAttribute(new Float32Array(E), 4)); B.setAttribute("aHilo", new THREE.BufferAttribute(new Float32Array(H), 3));
     return B;
   }
+  /** los tubos de la corteza: un anillo cada tantos pasos, con más lados cuanto más gruesa la rama. Ordenados de gruesa a fina: de lejos se dibujan menos */
+  private tubosDe(M: number): any {
+    const N = this.N, N2 = N * N, g = this.gene, pad = (k: number) => g.fj[k] * N + g.fi[k], f = Math.fround, inc = f(this.P.inc), lim = f(1 - inc - 1e-4), G: number[] = []; let ge = 0, ma = 0; for (let i = 0; i < M; i++) { if (i == 0) { ge = 0; ma = inc; } else if (ma >= lim) { ge++; ma = inc; } else ma = f(ma + inc); G.push(ge + ma); }
+    const F: number[] = []; for (let i = 0; i < M; i += 3) F.push(i); if (F[F.length - 1] != M - 1) F.push(M - 1);
+    const A: number[] = [], V: number[] = [], nudo: { [k: string]: number } = {}, visto: { [k: string]: number } = {}, por: number[][] = [], lados = (x: number) => x < 2 ? 44 : x < 4 ? 20 : x < 6 ? 11 : x < 8 ? 6 : 3, u = (q: number) => (q + .5) / N2, w = (i: number) => (i + .5) / M;
+    for (let k = 0; k < N2; k++) {
+      const C: number[] = []; let q = k; for (let h = F.length - 1; h >= 0; h--) { while (q && g.gb[q] > Math.floor(G[F[h]])) q = pad(q); C[h] = q; }
+      const anillo = (h: number, S: number) => { const a = Math.max(0, h - 1), b = Math.min(F.length - 1, h + 1), c = [h, C[h], C[b], S].join(); if (c in nudo) return nudo[c]; const o = nudo[c] = A.length / 4; for (let j = 0; j < S; j++) { A.push(u(C[h]), w(F[h]), Math.min(this.K, G[F[h]]), j / S * 6.2831853); V.push(u(C[a]), w(F[a]), u(C[b]), w(F[b])); } return o; };
+      for (let h = 0; h + 1 < F.length; h++) { const c = (h + 1) + "," + C[h + 1]; if (c in visto) continue; visto[c] = 1; const n = Math.floor(G[F[h + 1]]), S = lados(n), a = anillo(h, S), b = anillo(h + 1, S), I = por[n] = por[n] || []; for (let j = 0; j < S; j++) { const e = (j + 1) % S; I.push(a + j, b + j, a + e, a + e, b + j, b + e); } }
+    }
+    let I: number[] = []; const hasta: number[] = []; for (let n = 0; n < por.length; n++) { I = I.concat(por[n] || []); hasta.push(I.length); } const at = (L: number[], t: number) => new THREE.BufferAttribute(new Float32Array(L), t), P = at(new Array(A.length / 4 * 3).fill(0), 3), X = at(A, 4), Y = at(V, 4), J = new THREE.BufferAttribute(new Uint32Array(I), 1);
+    return [99, 8, 7].map((n) => { const B = new THREE.BufferGeometry(); B.setAttribute("position", P); B.setAttribute("aNudo", X); B.setAttribute("aVec", Y); B.setIndex(J); B.setDrawRange(0, hasta[Math.min(n, hasta.length - 1)]); return B; });
+  }
+  /** esta especie tiene corteza maciza en modo realista */
+  maciza() { return this.num("piel", 0) > .5; }
   private memoriaNueva(M: number) {
     const N = this.N, N2 = N * N; this.filas = M; this.anotado = -1;
     this.histRT = new THREE.WebGLRenderTarget(N2, M, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false });
@@ -771,7 +815,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   grosor(): number { return Math.max(.001, this.num("haz", .02)) * Math.max(.01, this.num("ancho", 1)); }
   private criar() {
     const f = ["angulo", "angulo_z", "largo", "acorta", "serpentea", "rulo", "tiende", "tiende_a", "ondea", "estela", "ancho", "incremento_madurez", "lugar_y"].map((n) => this.num(n, 0)).join() + this.N;
-    if (f != this.forma) { this.forma = f; this.cria = this.histRT = null; this.niveles3 = null; for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } }   // otra forma: vuelven a crecer
+    if (f != this.forma) { this.forma = f; this.cria = this.histRT = null; this.niveles3 = this.tubos = null; for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } }   // otra forma: vuelven a crecer
     const k = Object.keys(this.ind).find((n) => !this.ind[n].listo); if (!k) return; const q = this.ind[k], P = this.P, M = this.memoria() || 180, az = (n: number) => { const x = Math.sin(q.semilla * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
     P.lRep *= .85 + .3 * az(1); P.rRep *= .85 + .3 * az(2); P.angZ += (az(3) - .5) * .5; P.acorta = 1 + (P.acorta - 1) * (.9 + .2 * az(4)); P.indi = 1 + Math.floor(az(5) * 60);   // hermanos, no copias
     if (this.cria !== q) { this.cria = q; this.memoriaNueva(M); q.hist = this.histRT; this.step(true); this.step(); this.recordarPaso(); }
@@ -782,12 +826,17 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   malla(q: any): any {
     const M = this.filas || this.memoria(); if (!this.niveles3) { const B = this.hilosDe(M, true), T = B.attributes.aEst.count, uno = T / (this.N * this.N); this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of ["position", "aEst", "aHilo"]) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
-    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino };
+    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte };
     const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
   }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
   vestir(m: any, crecio: number, nivel: number, r: any) {
-    nivel = Math.min(2, nivel); const U = m.material.uniforms; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
+    nivel = Math.min(2, nivel); const U = m.material.uniforms, quien = m.userData.de || this, re = quien.maciza() ? Math.max(0, Math.min(1, this.realista)) : 0; let S = m.userData.solido;
+    if (re > .001) {
+      if (!this.tubos) this.tubos = this.tubosDe(this.filas || this.memoria());
+      if (!S) { S = m.userData.solido = new THREE.Mesh(this.tubos[0], new THREE.ShaderMaterial({ vertexShader: TUBO_VS, fragmentShader: TUBO_FS, uniforms: U, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide })); S.frustumCulled = false; S.renderOrder = -17; S.name = "corteza"; m.add(S); }
+      S.geometry = this.tubos[nivel]; U.uReal.value = re; U.uTono.value = Math.max(0, Math.min(1, quien.num("corteza_tono", .2)));
+    } if (S) S.visible = re > .001; m.material.visible = re < .999; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = (1 - re) * [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
   }
   /** anota dónde está cada partícula en este paso: una fila de la memoria */
   private recordarPaso() {
