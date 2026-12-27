@@ -68,6 +68,8 @@ export class NubesVolumen {
     this.mForma = m(FORMA_FS, { tPone: { value: null }, tNubes: { value: null } }); this.mLuz = m(LUZ_FS, { tPone: { value: null }, uLuz: { value: new THREE.Vector3() } }); this.mMira = m(MIRA_FS, { tVol: { value: null }, tNubes: { value: null }, uSol: { value: null }, uLuna: { value: null }, uTono: { value: new THREE.Vector3() }, uDia: { value: 0 }, uOcaso: { value: 0 }, uClaro: { value: 0 }, uNubes: { value: 0 }, uSopla: { value: 0 } }); }
   /** qué nube va en cada lugar: de tres individuos, nueve nubes de distinto tamaño y giro. x, z, medio ancho (parte del periodo), alto */
   static LUGARES = [[.20, .22, .125, .80], [.55, .16, .075, .50], [.82, .26, .105, .72], [.36, .50, .085, .58], [.68, .52, .130, .86], [.14, .60, .070, .42], [.24, .84, .110, .66], [.55, .82, .080, .55], [.84, .80, .115, .74]];
+  /** con la tapa de carga puesta: compila lo suyo de a uno por cuadro, para que la primera nube no trabe el recorrido. `i` = 0 a 2 */
+  preparar(R: any, i: number) { this.quad.material = [this.mForma, this.mLuz, this.mMira][i]; this.E.children.length = 0; this.E.add(this.quad); R.compile(this.E, this.cam); }
   /** un pedazo de textura: sólo se dibuja ahí */
   private pinta(R: any, rt: any, que: any, x: number, y: number, w: number, h: number) { rt.scissor.set(x, y, w, h); rt.scissorTest = true; this.quad.material = que; this.E.children.length = 0; this.E.add(this.quad); R.setRenderTarget(rt); R.render(this.E, this.cam); }
   /** cada cuadro, antes de dibujar la escena. `e` = la especie «nube» · `U` = uniformes del cielo */
@@ -94,8 +96,8 @@ export class NubesVolumen {
   private c: any = null; vieja: any = null; nueva: any = null;
   private depositar(R: any, e: any, q: any, z: number[], gira: number) {
     const n2 = q.hist.width, M = q.hist.height; if (!this.puntos) {
-      const P: number[] = []; for (let j = Math.floor(M * .42); j < M; j += Math.max(1, Math.floor(M * .06))) for (let i = 0; i < n2; i++) { const u = (i + .5) / n2, v = (j + .5) / M, g = (j / M - .42) / .58; for (let k = -14; k <= 14; k++) P.push(u, v, k, g); }
-      const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P.length / 4 * 3), 3)); B.setAttribute("aP", new THREE.BufferAttribute(new Float32Array(P), 4));
+      const j0 = Math.floor(M * .42), dj = Math.max(1, Math.floor(M * .06)), P = new Float32Array(Math.ceil((M - j0) / dj) * n2 * 29 * 4); let t = 0; for (let j = j0; j < M; j += dj) for (let i = 0; i < n2; i++) { const u = (i + .5) / n2, v = (j + .5) / M, g = (j / M - .42) / .58; for (let k = -14; k <= 14; k++) { P[t++] = u; P[t++] = v; P[t++] = k; P[t++] = g; } }
+      const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P.length / 4 * 3), 3)); B.setAttribute("aP", new THREE.BufferAttribute(P, 4));
       this.puntos = new THREE.Points(B, new THREE.ShaderMaterial({ vertexShader: PONE_VS, fragmentShader: PONE_FS, uniforms: { tHist: { value: null }, uDonde: { value: new THREE.Vector4() }, uMide: { value: new THREE.Vector3() }, uGira: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor })); this.puntos.frustumCulled = false;
     }
     const u = this.puntos.material.uniforms; u.tHist.value = q.hist.texture; u.uDonde.value.set(z[0], z[1], z[2], z[3]); u.uMide.value.set(e.num("ancho", 1), q.alto, q.vasto); u.uGira.value = gira; const T = Math.ceil(this.puntos.geometry.attributes.aP.count / PARTES); this.puntos.geometry.setDrawRange(this.parte * T, T); this.pone.scissorTest = false; this.E.children.length = 0; this.E.add(this.puntos); R.setRenderTarget(this.pone); R.render(this.E, this.cam);

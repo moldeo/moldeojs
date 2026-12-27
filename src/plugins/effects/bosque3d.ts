@@ -447,7 +447,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const f = { tronco: lim("tronco", .7, .2, 1.4), apertura: lim("apertura", 2.9, .5, 6), torsion: lim("torsion", 2.6, -8, 8), hilosPorPieza: Math.round(lim("hilos", 110, 10, 200)) }, re = lim("relieve", 2.4, 0, 12);
     const real = this.enCuarto(), clave = JSON.stringify(f) + re + (real ? "cuarto" + this.vez : "") + (this.fractal() ? this.viv.firma() : "");
     if (this.datos && clave != this.clave && now - this.armado > 250) { this.clave = clave; this.armado = now; Object.assign(this.E, f); this.relieve = real ? 0 : re; const fo = this.Scene.children.filter((x: any) => x.name == "fondo")[0]; if (fo) fo.visible = !real; try { this.construir(); if (this.T.length && !(this.num("arboles_fractales", 0) > .5)) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
-    if (this.num("arboles_fractales", 0) > .5 && this.datos && this.T.length && this.construidos && !this.avisado && (this.viv.quieto() && this.clave == clave || this.viv.tarde(now)) && this.aguila.preparado(this.RM.m_Renderer)) { this.avisado = true; this.viv.espera = false; this.entrada("listo"); }
+    if (this.num("arboles_fractales", 0) > .5 && this.datos && this.T.length && this.construidos && !this.avisado && (this.viv.quieto() && this.clave == clave || this.viv.tarde(now)) && this.aguila.preparado(this.RM.m_Renderer) && this.nubesListas()) { this.avisado = true; this.viv.espera = false; this.entrada("listo"); }
     this.renovar(); this.dirigir(R); this.verRelieve(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045));
     const a = Math.max(0, this.num("alpha", 1)); let c: any = null; try { c = this.m_Config.EvalColor("color"); } catch (e) {}
     this.un.tinte.value.set(c && c.r >= 0 ? c.r * a : a, c && c.g >= 0 ? c.g * a : a, c && c.b >= 0 ? c.b * a : a);
@@ -726,6 +726,8 @@ export class moEffectBosque3d extends MO.moEffect {
     return { t: 0, T, en: (t: number) => { const s = t < ta ? v * t * t / 2 / ta : t > T - ta ? D - v * (T - t) * (T - t) / 2 / ta : v * (t - ta / 2), b = Math.min(1, s / 1.5) * Math.min(1, (D - s) / 1.5); let l = 0; for (const q of Q) l += q[1] * Math.exp(-Math.pow((s - q[0]) / (q[2] * 1.6), 2)); l *= b * b * (3 - 2 * b); return [x0 + ux * s - uz * l, z0 + uz * s + ux * l]; } };
   }
   /** qué árbol señala cada mano: el tronco más cercano al rayo, con un margen de unos 5° */
+  private nubePrep = 0;
+  private nubesListas(): boolean { if (this.nubePrep > 2 || !this.cielo) return true; try { this.cielo.volumen.preparar(this.RM.m_Renderer, this.nubePrep++); } catch (e) { this.nubePrep = 9; } return this.nubePrep > 2; }
   private apuntar(vr: any) {
     const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null];
     vr.rayos().forEach((q: any, i: number) => {
