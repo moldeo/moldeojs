@@ -9,7 +9,7 @@ import { Follaje } from "./particlesfractal-follaje";
  */
 const PORTE: any = { grande: "gomero", mediano: "arbol", arbusto: "arbusto", alamo_negro: "alamo", alamo_blanco: "alamo", alamo_temblon: "alamo" };
 export class Vivero {
-  private M: any[] = []; private nacio: { [k: string]: number } = {}; private t = 0; private desde = 0;
+  private M: any[] = []; private nacio: { [k: string]: number } = {}; private t = 0; private desde = 0; private ultimo = 0; private paso = "";
   /** lo da bosque3d: el dibujo de la obra que cuelga de una rama (null = todavía no está) */
   dibujo: (o: any, r: any) => any = () => null; follaje = 1; todos = 0; tope = 24000; calidad = 1; private reloj = 0;
   /** si el casco no llega a sus cuadros, la copa se dibuja con menos hojas y más grandes; vuelve de a poco cuando sobra */
@@ -30,7 +30,10 @@ export class Vivero {
   firma(): string { const E = this.especies(); if (!this.quieto()) return "creciendo"; return Object.keys(E).map((n) => n + E[n].version()).join(); }
   quieto(): boolean { const E = this.especies(), L = Object.keys(E); return L.length > 0 && L.every((n) => E[n].criados()); }
   /** para no quedarse esperando si algo falla */
-  tarde(now: number): boolean { if (!this.desde) this.desde = now; return now - this.desde > 9000; }
+  tarde(now: number): boolean {
+    const E = this.especies(), a = Object.keys(E).map((n) => E[n].avance()).join(); if (!this.desde) this.desde = this.ultimo = now; if (a != this.paso) { this.paso = a; this.ultimo = now; }
+    return now - this.ultimo > 9000 || now - this.desde > 60000;   // una máquina lenta que sigue creciendo no está trabada: si no, el bosque se rehace con el casco ya puesto
+  }
   static vida(d: any): number { return (d.actividad || []).reduce((a: number, b: number) => a + b, 0) + d.piezas.length + d.raices.length + (d.senales || []).length; }
   /** le da a cada árbol su individuo y, si ya creció, pone las obras en sus puntas. Antes de levantar el terreno */
   sembrar(T: any[], todos: any[]) {

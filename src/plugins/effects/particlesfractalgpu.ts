@@ -844,6 +844,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
   esEspecie(): boolean { return this.num("especie", 0) > .5; }
   version(): number { return this.ver; }
   criados(): boolean { const K = Object.keys(this.ind); return !!this.N && K.every((k) => this.ind[k].listo); }
+  /** cambia mientras algún individuo sigue creciendo */
+  avance(): string { return Object.keys(this.ind).filter((k) => this.ind[k].listo).length + "/" + this.anotado; }
   individuo(clave: string, semilla: number): any { return this.ind[clave] || (this.ind[clave] = { semilla, hist: null, listo: false, puntas: null, alto: 1, vasto: 1, tronco: 0, base: 0 }); }
   soltar(uso: any) { for (const k of Object.keys(this.ind)) if (!uso[k]) { if (this.ind[k].hist) this.ind[k].hist.dispose(); if (this.cria === this.ind[k]) this.cria = this.histRT = null; delete this.ind[k]; } }
   /** radio del tronco, en metros, sin escalar */
