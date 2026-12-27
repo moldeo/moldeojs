@@ -116,12 +116,14 @@ export class Follaje {
   /** cuántas hojas quisiera dibujar a esa distancia (`nivel` = 0 cerca, 1, 2 lejos) */
   pide(nivel: number, calidad: number): number { return Math.max(0, Math.min(40000, this.e.num("hojas", 14000))) * [1, .5, .22][Math.min(2, nivel)] * calidad; }
   /** cada cuadro. `cuanto` = follaje 0–1 · `reparto` = cuánto de lo que pide le toca · `puede` = este cuadro le toca trabajar. Devuelve si trabajó */
+  /** las flores que ya salieron, de 0 a 1: cuando el árbol crece a la vista van después de las hojas (FCA #221) */
+  florece = 1;
   cuadro(dt: number, ahora: number, cuanto: number, calidad: number, nivel: number, E: any, reparto = 1, puede = true): boolean {
     const re = Math.max(0, Math.min(1, this.e.realista || 0)), f = Math.max(0, Math.min(1, cuanto * this.e.num("follaje", 0))); this.grupo.visible = f > .01 && re > .001; if (!this.grupo.visible) return false; let hizo = false;
     if (!this.armado) { if (this.desde < 0) this.desde = ahora; if (ahora - this.desde < 9000 && !this.tarea && this.ramas.some((o) => !this.dibujo(o))) return false; if (!puede) return false; if (!this.tarea) this.tarea = this.armar(); this.avanzar(1.5); return true; }
     const s = E.sol.dir.value, l = E.luna.dir.value; if (!this.tarea && !(this.lista && s.distanceTo(this.luzDe) < .04 && l.distanceTo(this.lunaDe) < .04)) { this.luzDe.copy(s); this.lunaDe.copy(l); this.tarea = this.alumbrar(this.luzDe.clone(), this.lunaDe.clone()); } if (this.tarea && puede) { this.avanzar(1.5); hizo = true; }
     if (this.lista) this.brota += (1 - this.brota) * Math.min(1, dt * .9);
-    const g = [1, .5, .22][Math.min(2, nivel)] * calidad * reparto, ta = Math.max(.02, this.e.num("hoja_tamano", .2)), k = this.m.material.uniforms.uEsc.value / this.talla0; for (const q of this.S) { const x = q.k ? 1 : f * g; q.o.geometry.maxInstancedCount = Math.max(1, Math.floor(q.n * x)); q.U.uHoja.value = ta * k * (q.k ? 1 : Follaje.talla) * (q.k ? 1.75 : 1 / Math.sqrt(g)); q.U.uTalla.value = k; q.U.uBrota.value = this.brota; } return hizo;
+    const g = [1, .5, .22][Math.min(2, nivel)] * calidad * reparto, ta = Math.max(.02, this.e.num("hoja_tamano", .2)), k = this.m.material.uniforms.uEsc.value / this.talla0; for (const q of this.S) { const x = q.k ? this.florece : f * g; q.o.visible = x > .001; q.o.geometry.maxInstancedCount = Math.max(1, Math.floor(q.n * x)); q.U.uHoja.value = ta * k * (q.k ? 1 : Follaje.talla) * (q.k ? 1.75 : 1 / Math.sqrt(g)); q.U.uTalla.value = k; q.U.uBrota.value = this.brota; } return hizo;
   }
   soltar() { this.tarea = null; for (const q of this.S) { q.o.geometry.dispose(); q.o.material.dispose(); } this.S = []; if (this.grupo.parent) this.grupo.parent.remove(this.grupo); }
 }

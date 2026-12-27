@@ -340,15 +340,16 @@ vec3 raiz(vec3 p) {
 export function raizEn(p: number[], T: number, q: number[]): number[] { const o = .25 * T + p[1] * q[1], l = p[0] * q[2] * q[1], r = Math.hypot(o, l), c = Math.cos(q[0]), s = Math.sin(q[0]), k = Math.max(0, Math.min(1, (r - T) / (3 * T))); return [c * o - s * l, T * 2.8 * Math.exp(-r / (.95 * T)) + .16 * p[2] * k * k * (3 - 2 * k), s * o + c * l]; }
 /* UN INDIVIDUO de una especie (`especie` 1): el mismo trazo, con su propio recorrido, puesto en metros y mirando al mundo. `uApoya`: raíz, sigue la altura real del terreno · `uRas`: en un cuarto, acostada sobre el piso */
 const ARBOL_VS = SUELO + SOPLO + BRISA + RAIZ + `
-uniform sampler2D tHist; uniform float uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;
+uniform sampler2D tHist; uniform float uPasoH, uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;
 void main() {
-  if (aEst.y > uFilas) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec4 est = aEst; if (aEst.y > uFilas && aEst.y <= uFilas + uPasoH) est.y = uFilas;   // el último tramo termina en la punta que está creciendo, no fuera de la pantalla (FCA #221: «una línea que siempre apunta al infinito»)
+  if (est.y > uFilas) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float a = uTorsion * aEst.y, c = cos(a), d = sin(a), g = uHaz * uAncho * (pow(0.62, aEst.z) + 0.8 * exp(-aEst.y * 26.0));
   vec3 e = aHilo; float gordo = uCorteza * pow(0.78, aEst.z), an = atan(e.z, e.x), ra = length(e.xz);   // CORTEZA: las hebras van a la superficie y se juntan en costillas; cuanto más fina la rama, menos
   if (uCostillas > 0.5) an -= gordo * 0.85 * sin(an * uCostillas) / uCostillas; ra = mix(ra, 0.9 + 0.1 * ra, gordo) * (1.0 + 0.22 * gordo * (uCostillas > 0.5 ? cos(an * uCostillas) : 0.0)); e.x = cos(an) * ra; e.z = sin(an) * ra;
   g = uHaz * uAncho * (pow(0.7071, aEst.z) + (uApoya > 0.5 ? 0.0 : 0.8 * exp(-aEst.y * 26.0)));   // REGLA DE LEONARDO: al dividirse, el área se conserva; las raíces suman lo mismo que el tronco
   vec3 en = vec3(e.x * c - e.z * d, e.y * 0.25, e.x * d + e.z * c); if (uCopias > 0.5) en = vec3(-sin(aCopia.x) * en.x, en.z, cos(aCopia.x) * en.x);
-  vec3 m = raiz(texture2D(tHist, aEst.xy).xyz * uAncho) + en * g;
+  vec3 m = raiz(texture2D(tHist, est.xy).xyz * uAncho) + en * g;
   vec2 nr = vec2(e.x * c - e.z * d, e.x * d + e.z * c);
   m *= uEsc; c = cos(uGira); d = sin(uGira); m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); nr = normalize(vec2(nr.x * c - nr.y * d, nr.x * d + nr.y * c) + 1e-4);
   if (uApoya > 0.5) m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho);
@@ -358,6 +359,7 @@ void main() {
   v = mix(uMadera, uColor, smoothstep(0.1, 0.55, aEst.y)) * tinte * luz * min(1.0, 0.2 + 1.1 * uEsc) * (uApoya > 0.5 ? smoothstep(-0.05, 0.4, aEst.y) : 1.0) * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
   float cara = dot(normalize((viewMatrix * modelMatrix * vec4(nr.x, 0.0, nr.y, 0.0)).xyz), normalize(-q.xyz));   // de frente a quien mira: enciende; atrás del tronco: se apaga
   v *= mix(1.0, 0.12 + 1.75 * smoothstep(-0.15, 0.85, cara), gordo);
+  if (aEst.y > uFilas) v = vec3(0.0);   // el tramo que sigue sí cruza hasta afuera: sin luz en las dos puntas, no se ve
   gl_Position = projectionMatrix * q;
 }`;
 /* EL RELIEVE INTERPRETADO (FCA 26-dic: «un shader que interpreta los vértices, las texturas y las alturas, y después renderiza, por ejemplo, líneas de nivel»): no hay líneas en la geometría, las decide cada pixel.
@@ -863,7 +865,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   malla(q: any): any {
     const M = this.filas || this.memoria(); if (!this.niveles3) { const B0 = this.hilosDe(M, true), n2 = this.N * this.N, B = this.repetir(B0, B0.attributes.aEst.count / n2), T = B.attributes.aEst.count, uno = T / n2; this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of Object.keys(B.attributes)) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
-    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uFin: { value: 99 }, uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }; Object.assign(U, this.enEsc.sombra.U);
+    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uPasoH: { value: 3.01 / M }, uFin: { value: 99 }, uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }; Object.assign(U, this.enEsc.sombra.U);
     const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
   }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */

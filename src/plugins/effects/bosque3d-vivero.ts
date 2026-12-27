@@ -42,6 +42,8 @@ export class Vivero {
     return now - this.ultimo > 9000 || now - this.desde > 60000;   // una máquina lenta que sigue creciendo no está trabada: si no, el bosque se rehace con el casco ya puesto
   }
   static vida(d: any): number { return (d.actividad || []).reduce((a: number, b: number) => a + b, 0) + d.piezas.length + d.raices.length + (d.senales || []).length; }
+  /** el proyecto que es el gomero: el que lo eligió, o el de más vida */
+  static gomero(D: any[]): any { let m: any = null; for (const d of D) if (d.porte == "grande") return d; for (const d of D) if (!PORTE[d.porte] && d.piezas.length > 2 && (!m || Vivero.vida(d) > Vivero.vida(m))) m = d; return m; }
   /** le da a cada árbol su individuo y, si ya creció, pone las obras en sus puntas. Antes de levantar el terreno */
   sembrar(T: any[], todos: any[]) {
     const E = this.especies(), uso: any = {}, pide = (n: string, s: number) => { const e = E[n] || E.arbol || E[Object.keys(E)[0]], k = "" + s; (uso[n] = uso[n] || {})[k] = 1; return { e, i: e.individuo(k, s) }; };
@@ -90,7 +92,7 @@ export class Vivero {
   cuadro(dt: number, cam: any) {
     this.t += dt; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), v = new THREE.Vector3(), R = this.escena.texturas.relieve, L: any[] = [];
     for (const k of Object.keys(this.brote)) { const b = this.brote[k]; if (b.va) b.u = Math.min(1, b.u + dt / 14); if (b.u >= 1) delete this.brote[k]; }
-    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const b = this.brote[m.clave], l = v.length(), u = b ? .03 + .97 * b.u : Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + this.corteza(m, l)); if (m.hojas) L.push({ m, l, nivel: l < 12 ? 0 : l < 24 ? 1 : 2, va: (m.mayor ? 1 : this.justo && l > 7 ? 0 : this.todos) * (b ? Math.pow(Math.max(0, Math.min(1, (b.u - .5) / .5)), 1.5) : 1) }); }
+    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const b = this.brote[m.clave], l = v.length(), u = b ? .03 + .97 * b.u : Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + this.corteza(m, l)); if (m.hojas) m.hojas.florece = b ? Math.max(0, Math.min(1, (b.u - .8) / .2)) : 1; if (m.hojas) L.push({ m, l, nivel: l < 12 ? 0 : l < 24 ? 1 : 2, va: (m.mayor ? 1 : this.justo && l > 7 ? 0 : this.todos) * (b ? Math.pow(Math.max(0, Math.min(1, (b.u - .5) / .5)), 1.5) : 1) }); }
     // el tope de hojas se reparte entre las copas que se ven, más para las cercanas; y se arma una por vez, la más cercana primero
     const V = L.filter((x) => x.m.o.visible && x.va > .01).sort((a, b) => a.l - b.l); let suma = 0, peso = 0; for (const x of V) { x.pide = x.m.hojas.pide(x.nivel, this.calidad); x.w = x.pide / (1 + x.l * x.l / 100); suma += x.pide; peso += x.w; }
     let queda = Math.max(100, this.tope); for (const x of V) { x.toca = suma > this.tope ? Math.min(x.pide, queda * x.w / Math.max(1e-6, peso)) : x.pide; queda -= x.toca; peso -= x.w; }

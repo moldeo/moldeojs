@@ -47,7 +47,7 @@ export function calzar(guardado: any[], vivo: any[]): { m: number[], bien: numbe
  * EL LUGAR ELEGIDO para el árbol de un cuarto (FCA 27-dic, #196). El casco cambia el origen cada vez, así que se anota contra el piso: desde su primera esquina y a lo largo de su primer lado.
  * Vive sólo en este navegador (localStorage): cinco números por cuarto (el quinto, cuánto lo agrandó la persona), no se manda a ningún lado.
  */
-const LUGARES = "forest.lugares", eje = (P: number[][]) => { const x = P[1][0] - P[0][0], z = P[1][1] - P[0][1], l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l, l }; };
+/* 2: desde que los árboles no se achican para entrar (FCA #219), lo anotado antes ya no vale */ const LUGARES = "forest.lugares2", eje = (P: number[][]) => { const x = P[1][0] - P[0][0], z = P[1][1] - P[0][1], l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l, l }; };
 const leidos = (): any[] => { try { const L = JSON.parse(localStorage.getItem(LUGARES) || "[]"); return Array.isArray(L) ? L.filter((q: any) => q && [q.a, q.l, q.u, q.v].every((n: any) => isFinite(n))) : []; } catch (e) { return []; } };
 const mismo = (q: any, c: moCuarto) => Math.abs(q.a - c.area) < .25 && Math.abs(q.l - eje(c.P).l) < .12;
 export function lugarDe(c: moCuarto): { x: number, z: number, t?: number } { if (!c.P) return null; const q = leidos().filter((k) => mismo(k, c))[0], e = eje(c.P); return q ? { x: c.P[0][0] + e.x * q.u - e.z * q.v, z: c.P[0][1] + e.z * q.u + e.x * q.v, t: q.t > .2 && q.t < 4 ? q.t : 1 } : null; }
