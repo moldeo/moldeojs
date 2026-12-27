@@ -34,7 +34,7 @@ export class moSalidaVR {
     for (let i = 0; i < 2; i++) {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0, 0, -1]), 3));
       const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .6, depthTest: false })), c = this.R.vr.getController(i); l.frustumCulled = false; l.renderOrder = 21; l.scale.z = 3; c.add(l); this.rig.add(c);
-      const e = new THREE.Mesh(new THREE.SphereBufferGeometry(.011, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe8f7c8, transparent: true, depthTest: false })), h = new THREE.Mesh(new THREE.TorusBufferGeometry(.026, .0022, 8, 40), new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .8, depthTest: false })); e.renderOrder = h.renderOrder = 20; e.frustumCulled = h.frustumCulled = false; h.position.z = .03; c.add(e); c.add(h); const z = new moMano(); this.rig.add(z.malla); /* dónde está cada mano (FCA 26-dic: «no veo mis manos») */ this.manos.push({ c, l, e, h, z });
+      const e = new THREE.Mesh(new THREE.SphereBufferGeometry(.011, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe8f7c8, transparent: true, depthTest: false })), h = new THREE.Mesh(new THREE.TorusBufferGeometry(.026, .0022, 8, 40), new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: .8, depthTest: false })); e.renderOrder = h.renderOrder = 20; e.frustumCulled = h.frustumCulled = false; h.position.z = .03; c.add(e); c.add(h); const u = this.cuerpo(); c.add(u); const z = new moMano(); this.rig.add(z.malla); /* dónde está cada mano (FCA 26-dic: «no veo mis manos») */ this.manos.push({ c, l, e, h, z, u });
     }
     this.q = new URLSearchParams(window.location.search);
     const b = this.boton = document.createElement("button"); b.className = "mo-vr"; b.type = "button";
@@ -42,6 +42,14 @@ export class moSalidaVR {
     b.onclick = () => this.entrar(); donde.appendChild(b);
     if (this.auto()) { const c = this.boton2 = document.createElement("button"); c.type = "button"; c.className = "mo-vr-cuarto"; c.textContent = this.es ? "En tu cuarto" : "In your room"; c.style.cssText = b.style.cssText; c.style.top = "74px"; c.style.display = "none"; c.onclick = () => this.entrar(true); donde.appendChild(c); } if (this.auto()) { this.cartel(donde); if (/OculusBrowser|Quest/.test(navigator.userAgent)) medirSola((t) => this.avisar(t)); } this.ofrecer();
   }
+
+  /** el cuerpo del control: sólo aparece en los videos, para que se entienda qué hace la mano (FCA 27-dic, #203: «guardar también cómo es la interacción con el control»). El rayo sale de su punta */
+  private cuerpo(): any {
+    const g = new THREE.Group(), m = (geo: any, color: number, x: number, y: number, z: number) => { const o = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color })); o.position.set(x, y, z); o.frustumCulled = false; g.add(o); return o; };
+    m(new THREE.CylinderBufferGeometry(.018, .014, .105, 16), 0x5d6b70, 0, -.034, .058).rotation.x = -.93; m(new THREE.SphereBufferGeometry(.024, 18, 12), 0x8b999d, 0, 0, .018).scale.set(1, .7, 1.15); g.userData.gatillo = m(new THREE.SphereBufferGeometry(.0085, 12, 10), 0x8ff0d8, 0, -.019, 0); g.visible = false; return g;
+  }
+  /** mientras se dibuja un cuadro del video: los controles con su cuerpo, y el gatillo encendido si está apretado */
+  filmar(si: boolean) { this.manos.forEach((h, i) => { h.u.visible = si && !h.z.visible; if (si) h.u.userData.gatillo.material.color.setHex(this.apretado[i] ? 0xffc23c : 0x8ff0d8); }); }
 
   /** el mismo gesto de las galerías VR de Folio: un cartel grande antes de entrar. «Continuar sin VR» lo cierra y queda el botón chico arriba. */
   private placa: HTMLElement = null; private chico = ""; private chico2 = "";

@@ -25,12 +25,13 @@ import { Cine, Nivel, enTexto, VMAX } from "./bosque3d-video";
  */
 /** AJUSTAR desde la muñeca (FCA 26-dic, #160): por grupo, [parámetro, nombre, de fábrica, mínimo, máximo, paso]. Los topes son los que ya tiene bosque3d */
 const PERILLAS: any = {
-  animal: { t: "Animales", P: [["abeja_tamano", "Tamaño", .42, .1, 1.2, .1], ["abeja_forma", "Nube o cuerpo", .9, 0, 1, .15], ["abeja_aleteo", "Aleteo", 1, 0, 3, .3]] },
-  bosque: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["savia", "Savia", 1, 0, 4, .4], ["bruma", "Bruma", .045, 0, .2, .015], ["relieve_luz", "Relieve", 1, 0, 2, .2], ["piso_fractal", "Relieve fractal", 0, 0, 2, .25], ["realista", "Realista", 0, 0, 1, .25], ["follaje", "Follaje", 1, 0, 1, .25], ["follaje_todos", "Follaje en todos", 0, 0, 1, 1], ["sombras", "Sombras", 0, 0, 1, .25]] },
+  animal: { t: "Animales", P: [["abeja_tamano", "Tamaño", .28, .08, 1.2, .07], ["abeja_forma", "Nube o cuerpo", .9, 0, 1, .15], ["abeja_aleteo", "Aleteo", 1, 0, 3, .3]] },
+  bosque: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["savia", "Savia", 1, 0, 4, .4], ["bruma", "Bruma", .045, 0, .2, .015], ["relieve_luz", "Relieve", 1, 0, 2, .2], ["piso_fractal", "Relieve fractal", 0, 0, 2, .25], ["realista", "Realista", 0, 0, 1, .25], ["follaje", "Follaje", 1, 0, 1, .25], ["hojas_talla", "Tamaño de hojas", 1, .4, 2, .2], ["follaje_todos", "Follaje en todos", 0, 0, 1, 1], ["sombras", "Sombras", 0, 0, 1, .25]] },
   cielo: { t: "Cielo", P: [["cielo", "Cielo", 0, 0, 1, 1], ["hora", "Hora (-1: ahora)", -1, -1, 24, 1], ["dias", "Días desde hoy", 0, -30, 30, 1], ["nubes", "Nubes", .45, 0, 1, .15], ["nubes_modo", "Nubes: 1 vóxel", 1, 0, 1, 1], ["luna_tamano", "Tamaño", 3, 1, 12, 1], ["planetas", "Planetas", 1, 0, 2, .25], ["realista", "Realista", 0, 0, 1, .25]] },
   cuarto: { t: "Bosque", P: [["viento", "Viento", .35, 0, 2, .2], ["penumbra", "Oscurecer cuarto", .35, 0, 1, .1], ["bruma", "Bruma", .045, 0, .2, .015]] },
   oido: { t: "Micrófono", P: [["oido_viento", "Mueve el viento", 1, 0, 2, .2], ["oido_luz", "Mueve la luz", .8, 0, 2, .2], ["oido_animales", "Mueve animales", 1, 0, 2, .2]] },
   sonido: { t: "Sonido", P: [["sonido", "Volumen", 1, 0, 2, .2], ["sonido_tono", "Tono del viento", 0, -2, 2, .5], ["sonido_pajaros", "Pájaros", 1, 0, 4, .5], ["sonido_eco", "Eco", 1, 0, 3, .5], ["sonido_armonia", "Armonía", .4, 0, 1, .1], ["sonido_cuerda", "Cuerda", .5, 0, 1, .1]] },
+  video: { t: "Video", P: [["video_interfaz", "Mostrar controles", 1, 0, 1, 1, "sino"]] },   // FCA 27-dic: «que siempre muestre todo, y si uno quiere desactivar en el video las interfaces, que se pueda hacer aparte, dentro de los ajustes»
 };
 const RUTA = "/my/studio/forest", SECCION = "forest.vr", MAXSEG = 600, FW = 1200, FH = 900, FUENTE = "px system-ui, 'DejaVu Sans', sans-serif";
 const mmss = (s: number) => Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2);
@@ -173,14 +174,14 @@ export class BosqueVR {
   private valor(x: any[]): number { return Math.max(x[3], Math.min(x[4], this.B.num(x[0], x[2]))); }
   /** los botones del disco mientras se ajusta */
   private perillas(): any[] {
-    const q = this.perilla, G = this.grupo(), di = (x: any[]) => ("" + Math.round(this.valor(x) * 100) / 100).replace(".", ",");
-    if (q.p >= 0) { const x = G.P[q.p], v = this.valor(x); return [{ id: "", t: x[1] + " " + di(x) }, { id: "p-mas", t: v >= x[4] - 1e-6 ? "Tope" : "Más", on: true }, { id: "p-menos", t: v <= x[3] + 1e-6 ? "Tope" : "Menos", on: true }, { id: "p-atras", ic: "antes", t: "Volver" }]; }
+    const q = this.perilla, G = this.grupo(), di = (x: any[]) => x[6] ? (this.valor(x) > .5 ? "sí" : "no") : ("" + Math.round(this.valor(x) * 100) / 100).replace(".", ",");
+    if (q.p >= 0) { const x = G.P[q.p], v = this.valor(x); if (x[6]) return [{ id: "", t: x[1] + ": " + di(x) }, { id: "p-mas", t: "Sí", on: v > .5 }, { id: "p-menos", t: "No", on: v <= .5 }, { id: "p-atras", ic: "antes", t: "Volver" }]; return [{ id: "", t: x[1] + " " + di(x) }, { id: "p-mas", t: v >= x[4] - 1e-6 ? "Tope" : "Más", on: true }, { id: "p-menos", t: v <= x[3] + 1e-6 ? "Tope" : "Menos", on: true }, { id: "p-atras", ic: "antes", t: "Volver" }]; }
     return [{ id: "", t: G.t } as any].concat(G.P.map((x: any[], i: number) => ({ id: "p:" + i, ic: "ajustar", t: x[1] })), [{ id: "p-otro", ic: "otro", t: "Otro grupo" }], Object.keys(this.B.ajuste).length ? [{ id: "p-nada", ic: "borrar", t: "Como estaba" }] : [], [{ id: "p-cerrar", ic: "cancelar", t: "Cerrar" }]);
   }
   private girar(id: string) {
     const q = this.perilla, B = this.B, vr = (window as any).moSalidaVR; if (!q) return;
     if (id == "p-cerrar") this.perilla = null; else if (id == "p-nada") { B.ajuste = {}; vr.avisar("ajuste ninguno"); }
-    else if (id == "p-otro") { const K = B.plantado ? ["sonido", "bosque", "animal", "oido"] : ["sonido", "bosque", "cielo", "animal", "oido"]; q.g = K[(K.indexOf(q.g) + 1) % K.length]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
+    else if (id == "p-otro") { const K = B.plantado ? ["sonido", "bosque", "animal", "oido", "video"] : ["sonido", "bosque", "cielo", "animal", "oido", "video"]; q.g = K[(K.indexOf(q.g) + 1) % K.length]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
     else if (id == "p-mas" || id == "p-menos") { const x = this.grupo().P[q.p], v = this.valor(x) + (id == "p-mas" ? 1 : -1) * x[5]; B.ajuste[x[0]] = Math.round(Math.max(x[3], Math.min(x[4], v)) * 1000) / 1000; q.movio = true; } else q.p = +id.slice(2);
   }
   constructor(private B: any) { this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); this.G.add(this.oido.marca); }
@@ -379,7 +380,7 @@ export class BosqueVR {
     if (!this.hubo) { this.decir("Girá una mano hacia vos y mirala: ahí está el menú", 8000); this.guia = this.aviso; }
     this.hubo = true; if (this.G.parent != B.Scene) { B.Scene.add(this.G); B.Scene.add(this.enj); }
     if (this.pedirFoto) try { this.tomar(); } catch (e) { console.error("bosque VR:", e); this.aviso = { t: "No se pudo tomar la foto", hasta: now + 3500 }; }
-    if (vr.tecla) { if (this.com && this.com.video) { /* ya terminó: decide con Enviar o Descartar */ } else { if (this.com && this.com.lee) this.cerrarComentario(); this.grabar(); } } if (this.cine) this.cine.cuadro(B, vr, [this.G, vr.rig], dt, now);
+    if (vr.tecla) { if (this.com && this.com.video) { /* ya terminó: decide con Enviar o Descartar */ } else { if (this.com && this.com.lee) this.cerrarComentario(); this.grabar(); } } if (this.cine) this.cine.cuadro(B, vr, B.num("video_interfaz", 1) > .5, [this.luz.malla], [this.G, vr.rig], dt, now);
     const c = this.com, ids = this.sobre.map((s) => s && s.id).filter((s) => s);
     // la fila acompaña a la cabeza, también al mirar arriba (FCA 26-dic, desde el Quest: «solidaria con la cabeza»). Tolera un giro chico, para poder mirarla y tocarla
     const mira = Math.abs(d.y) < .97 || this.rumbo === null ? Math.atan2(-d.x, -d.z) : this.rumbo, alza = Math.asin(Math.max(-1, Math.min(1, d.y))), sigue = (v: number, meta: number, tol: number) => { const e = Math.atan2(Math.sin(meta - v), Math.cos(meta - v)); return Math.abs(e) > tol ? v + (e - Math.sign(e) * tol) * (1 - Math.exp(-dt * 9)) : v; };
@@ -397,7 +398,9 @@ export class BosqueVR {
       const o = B.ficha3d.o; u.position.copy(o.position); u.position.y -= o.scale.y / 2 + .09; u.rotation.copy(o.rotation); this.bajo.pintar([{ id: "texto", ic: "leer", t: "Leer", on: true }, { id: "escuchar", ic: "sonar", t: "Escuchar" }].concat(this.pagina ? [{ id: "comentar", t: "Comentar" } as any] : [], [{ id: "cerrar-ficha", ic: "cancelar", t: "Cerrar" } as any]) as any[], ids);
     }
     const k = this.cine, l = this.luz.malla; l.visible = !!k && !c; if (k) {
-      const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (!k.conVoz ? " sin sonido" : k.nivel && k.nivel.mudo() ? " · no te escucho" : "") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; L.length = 0; L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" });
+      const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (!k.conVoz ? " sin sonido" : k.nivel && k.nivel.mudo() ? " · no te escucho" : "") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; const sigue = menu && k.estado == "graba" ? L.filter((x) => this.perilla ? true : !/^(comentar|leer|grabar|hablar|oir|mi-cuarto|al-bosque|escanear|guardar|editar|salir)$/.test(x.id)) : [];   // mientras graba, el menú y las perillas siguen a mano: es lo que se quiere mostrar (FCA 27-dic, #203)
+      L.length = 0; if (sigue.length && this.perilla) { for (const x of sigue) L.push(x); L.push({ id: "terminar", t: "Terminar" }); }
+      else { L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true }, { id: "tirar", t: "Descartar" }); for (const x of sigue) L.push(x); }
       const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + "  A = terminar" : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");
     }
     if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; } if (this.abre > 0 || !(this.aviso || escucha || this.hablaOk || this.saliendo || this.elige)) m.visible = false;   // abajo quedan sólo los avisos y las preguntas: el menú está en la mano (FCA 26-dic, #175: «la botonera fija ya no quiero que esté»)
@@ -432,7 +435,7 @@ export class BosqueVR {
   }
   private volar(hay: boolean, p: any, d: any, dt: number, now: number) {
     const agita = this.oido.agudo * Math.max(0, Math.min(2, this.B.num("oido_animales", 1)));
-    if (hay) this.enjambre(p); const forma = Math.max(0, Math.min(1, this.B.num("abeja_forma", .9))), aleteo = Math.max(0, this.B.num("abeja_aleteo", 1)), tam = Math.max(.02, this.B.num("abeja_tamano", .42)) * (this.B.plantado ? .5 : 1);
+    if (hay) this.enjambre(p); const forma = Math.max(0, Math.min(1, this.B.num("abeja_forma", .9))), aleteo = Math.max(0, this.B.num("abeja_aleteo", 1)), tam = Math.max(.02, this.B.num("abeja_tamano", .28)) * (this.B.plantado ? .5 : 1);
     if (!this.rot && this.abejas.length) { this.rot = new Fila(.45); this.G.add(this.rot.malla); }
     let vista: any = null, mejor = 1; const v = new THREE.Vector3();
     for (const b of this.abejas) {
