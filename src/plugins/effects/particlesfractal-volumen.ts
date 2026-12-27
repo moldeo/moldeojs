@@ -7,7 +7,7 @@ import * as THREE from "three";
  *  3. mirar: se recorre la grilla a lo largo de la mirada y el resultado queda en una cúpula. Todo de a pedazos, uno por cuadro: en el casco cada ojo lee la cúpula una sola vez por punto.
  * WebGL1 no tiene texturas 3D: las capas van una al lado de la otra en una textura común (8 × 4).
  */
-const LADO = 256, CAPAS = 32, COL = 8, FIL = CAPAS / COL, AX = LADO * COL, AY = LADO * FIL, CUPULA = 1024, FRANJAS = 32;
+const LADO = 256, CAPAS = 32, COL = 8, FIL = CAPAS / COL, AX = LADO * COL, AY = LADO * FIL, CUPULA = 1024, FRANJAS = 32, PARTES = 6;   // cada nube se deposita en seis cuadros
 /** un periodo de cielo: 9 unidades de ancho; la capa va de 1 a 1,75 unidades de altura */
 const COMUN = `precision highp float;
 const float L = 9.0, H0 = 1.0, H = 0.75;
@@ -62,7 +62,7 @@ void main() {
 const RT = (x: number, y: number) => new THREE.WebGLRenderTarget(x, y, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
 
 export class NubesVolumen {
-  listo = false; a: any = null; b: any = null; k = 0; private pone: any = null; private vol: any = null; private vol2: any = null; private puesto = 0; private puntos: any = null; private teja = 0; private franja = 0; private luz = new THREE.Vector3(0, 9, 0); private pidio = false;
+  listo = false; a: any = null; b: any = null; k = 0; private pone: any = null; private vol: any = null; private vol2: any = null; private puesto = 0; private parte = 0; private puntos: any = null; private teja = 0; private franja = 0; private luz = new THREE.Vector3(0, 9, 0); private pidio = false;
   private E = new THREE.Scene(); private cam = new THREE.Camera(); private quad: any; private mLuz: any; private mForma: any; private dens: any = null; private molde = 0; private mMira: any; private ver = -1; private vueltas = 0;
   constructor() { this.quad = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2)); this.quad.frustumCulled = false; const m = (f: string, u: any) => new THREE.ShaderMaterial({ vertexShader: PLANO_VS, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
     this.mForma = m(FORMA_FS, { tPone: { value: null }, tNubes: { value: null } }); this.mLuz = m(LUZ_FS, { tPone: { value: null }, uLuz: { value: new THREE.Vector3() } }); this.mMira = m(MIRA_FS, { tVol: { value: null }, tNubes: { value: null }, uSol: { value: null }, uLuna: { value: null }, uTono: { value: new THREE.Vector3() }, uDia: { value: 0 }, uOcaso: { value: 0 }, uClaro: { value: 0 }, uNubes: { value: 0 }, uSopla: { value: 0 } }); }
@@ -76,8 +76,8 @@ export class NubesVolumen {
     const antes = R.getRenderTarget(), ac = R.autoClear; R.autoClear = false; try { this.paso(R, e, I, U); } finally { R.setRenderTarget(antes); R.autoClear = ac; }
   }
   private paso(R: any, e: any, I: any[], U: any) {
-    if (this.ver != e.version()) { this.ver = e.version(); this.puesto = 0; this.teja = 0; this.molde = 0; if (!this.pone) this.pone = RT(AX, AY); this.pone.scissorTest = false; R.setRenderTarget(this.pone); const c = R.getClearColor().clone(), al = R.getClearAlpha(); R.setClearColor(0, 0); R.clear(true, false, false); R.setClearColor(c, al); }
-    const Z = NubesVolumen.LUGARES; if (this.puesto < Z.length) { const z = Z[this.puesto], q = I[this.puesto % I.length]; this.depositar(R, e, q, z, this.puesto * 2.4); this.puesto++; return; }
+    if (this.ver != e.version()) { this.ver = e.version(); this.puesto = 0; this.parte = 0; this.teja = 0; this.molde = 0; if (!this.pone) this.pone = RT(AX, AY); this.pone.scissorTest = false; R.setRenderTarget(this.pone); const c = R.getClearColor().clone(), al = R.getClearAlpha(); R.setClearColor(0, 0); R.clear(true, false, false); R.setClearColor(c, al); }
+    const Z = NubesVolumen.LUGARES; if (this.puesto < Z.length) { const z = Z[this.puesto], q = I[this.puesto % I.length]; this.depositar(R, e, q, z, this.puesto * 2.4); if (++this.parte >= PARTES) { this.parte = 0; this.puesto++; } return; }
     if (this.molde < CAPAS) { if (!this.dens) this.dens = RT(AX, AY); const u = this.mForma.uniforms; u.tPone.value = this.pone.texture; u.tNubes.value = U.tNubes.value.nitida; for (let i = 0; i < 4; i++, this.molde++) this.pinta(R, this.dens, this.mForma, (this.molde % COL) * LADO, Math.floor(this.molde / COL) * LADO, LADO, LADO); return; }
     // la luz: se rehace si el sol o la luna se movieron; mientras tanto sigue la anterior
     const de = U.uSol.value.y > -.06 ? U.uSol.value : U.uLuna.value, l = new THREE.Vector3(de.x, Math.max(.12, de.y), de.z).normalize(); if (!this.teja && l.distanceTo(this.luz) > .03) { this.luz.copy(l); this.teja = 1; if (!this.vol) { this.vol = RT(AX, AY); this.vol2 = RT(AX, AY); } }
@@ -98,7 +98,7 @@ export class NubesVolumen {
       const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P.length / 4 * 3), 3)); B.setAttribute("aP", new THREE.BufferAttribute(new Float32Array(P), 4));
       this.puntos = new THREE.Points(B, new THREE.ShaderMaterial({ vertexShader: PONE_VS, fragmentShader: PONE_FS, uniforms: { tHist: { value: null }, uDonde: { value: new THREE.Vector4() }, uMide: { value: new THREE.Vector3() }, uGira: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor })); this.puntos.frustumCulled = false;
     }
-    const u = this.puntos.material.uniforms; u.tHist.value = q.hist.texture; u.uDonde.value.set(z[0], z[1], z[2], z[3]); u.uMide.value.set(e.num("ancho", 1), q.alto, q.vasto); u.uGira.value = gira; this.pone.scissorTest = false; this.E.children.length = 0; this.E.add(this.puntos); R.setRenderTarget(this.pone); R.render(this.E, this.cam);
-    if (this.puesto == NubesVolumen.LUGARES.length - 1) { this.puntos.geometry.dispose(); this.puntos.material.dispose(); this.puntos = null; this.luz.set(0, 9, 0); }
+    const u = this.puntos.material.uniforms; u.tHist.value = q.hist.texture; u.uDonde.value.set(z[0], z[1], z[2], z[3]); u.uMide.value.set(e.num("ancho", 1), q.alto, q.vasto); u.uGira.value = gira; const T = Math.ceil(this.puntos.geometry.attributes.aP.count / PARTES); this.puntos.geometry.setDrawRange(this.parte * T, T); this.pone.scissorTest = false; this.E.children.length = 0; this.E.add(this.puntos); R.setRenderTarget(this.pone); R.render(this.E, this.cam);
+    if (this.puesto == NubesVolumen.LUGARES.length - 1 && this.parte == PARTES - 1) { this.puntos.geometry.dispose(); this.puntos.material.dispose(); this.puntos = null; this.luz.set(0, 9, 0); }
   }
 }
