@@ -6,6 +6,7 @@ import { moText, moText0, moTextArray } from "./mo-text";
 import { NULL, MOlong, MOint, MOulong, MOuint, MOfloat, MOdouble, MOubyte } from "./mo-types";
 import { moResource } from "./mo-resource";
 import { moCacheBust } from "./mo-cache-bust";
+import { moPedirTexto } from "./mo-precarga";
 
 export const FS : any = window["fs"];
 export const EXEDIR = (window["__dirname"]==undefined)? "" : window["__dirname"];
@@ -717,18 +718,9 @@ export class moFileManager extends moResource {
 		//console.log("Loading url with http get and subscribe:",fullget);
 		try {
 			//console.log("fullget",fullget);
-    	this.http.get(  moCacheBust(fullget+"?rd="+(Math.random()*1000000000)), {
-				//headers: undefined,
-				//params: undefined,
-				responseType: 'text',
-				//observe: 'response',
-				//reportProgress: true,
-				//withCredentials: undefined
-			} ).subscribe(
-				res => {
-      		if (callback) { callback(res); }
-    		},
-        error => { console.error('oops', error); if (callbackerror) { callbackerror(error); } }
+			moPedirTexto(this.http, ""+fullget,
+				res => { if (callback) { callback(res); } },
+				error => { console.error('oops', error); if (callbackerror) { callbackerror(error); } }
 			);
 		} catch(error) {
 			console.error("Error:",error);
