@@ -12,7 +12,7 @@ export class Brota {
   /** gatillo sobre el árbol `o` */
   tocar(o: any) {
     const ya = performance.now(), V = this.B.viv, doble = this.ultimo == o && ya - this.cuando < 600; this.ultimo = o; this.cuando = ya; if (!V.puedeCrecer(o)) return;
-    if (this.o != o) { this.o = o; this.ve = 0; const c = this.B.cam.position; this.armar(); this.disco.rotation.y = Math.atan2(c.x - o.x, c.z - o.z); } if (doble) V.crecer(o, 0, true);
+    if (this.o != o) { V.leer(o); this.o = o; this.ve = 0; const c = this.B.cam.position; this.armar(); this.disco.rotation.y = Math.atan2(c.x - o.x, c.z - o.z); } if (doble) V.crecer(o, 0, true);
   }
   soltar() { this.o = null; if (this.disco) this.disco.visible = false; this.fila.malla.visible = false; }
   private armar() {

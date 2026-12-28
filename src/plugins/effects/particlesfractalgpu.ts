@@ -914,11 +914,14 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** cuántos ciclos lleva hacerse entero */
   ciclos(): number { return Math.max(1, Math.ceil((this.filas || this.memoria() || 180) * this.P.inc - .15)); }
   /** quién era cada partícula en cada paso: su antepasado, si todavía no había nacido */
-  private padreT: any = null; private padreK = "";
-  padre(): any {
-    const M = this.filas || this.memoria(), n = this.N * this.N, k = [M, n, this.P.inc].join(); if (this.padreT && this.padreK == k) return this.padreT; if (this.padreT) this.padreT.dispose(); const col = this.columnas(M), D = new Uint8Array(n * M * 4); for (let i = 0; i < M; i++) for (let j = 0; j < n; j++) { const q = col(i, j), o = (i * n + j) * 4; D[o] = q >> 8; D[o + 1] = q & 255; D[o + 3] = 255; }
-    const t = this.padreT = new THREE.DataTexture(D, n, M, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = false; t.unpackAlignment = 1; t.needsUpdate = true; this.padreK = k; return t;
+  private padreT: any = null; private padreK = ""; private padreH: any = null;
+  /** arma la tabla de a `filas` por vez, para que empezar a crecer no trabe el casco. true = ya está */
+  adelantar(filas: number): boolean {
+    const M = this.filas || this.memoria(), n = this.N * this.N, k = [M, n, this.P.inc].join(); if (this.padreT && this.padreK == k) return true; if (this.padreT) this.padreT.dispose(); this.padreT = null;
+    let h = this.padreH; if (!h || h.k != k) h = this.padreH = { k, i: 0, col: this.columnas(M), D: new Uint8Array(n * M * 4) }; const { col, D } = h; for (const a = Math.min(M, h.i + filas); h.i < a; h.i++) for (let j = 0; j < n; j++) { const q = col(h.i, j), o = (h.i * n + j) * 4; D[o] = q >> 8; D[o + 1] = q & 255; D[o + 3] = 255; }
+    if (h.i < M) return false; const t = this.padreT = new THREE.DataTexture(D, n, M, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = false; t.unpackAlignment = 1; t.needsUpdate = true; this.padreK = k; this.padreH = null; return true;
   }
+  padre(): any { this.adelantar(1e6); return this.padreT; }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
   vestir(m: any, crecio: number, nivel: number, r: any, solido = nivel, gordo = 1) {
     nivel = Math.min(2, nivel); m.material.uniforms.uTine.value = Math.max(0, Math.min(1, this.num("vida_color", 0))); const U = m.material.uniforms, quien = m.userData.de || this, re = quien.maciza() ? Math.max(0, Math.min(1, this.realista)) : 0; let S = m.userData.solido;
