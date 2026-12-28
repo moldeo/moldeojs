@@ -12,7 +12,7 @@ float somToca(vec2 u, float z) { return step(z, texture2D(tSombra, u).r); }
 vec3 somEn(vec3 P, out float en) { vec3 u = (uSomM * vec4(P, 1.0)).xyz * 0.5 + 0.5; vec2 d = abs(u.xy - 0.5); en = uSombra * smoothstep(0.5, 0.40, max(d.x, d.y)) * step(abs(u.z - 0.5), 0.499); u.z -= 0.00055; return u; }
 #endif
 /** cuánta luz directa llega (1 = toda). Para un pixel: nueve lecturas con peso, siempre las mismas: no titila ni cambia de un ojo al otro */
-float sombra(vec3 P) {
+float sombraA(vec3 P) {
 #ifdef PF_FONDO
   return 1.0;
 #else
@@ -24,7 +24,7 @@ float sombra(vec3 P) {
 #endif
 }
 /** lo mismo para un vértice: cuatro lecturas */
-float sombraV(vec3 P) {
+float sombraVA(vec3 P) {
 #ifdef PF_FONDO
   return 1.0;
 #else
@@ -32,13 +32,25 @@ float sombraV(vec3 P) {
   return mix(1.0, 0.25 * (somToca(u.xy + vec2(x, 0.4 * x), z) + somToca(u.xy + vec2(-x, -0.4 * x), z) + somToca(u.xy + vec2(-0.4 * x, x), z) + somToca(u.xy + vec2(0.4 * x, -x), z)), en);
 #endif
 }
+/** LA SOMBRA DE LAS NUBES (FCA 28-dic, #222): desde este punto hacia la luz, cuánta nube hay. Se lee en la misma cúpula que se ve en el cielo, así la sombra es la de esa nube */
+uniform float uNubS, uNubH, uNubK; uniform vec2 uNubL; uniform sampler2D tNubA, tNubB;
+float nublado(vec3 P) {
+#ifdef PF_FONDO
+  return 1.0;
+#else
+  if (uNubS < 0.004) return 1.0; vec2 X = P.xz + uNubL; vec3 d = normalize(vec3(X.x, uNubH, X.y)); vec2 c = d.xz / (1.0 + d.y) * 0.5 + 0.5;
+  return 1.0 - uNubS * smoothstep(0.12, 0.85, mix(texture2D(tNubA, c).a, texture2D(tNubB, c).a, uNubK));
+#endif
+}
+float sombra(vec3 P) { return sombraA(P) * nublado(P); }
+float sombraV(vec3 P) { return sombraVA(P) * nublado(P); }
 /** la sombra es de la luz que manda: x = al sol, y = a la luna */
 vec2 aCual(float s) { return uSomLuna > 0.5 ? vec2(1.0, s) : vec2(s, 1.0); }
 `;
 const LADO = 50, HONDO = 90;
 export class Sombra {
   /** los uniformes que comparte todo el que recibe */
-  U: any = { uSombra: { value: 0 }, uSomLuna: { value: 0 }, uSomPx: { value: 1 / 1024 }, uSomFino: { value: 1 }, uSomM: { value: new THREE.Matrix4() }, tSombra: { value: null } };
+  U: any = { uSombra: { value: 0 }, uSomLuna: { value: 0 }, uSomPx: { value: 1 / 1024 }, uSomFino: { value: 1 }, uSomM: { value: new THREE.Matrix4() }, tSombra: { value: null }, uNubS: { value: 0 }, uNubH: { value: 40 }, uNubK: { value: 0 }, uNubL: { value: new THREE.Vector2() }, tNubA: { value: null }, tNubB: { value: null } };
   private rt: any = null; private lado = 0; private E = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-LADO / 2, LADO / 2, LADO / 2, -LADO / 2, 0, HONDO); private G = new Map<any, any>(); private vez = 0; hechos = 0; private L = new THREE.Vector3(); private era = -1;
   private armar(n: number) {
     if (this.lado == n) return; this.lado = n; if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); } const d = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); d.minFilter = d.magFilter = THREE.NearestFilter;
@@ -48,6 +60,11 @@ export class Sombra {
   private doble(o: any): any {
     let g = this.G.get(o); if (g) return g; const m = o.material; g = new THREE.Mesh(o.geometry, new THREE.ShaderMaterial({ defines: { PF_FONDO: 1 }, vertexShader: m.vertexShader, fragmentShader: "void main(){gl_FragColor=vec4(1.);}", uniforms: m.uniforms, side: THREE.DoubleSide, blending: THREE.NoBlending, colorWrite: false } as any));
     g.frustumCulled = false; g.matrixAutoUpdate = false; this.G.set(o, g); this.E.add(g); return g;
+  }
+  /** cada cuadro, después de hacer las nubes. `cuanto` = `nubes_sombra`; `C` = la cúpula: dos texturas y el fundido entre ellas */
+  nubes(e: any, cuanto: number, C: any) {
+    const U = this.U, s = e.sol.col.value, l = e.luna.col.value, luna = l.r > s.r, L = (luna ? e.luna : e.sol).dir.value, k = C ? Math.max(0, Math.min(1, cuanto)) * C.va * Math.max(0, Math.min(1, (L.y - .05) / .15)) : 0;
+    U.uNubS.value = k; if (k < .004) return; U.tNubA.value = C.a; U.tNubB.value = C.b; U.uNubK.value = C.k; U.uNubL.value.set(L.x, L.z).multiplyScalar(U.uNubH.value / Math.max(.2, L.y)); if (U.uSombra.value < .004) U.uSomLuna.value = luna ? 1 : 0;
   }
   /** con sombras hay más contraste: el sol da más y el aire un poco menos. Después de que el cielo puso la luz del cuadro */
   luz(e: any) { const k = this.U.uSombra.value; if (k > 0) { e.sol.col.value.multiplyScalar(1 + .32 * k); e.luna.col.value.multiplyScalar(1 + .32 * k); e.ambiente.value.multiplyScalar(1 - .08 * k); } }

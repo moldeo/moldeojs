@@ -23,7 +23,7 @@ vec3 rama(out float crece) { float c = cos(uGira), d = sin(uGira);
   vec3 m = texture2D(tHist, iA.xy).xyz * uAncho * uEsc; m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); crece = smoothstep(0.0, 0.05, uFilas - iA.y) * uBrota; return m + brisa(m, t, iA.y) + iO.xyz * uTalla * crece; }
 /** luz de adelante y luz que atraviesa */
 /** con sombras, la luz de cada hoja la decide el mapa; la de la copa como volumen queda debajo */
-vec2 llega(vec3 p) { if (uSombra < 0.004) return iL.xy; float s = sombraV((modelMatrix * vec4(p, 1.0)).xyz), q = uSomLuna > 0.5 ? iL.y : iL.x; float r = mix(q, s * mix(1.0, q, 0.4), uSombra); return uSomLuna > 0.5 ? vec2(iL.x, r) : vec2(r, iL.y); }
+vec2 llega(vec3 p) { if (uSombra + uNubS < 0.004) return iL.xy; vec3 P = (modelMatrix * vec4(p, 1.0)).xyz; float s = sombraVA(P), q = uSomLuna > 0.5 ? iL.y : iL.x; float r = mix(q, s * mix(1.0, q, 0.4), uSombra) * nublado(P); return uSomLuna > 0.5 ? vec2(iL.x, r) : vec2(r, iL.y); }
 void alumbra(vec3 N, vec3 V, vec3 p) { vec2 iS = llega(p); float s = dot(N, uSolDir), l = dot(N, uLunaDir); luz = uAmbiente * (0.75 + 0.95 * iL.z) * (0.75 + 0.25 * N.y) + uSolCol * iS.x * (0.12 + 0.88 * max(0.0, s)) + uLunaCol * iS.y * (0.12 + 0.88 * max(0.0, l)); atras = uSolCol * iS.x * max(0.0, -s) * 1.15 + uLunaCol * iS.y * max(0.0, -l) * 0.7;
   luz += (uSolCol * iS.x * pow(max(0.0, dot(N, normalize(uSolDir + V))), 28.0) + uLunaCol * iS.y * pow(max(0.0, dot(N, normalize(uLunaDir + V))), 28.0)) * 1.1; }
 vec3 aLaVista(vec3 p) { vec3 o = -vec3(dot(viewMatrix[0].xyz, viewMatrix[3].xyz), dot(viewMatrix[1].xyz, viewMatrix[3].xyz), dot(viewMatrix[2].xyz, viewMatrix[3].xyz)); return normalize(o - (modelMatrix * vec4(p, 1.0)).xyz); }

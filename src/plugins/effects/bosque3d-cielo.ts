@@ -97,6 +97,8 @@ export class Cielo {
     const U = this.U, V = this.volumen, si = modo > .5 && !!e && this.malla.visible && U.uReal.value > .001; if (si) { try { V.cuadro(R, e, U); } catch (x) { console.error("nubes:", x); } if (V.vieja && V.nueva) { U.tCupA.value = V.vieja.texture; U.tCupB.value = V.nueva.texture; U.uCupK.value = V.k; } }
     U.uVol.value += ((si && V.listo ? 1 : 0) - U.uVol.value) * .06; if (U.uVol.value < .002) U.uVol.value = 0; if (U.uVol.value > .99) U.uVol.value = 1;
   }
+  /** la cúpula de nubes, para la sombra que dan (bosque3d-sombra.ts). Sólo las hechas de vóxeles, en realista y debajo del aire */
+  cupula(): any { const U = this.U; return this.malla.visible && U.tCupA.value && U.uVol.value > .004 ? { a: U.tCupA.value, b: U.tCupB.value, k: U.uCupK.value, va: U.uVol.value * U.uReal.value * this.ver * (1 - U.uEsp.value) } : null; }
   /** cuánto se ven las estrellas */
   estrellas(): number { return 1 - this.ver * this.U.uReal.value * Math.min(1, this.U.uDia.value * 1.6 + this.U.uNubes.value * .5); }
 }
