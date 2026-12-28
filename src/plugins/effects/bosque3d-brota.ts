@@ -5,9 +5,9 @@ import * as THREE from "three";
  * Se va al alejarse, al volar, o con un disparo al aire. Quien hace crecer es el vivero (bosque3d-vivero.ts); acá sólo está el mando.
  */
 const VS = "varying vec2 q;void main(){q=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}";
-const FS = "uniform float u,ap,ve;varying vec2 q;void main(){float a=fract(atan(q.x,q.y)/6.2831853+1.),r=length(q),b=smoothstep(1.,1.02,r)*(1.-smoothstep(1.16,1.18,r)),l=step(a,u),p=exp(-abs(a-u)*90.)*step(.002,u)*step(u,.998);vec3 c=mix(vec3(.10,.22,.24),vec3(.45,.95,.62),l)+vec3(1.,.95,.6)*p;float m=smoothstep(.96,1.,fract(a*12.))*.25;gl_FragColor=vec4(c+m+ap*.18,b*ve*mix(.55,.92,max(l,p)));}";
+const FS = "uniform float u,ap,ve,n;varying vec2 q;void main(){float a=fract(atan(q.x,q.y)/6.2831853+1.),r=length(q),b=smoothstep(1.,1.02,r)*(1.-smoothstep(1.16,1.18,r)),l=step(a,u),p=exp(-abs(a-u)*90.)*step(.002,u)*step(u,.998);vec3 c=mix(vec3(.10,.22,.24),vec3(.45,.95,.62),l)+vec3(1.,.95,.6)*p;float m=smoothstep(.96,1.,fract(a*n))*.25;gl_FragColor=vec4(c+m+ap*.18,b*ve*mix(.55,.92,max(l,p)));}";
 export class Brota {
-  o: any = null; disco: any = null; private ve = 0; private ultimo: any = null; private cuando = 0; private U = { u: { value: 1 }, ap: { value: 0 }, ve: { value: 0 } };
+  o: any = null; disco: any = null; private ve = 0; private ultimo: any = null; private cuando = 0; private U = { u: { value: 1 }, ap: { value: 0 }, ve: { value: 0 }, n: { value: 12 } };
   constructor(private B: any, public fila: any) { fila.malla.visible = false; fila.malla.name = "brota"; }
   /** gatillo sobre el árbol `o` */
   tocar(o: any) {
@@ -23,7 +23,7 @@ export class Brota {
   cuadro(G: any, dt: number, sobre: any[]) {
     const B = this.B, o = this.o, p = B.cam.position; if (!o) return; if (B.vuela.va || B.T.indexOf(o) < 0 || !o.A || B.plantado || Math.hypot(p.x - o.x, p.z - o.z) > 14 && !B.vuelo && performance.now() - this.cuando > 1500) { this.soltar(); return; }
     this.ve = Math.min(1, this.ve + dt * 3); const D = this.disco, m = this.fila.malla, C = B.viv.creciendo(o), R = o.A.radio * 1.9 + .35, y = B.alto(o.x, o.z) + Math.max(.42, Math.min(1.05, o.A.radio * 1.5)); if (D.parent != G) { G.add(D); G.add(m); }
-    D.visible = m.visible = true; D.position.set(o.x, y, o.z); D.scale.set(R * (.6 + .4 * this.ve), 1, R * (.6 + .4 * this.ve)); this.U.u.value = C.u; this.U.ve.value = this.ve; this.U.ap.value = sobre.some((s) => s && s.brota) ? 1 : 0;
+    D.visible = m.visible = true; D.position.set(o.x, y, o.z); D.scale.set(R * (.6 + .4 * this.ve), 1, R * (.6 + .4 * this.ve)); this.U.u.value = C.u; this.U.n.value = B.viv.ciclosDe(o); this.U.ve.value = this.ve; this.U.ap.value = sobre.some((s) => s && s.brota) ? 1 : 0;
     const a = Math.atan2(p.x - o.x, p.z - o.z), r = R * 1.18 + .12, l = Math.max(.6, Math.hypot(p.x - o.x, p.z - o.z) - r); this.fila.pintar([C.va ? { id: "b-para", t: "Detener", on: true } : C.u < 1 ? { id: "b-sigue", t: "Seguir", on: true } : { id: "", t: "Doble disparo:" }, { id: "b-nuevo", t: "Crecer de nuevo", on: !C.va && C.u >= 1 }], sobre.map((s) => s && s.id)); this.fila.medir(); const k = Math.min(2.6, .75 + l * .42); m.scale.multiplyScalar(k);
     m.position.set(o.x + Math.sin(a) * r, y + .10 * k, o.z + Math.cos(a) * r); m.rotation.set(-.25, a, 0, "YXZ");
   }

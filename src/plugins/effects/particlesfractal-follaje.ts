@@ -12,10 +12,15 @@ import { BRISA } from "./particlesfractalgpu";
  */
 const L3 = 26;
 const COMUN_VS = SOPLO + BRISA + SOMBRA + `
-uniform sampler2D tHist; uniform float t, uAncho, uFilas, uGira, uEsc, uSube, uTalla, uHoja, uBrota; uniform vec3 uSolDir, uLunaDir, uSolCol, uLunaCol, uAmbiente, uHorizonte;
+uniform sampler2D tHist, uPadre; uniform float uCol, uJoven, uPobla, uHojaC, uOtono, t, uAncho, uFilas, uGira, uEsc, uSube, uTalla, uHoja, uBrota; uniform vec3 uSolDir, uLunaDir, uSolCol, uLunaCol, uAmbiente, uHorizonte;
 attribute vec4 iA, iO, iN; attribute vec3 iL; varying vec3 luz, atras, base; varying float z;
 /** el punto de la rama del que cuelga, ya en el mundo, con el viento del árbol */
-vec3 rama(out float crece) { float c = cos(uGira), d = sin(uGira); vec3 m = texture2D(tHist, iA.xy).xyz * uAncho * uEsc; m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); crece = smoothstep(0.0, 0.05, uFilas - iA.y) * uBrota; return m + brisa(m, t, iA.y) + iO.xyz * uTalla * crece; }
+/** el árbol joven (uJoven = pasos de memoria): las hojas van en las puntas de ESE ciclo, tantas como puntas hay. Cada hoja sube por la rama de sus antepasados hasta llegar a su lugar */
+vec3 paso(float i) { float y = (i + 0.5) / uJoven; vec4 q = texture2D(uPadre, vec2(iA.x, y)); return texture2D(tHist, vec2((floor(q.r * 255.0 + 0.5) * 256.0 + floor(q.g * 255.0 + 0.5) + 0.5) * uCol, y)).xyz; }
+vec3 rama(out float crece) { float c = cos(uGira), d = sin(uGira);
+  if (uJoven > 0.5) { float h = fract(iA.z * 7.31 + iA.w * 3.17), y = min(iA.y, max(0.01, uFilas - 0.004 - 0.10 * h * uFilas)), i = clamp(y * uJoven - 0.5, 0.0, uJoven - 1.001), l = length(iO.xyz); vec3 m = mix(paso(floor(i)), paso(floor(i) + 1.0), fract(i)) * uAncho * uEsc; m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c);
+    crece = uBrota * uHojaC * smoothstep(-0.03, 0.03, uPobla - fract(iA.w * 5.77 + iA.z * 2.39) * 0.97) * smoothstep(0.02, 0.06, uFilas); return m + brisa(m, t, y) + iO.xyz * uTalla * mix(min(1.0, 0.22 / max(l, 1e-3)), 1.0, smoothstep(0.0, 0.08, uFilas - iA.y)); }
+  vec3 m = texture2D(tHist, iA.xy).xyz * uAncho * uEsc; m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); crece = smoothstep(0.0, 0.05, uFilas - iA.y) * uBrota; return m + brisa(m, t, iA.y) + iO.xyz * uTalla * crece; }
 /** luz de adelante y luz que atraviesa */
 /** con sombras, la luz de cada hoja la decide el mapa; la de la copa como volumen queda debajo */
 vec2 llega(vec3 p) { if (uSombra < 0.004) return iL.xy; float s = sombraV((modelMatrix * vec4(p, 1.0)).xyz), q = uSomLuna > 0.5 ? iL.y : iL.x; float r = mix(q, s * mix(1.0, q, 0.4), uSombra); return uSomLuna > 0.5 ? vec2(iL.x, r) : vec2(r, iL.y); }
@@ -29,7 +34,7 @@ void main() {
   float cr; vec3 m = rama(cr), T = iN.xyz, a = vec3(sin(t * (1.6 + iA.w) + iA.z * 6.28), sin(t * 2.3 + iA.z * 11.0), cos(t * 1.9 + iA.z * 17.0)) * (0.04 + 0.22 * viento); T = normalize(T + a * 0.5);
   vec3 S = normalize(cross(T, vec3(0.15, 1.0, 0.1) + a * 0.6)), N = cross(S, T); if (N.y < 0.0) { N = -N; S = -S; } float l = uHoja * iO.w * cr;
   vec3 p = m + (T * position.y + S * position.x * 0.62 + N * position.z) * l, V = aLaVista(p), n = normalize(N + S * position.x * 0.7); if (dot(n, V) < 0.0) n = -n;
-  alumbra(n, V, p); float h = iN.w; base = mix(mix(vec3(0.052, 0.098, 0.028), vec3(0.125, 0.190, 0.048), h), vec3(0.260, 0.270, 0.065), smoothstep(0.86, 1.0, h)) * (0.85 + 0.35 * position.y);
+  alumbra(n, V, p); float h = iN.w; base = mix(mix(vec3(0.052, 0.098, 0.028), vec3(0.125, 0.190, 0.048), h), vec3(0.260, 0.270, 0.065), smoothstep(0.86, 1.0, h)) * (0.85 + 0.35 * position.y); base = mix(base, mix(vec3(0.42, 0.20, 0.03), vec3(0.36, 0.07, 0.03), h), uOtono * smoothstep(0.0, 0.5, uOtono - 0.5 * iA.w));
   vec4 q = modelViewMatrix * vec4(p, 1.0); z = -q.z; gl_Position = projectionMatrix * q;
 }`;
 /** flor: cinco pétalos abiertos hacia afuera */
@@ -87,7 +92,7 @@ export class Follaje {
     for (const [A, B, k] of [[H, hoja(), 0], [W, flor(), 1]] as any[]) {
       const n = A.length, at = function* (t: number, f: (x: any) => number[]): any { const D = new Float32Array(n * t); for (let i = 0; i < n; i++) { if (i % 700 == 0) yield; D.set(f(A[i]), i * t); } return new THREE.InstancedBufferAttribute(D, t); }; if (!n) continue;
       B.setAttribute("iA", yield* at(4, (x) => [x.u, x.v, x.fa, r()])); B.setAttribute("iO", yield* at(4, (x) => [...x.o, x.ta])); B.setAttribute("iN", yield* at(4, (x) => { const l = Math.hypot(x.n[0], x.n[1], x.n[2]) || 1; return [x.n[0] / l, x.n[1] / l, x.n[2] / l, x.h || 0]; })); const L = yield* at(3, () => [1, 1, 1]); L.setUsage(THREE.DynamicDrawUsage); B.setAttribute("iL", L); if (k) B.setAttribute("iC", yield* at(3, (x) => x.c));
-      const U = Object.assign({}, this.m.material.uniforms, { uTalla: { value: 1 }, uHoja: { value: .2 }, uBrota: { value: 0 }, uPasa: { value: k ? 0 : 1 } }), o = new THREE.Mesh(B, new THREE.ShaderMaterial({ vertexShader: k ? FLOR_VS : HOJA_VS, fragmentShader: FS, uniforms: U, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide }));
+      const U = Object.assign({}, this.m.material.uniforms, { uTalla: { value: 1 }, uHoja: { value: .2 }, uBrota: { value: 0 }, uPasa: { value: k ? 0 : 1 }, uCol: { value: 1 / n2 } }, k ? { uJoven: { value: 0 } } : {}), o = new THREE.Mesh(B, new THREE.ShaderMaterial({ vertexShader: k ? FLOR_VS : HOJA_VS, fragmentShader: FS, uniforms: U, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide }));
       o.frustumCulled = false; o.renderOrder = -16; o.name = k ? "flores" : "hojas"; this.S.push({ o, U, A, L, n, k }); this.cuantas[k] = n;
     }
     yield* this.llenar(H); for (const x of this.S) this.grupo.add(x.o); this.armado = true;

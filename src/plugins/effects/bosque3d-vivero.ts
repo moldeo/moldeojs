@@ -79,7 +79,7 @@ export class Vivero {
     const q = o.d.pf; if (!q || !q.copa.i.listo) return; const V: any = o.A.vida ? o.A.vida.P : {}, s = alto / q.copa.i.alto, c = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]), clave = q.n + o.d.semilla; if (!(clave in this.nacio)) this.nacio[clave] = this.t;
     const pone = (p: any, k: number, hoja: number[], palo: number[], pie: number, es: boolean) => {
       const m = p.e.malla(p.i); Object.assign(m.material.uniforms, { t: un.t, viento: un.viento, tinte: un.tinte }); const U = m.material.uniforms; U.uColor.value = c(hoja); U.uMadera.value = c(palo); U.uEsc.value = k; U.uGira.value = q.gira + giraMas; U.uSube.value = pie; U.uApoya.value = es ? 1 : 0; U.uRas.value = es && o.c ? 1 : 0; U.uBase.value.set(x, -z); m.userData.brillo = raiz ? 1 : .3;
-      m.position.set(x, y, z); G.add(m); this.M.push({ o: m, e: p.e, clave, dir: new THREE.Vector3(x, y + alto * .4, z) });
+      m.position.set(x, y, z); G.add(m); this.M.push({ o: m, e: p.e, c: q.copa.e, clave, dir: new THREE.Vector3(x, y + alto * .4, z) });
     };
     pone(q.copa, s, V.hoja || E.colorHoja, V.corteza || E.colorTronco, 0, false);
     if (raiz && !o.A.brote) q.copa.e.colgarAereas(this.M[this.M.length - 1].o, q.copa.i);
@@ -90,16 +90,20 @@ export class Vivero {
   agrandar(o: any, f: number) { const k = o.d.pf && o.d.pf.n + o.d.semilla; for (const m of this.M) if (m.clave == k) { const U = m.o.material.uniforms; U.uEsc.value *= f; U.uSube.value *= f; } }
   mover(o: any, dx: number, dz: number) { const k = o.d.pf && o.d.pf.n + o.d.semilla; for (const m of this.M) if (m.clave == k) { m.o.position.x += dx; m.o.position.z += dz; m.dir.x += dx; m.dir.z += dz; const b = m.o.material.uniforms.uBase.value; b.x += dx; b.y -= dz; } }
   /** crecer a la vista (bosque3d-brota.ts): `u` = 0 semilla, 1 entero · `va` = sigue solo */
-  private brote: { [k: string]: { u: number, va: boolean } } = {};
+  private brote: { [k: string]: { u: number, va: boolean, dura?: number } } = {};
+  /** cuánto se marcan los ciclos al crecer a la vista: 0 = de una sola vez (perilla «Crecer por años») */
+  porCiclos = 1;
+  /** cuántos ciclos muestra el disco de este árbol */
+  ciclosDe(o: any): number { const e = o && o.d && o.d.pf && o.d.pf.copa.e; return e && e.num("ciclo", 0) * this.porCiclos > .01 ? e.ciclos() : 12; }
   private claveDe(o: any): string { return o && o.d && o.d.pf ? o.d.pf.n + o.d.semilla : ""; }
   puedeCrecer(o: any): boolean { const k = this.claveDe(o); return !!k && this.M.some((m) => m.clave == k); }
   creciendo(o: any) { return this.brote[this.claveDe(o)] || { u: 1, va: false }; }
-  crecer(o: any, u: number, va: boolean) { const k = this.claveDe(o); if (k) this.brote[k] = { u: Math.max(0, Math.min(1, u)), va }; }
+  crecer(o: any, u: number, va: boolean) { const k = this.claveDe(o), e = k && o.d.pf.copa.e; if (k) this.brote[k] = { u: Math.max(0, Math.min(1, u)), va, dura: e.num("ciclo", 0) * this.porCiclos > .01 ? e.ciclos() * Math.max(.3, Math.min(60, e.num("ciclo_dura", 2.5))) : 14 }; }
   /** cada cuadro: crecen al aparecer, y de lejos se dibujan con menos hebras */
   cuadro(dt: number, cam: any) {
     this.t += dt; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), v = new THREE.Vector3(), R = this.escena.texturas.relieve, L: any[] = [];
-    for (const k of Object.keys(this.brote)) { const b = this.brote[k]; if (b.va) b.u = Math.min(1, b.u + dt / 14); if (b.u >= 1) delete this.brote[k]; }
-    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const b = this.brote[m.clave], l = v.length(), u = b ? .03 + .97 * b.u : Math.min(1, (this.t - this.nacio[m.clave]) / 5); m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + this.corteza(m, l)); if (m.hojas) m.hojas.florece = b ? Math.max(0, Math.min(1, (b.u - .8) / .2)) : 1; if (m.hojas) L.push({ m, l, nivel: l < 12 ? 0 : l < 24 ? 1 : 2, va: (m.mayor ? 1 : this.justo && l > 7 ? 0 : this.todos) * (b ? Math.pow(Math.max(0, Math.min(1, (b.u - .5) / .5)), 1.5) : 1) }); }
+    for (const k of Object.keys(this.brote)) { const b = this.brote[k]; if (b.va) b.u = Math.min(1, b.u + dt / (b.dura || 14)); if (b.u >= 1) delete this.brote[k]; }
+    for (const m of this.M) { v.copy(m.dir).sub(cam.position); const b = this.brote[m.clave], l = v.length(), u = b ? .03 + .97 * b.u : Math.min(1, (this.t - this.nacio[m.clave]) / 5), Z = b ? m.c.ciclo(b.u, this.porCiclos) : null; m.o.visible = l < 9 || v.dot(f) / l > .2; if (m.o.visible) m.e.vestir(m.o, Z ? Z.y : u * (2 - u), (m.o.userData.brillo < 1 ? 1 : 0) + (l < 16 ? 0 : l < 28 ? 1 : 2), R, (m.o.userData.brillo < 1 ? 1 : 0) + this.corteza(m, l), Z ? Z.gordo : 1); if (m.hojas) { const U = m.o.material.uniforms; U.uJoven.value = Z ? m.e.filasDe() : 0; if (Z) { U.uPadre.value = m.e.padre(); U.uPobla.value = Z.pobla; U.uHojaC.value = Z.hoja; } U.uOtono.value = Z ? Z.otono : 0; } if (m.hojas) m.hojas.florece = b ? Math.max(0, Math.min(1, (b.u - .8) / .2)) : 1; if (m.hojas) L.push({ m, l, nivel: l < 12 ? 0 : l < 24 ? 1 : 2, va: (m.mayor ? 1 : this.justo && l > 7 ? 0 : this.todos) * (b && !Z ? Math.pow(Math.max(0, Math.min(1, (b.u - .5) / .5)), 1.5) : 1) }); }
     // el tope de hojas se reparte entre las copas que se ven, más para las cercanas; y se arma una por vez, la más cercana primero
     const V = L.filter((x) => x.m.o.visible && x.va > .01).sort((a, b) => a.l - b.l); let suma = 0, peso = 0; for (const x of V) { x.pide = x.m.hojas.pide(x.nivel, this.calidad); x.w = x.pide / (1 + x.l * x.l / 100); suma += x.pide; peso += x.w; }
     let queda = Math.max(100, this.tope); for (const x of V) { x.toca = suma > this.tope ? Math.min(x.pide, queda * x.w / Math.max(1e-6, peso)) : x.pide; queda -= x.toca; peso -= x.w; }
