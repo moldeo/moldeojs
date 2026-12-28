@@ -26,7 +26,7 @@ export class Vivero {
   cadaSombra(): number { return this.justo ? 9 : this.calidad < .7 ? 4 : 2; }
   /** cuán fina la corteza según la distancia (0 = con las ramitas, 3 de cada 4 triángulos). Si el casco no llega, las ramitas se dibujan desde más cerca; 1 m de margen para que no parpadeen */
   private corteza(m: any, l: number): number {
-    const k = (this.calidad - .35) / .65, a = 6 + 8 * k, b = 14 + 8 * k, v = m.fino === undefined ? -1 : m.fino; m.fino = l < a + (v == 0 ? 1 : 0) ? 0 : l < b + (v == 0 || v == 1 ? 1 : 0) ? 1 : 2; return m.fino;
+    const k = (this.calidad - .35) / .65, a = 6 + 8 * k, b = 14 + 8 * k, c = 20 + 8 * k, v = m.fino === undefined ? -1 : m.fino; m.fino = l < a + (v == 0 ? 1 : 0) ? 0 : l < b + (v == 0 || v == 1 ? 1 : 0) ? 1 : l < c + (v >= 0 && v < 3 ? 1 : 0) ? 2 : 3; return m.fino;
   }
   constructor(private escena: any) {}
   especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
