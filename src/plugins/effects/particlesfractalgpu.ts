@@ -926,6 +926,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
   vestir(m: any, crecio: number, nivel: number, r: any, solido = nivel, gordo = 1) {
     nivel = Math.min(2, nivel); m.material.uniforms.uTine.value = Math.max(0, Math.min(1, this.num("vida_color", 0))); const U = m.material.uniforms, quien = m.userData.de || this, re = quien.maciza() ? Math.max(0, Math.min(1, this.realista)) : 0; let S = m.userData.solido;
+    // CON LA CORTEZA PUESTA, MENOS HEBRAS: las líneas de luz quedan casi tapadas y eran 4 de cada 10 puntos que calcula la placa. Con 0,5 o más se dibujan 2 de cada 5, más brillantes: se ve igual, de día y de noche
+    if (re >= .5) nivel = Math.max(1, nivel);
     if (re > .001) {
       if (!this.tubos) this.tubos = this.tubosDe(this.filas || this.memoria());
       if (!S) { S = m.userData.solido = new THREE.Mesh(this.tubos[0], new THREE.ShaderMaterial({ vertexShader: TUBO_VS, fragmentShader: TUBO_FS, uniforms: U, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide })); S.frustumCulled = false; S.renderOrder = -17; S.name = "corteza"; m.add(S); }
