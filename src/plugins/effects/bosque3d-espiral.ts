@@ -49,6 +49,8 @@ export class Espiral {
     }
   }
   cuadro(fuerza: number) { this.malla.visible = fuerza > .001; this.U.uFuerza.value = fuerza; }
-  /** con quién está unido, para decirlo junto al nombre */
+  /** con quién está unido, dicho en la ficha del astro. Junto al nombre no se entendía (FCA #232: «dice Marte unido a Saturno, no entiendo por qué») */
+  frase(n: string): string { const u = this.unidos.filter((x) => x.k > .3 && (x.a.n == n || x.b.n == n))[0]; return !u ? "" : !u.cola ? "Comparte con " + (u.a.n == n ? u.b.t : u.a.t) + " una línea del viento solar" : u.a.n == n ? "Su cola apunta a " + u.b.t + ", que está detrás" : "Está en la cola de " + u.a.t + ", que va delante"; }
+  /** con quién está unido y cuánto */
   con(n: string): { k: number; t: string } { const u = this.unidos.filter((x) => x.a.n == n || x.b.n == n)[0]; return u ? { k: u.k, t: (u.cola ? (u.b.n == n ? "en la cola de " : "su cola llega a ") : "unido a ") + (u.a.n == n ? u.b.t : u.a.t) } : { k: 0, t: "" }; }
 }

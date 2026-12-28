@@ -360,7 +360,8 @@ void main() {
   if (uCostillas > 0.5) an -= gordo * 0.85 * sin(an * uCostillas) / uCostillas; ra = mix(ra, 0.9 + 0.1 * ra, gordo) * (1.0 + 0.22 * gordo * (uCostillas > 0.5 ? cos(an * uCostillas) : 0.0)); e.x = cos(an) * ra; e.z = sin(an) * ra;
   g = uHaz * uAncho * (pow(0.7071, aEst.z + aHilo.w) + (uApoya > 0.5 ? 0.0 : 0.8 * exp(-aEst.y * 26.0)));   // REGLA DE LEONARDO: al dividirse, el área se conserva; las raíces suman lo mismo que el tronco
   vec3 en = vec3(e.x * c - e.z * d, e.y * 0.25, e.x * d + e.z * c); if (uCopias > 0.5) en = vec3(-sin(aCopia.x) * en.x, en.z, cos(aCopia.x) * en.x);
-  vec3 m = raiz(texture2D(tHist, est.xy).xyz * uAncho) + en * g;
+  vec3 h = texture2D(tHist, est.xy).xyz; if (est.y != aEst.y) { vec3 nada = texture2D(tHist, vec2(est.x, 0.0)).xyz - h; if (dot(nada, nada) < 1e-10) h = texture2D(tHist, aEst.xy).xyz; }   // al dividirse, la hija todavía no nació en esa fila: termina donde nace. Si no, cada punta nueva se unía con una recta al pie del tronco (FCA #230)
+  vec3 m = raiz(h * uAncho) + en * g;
   vec2 nr = vec2(e.x * c - e.z * d, e.x * d + e.z * c);
   m *= uEsc; c = cos(uGira); d = sin(uGira); m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); nr = normalize(vec2(nr.x * c - nr.y * d, nr.x * d + nr.y * c) + 1e-4);
   if (uApoya > 0.5) m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho);

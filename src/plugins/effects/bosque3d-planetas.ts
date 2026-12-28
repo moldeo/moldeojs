@@ -69,7 +69,9 @@ void main() {
   vec2 b = p / uCuerpo; float q = length(b), z = sqrt(max(0.0, 1.0 - q * q)), cuerpo = smoothstep(1.03, 0.95, q), banda = 0.5 + 0.5 * sin(b.y * 15.0 + 1.6 * ru(vec2(atan(b.x, z + 0.01) * 2.0 - t * 0.12 + 20.0, b.y * 5.0 + 9.0))); banda = mix(smoothstep(0.25, 0.75, ru(b * 2.3 + vec2(-t * 0.05 + 5.0, 21.0))), banda, uBandas);
   vec2 an = mat2(0.94, -0.34, 0.34, 0.94) * b; float ra = length(vec2(an.x, an.y * 3.1)), aro = uAnillo * smoothstep(1.30, 1.42, ra) * smoothstep(2.45, 2.30, ra) * (0.55 + 0.45 * sin(ra * 21.0)) * (1.0 - 0.85 * smoothstep(0.05, 0.0, abs(ra - 2.0))) * (an.y > 0.0 ? 1.0 - cuerpo : 1.0);
   float e = 0.16 + 1.0 * max(foco, 0.6 * uUne); col = col * e * (1.0 - cuerpo) + cuerpo * uLuz * (0.35 + 0.65 * banda) * (0.35 + 0.65 * z) * (0.45 + 0.55 * foco) + exp(-abs(q - 1.0) * 5.0) * uLuz * 0.35 * e; col = mix(col, uLuz * vec3(1.0, 0.96, 0.9) * (0.35 + 0.65 * foco), aro * 0.85);
-  col = mix(col, uPunto * uBrillo * (exp(-r * r * uTam * uTam * 69000.0) * 1.3 + 0.10 * exp(-r * uTam * 165.0)) * (1.0 - uDia), uReal);   // a ojo desnudo: un punto que brilla más que las estrellas
+  // a ojo desnudo: del tamaño de verdad no llegan a un punto de la pantalla. Un punto que se distingue por su brillo y su color, y titila apenas (FCA #233)
+  float tit = 0.72 + 0.56 * ru(vec2(t * 4.3, uCuerpo * 700.0 + uBrillo * 90.0));
+  col = mix(col, uPunto * uBrillo * tit * (exp(-r * r * uTam * uTam * 330000.0) * 1.7 + 0.07 * exp(-r * uTam * 260.0)) * (1.0 - uDia), uReal);
   gl_FragColor = vec4(col * arriba * uFuerza, 1.0);
 }`;
 /** cuánto se salió del aire, de 0 a 1: ahí no hay horizonte, se ve también lo de abajo. Uno solo para todo el cielo */
@@ -108,8 +110,8 @@ export class Planetas {
     for (const o of this.L) { let c = -2, x: any = null; for (const z of this.L) if (z !== o) { const k = o.U.uD.value.dot(z.U.uD.value); if (k > c) { c = k; x = z; } } o.U.uVec.value.copy(x.U.uD.value); o.U.uVecCol.value.fromArray(x.q.luz); const k = Math.max(0, Math.min(1, (25 - Math.acos(Math.min(1, c)) / G) / 17)); o.U.uJunto.value = k * k * (3 - 2 * k); o.junto = k > 0 ? x.n : ""; }
   }
   cuadro(fuerza: number, tam: number, real: number, dia: number) {
-    let uno = false; for (const o of this.L) { const U = o.U; o.m.visible = fuerza > .001 && !!o.dir && o.dir[1] > -.5; if (!o.m.visible) continue; if (!U.tDibujo.value) { if (uno) { o.m.visible = false; continue; } uno = true; U.tDibujo.value = dibujar(o.q, o.q.tam < .7 ? 256 : 512); }   // un dibujo por cuadro: sin tirón
-      U.uFuerza.value = fuerza; U.uTam.value = Math.tan(Math.max(2, Math.min(45, tam)) * G) * o.q.tam; U.uReal.value = real; U.uDia.value = dia; }
+    let uno = false; for (const o of this.L) { const U = o.U; o.m.visible = fuerza > .001 && !!o.dir && (o.dir[1] > -.5 || ESPACIO.value > .001); if (fuerza <= .001) continue;   /* en el espacio no hay horizonte: se ven todos (FCA #226) */ if (!U.tDibujo.value) { if (uno) { o.m.visible = false; continue; } uno = true; U.tDibujo.value = dibujar(o.q, o.q.tam < .7 ? 256 : 512); }   // un dibujo por cuadro: sin tirón
+      if (!o.m.visible) continue; U.uFuerza.value = fuerza; U.uTam.value = Math.tan(Math.max(2, Math.min(45, tam)) * G) * o.q.tam; U.uReal.value = real; U.uDia.value = dia; }
   }
   /** el que está conectado con otro se enciende aunque no se lo mire (bosque3d-espiral.ts) */
   unir(k: (n: string) => number) { for (const o of this.L) o.U.uUne.value = k(o.n); }

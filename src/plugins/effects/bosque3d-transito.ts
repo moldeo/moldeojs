@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { planeta, PLANETAS, ESPACIO } from "./bosque3d-planetas";
-import { rotulo, deRotulo } from "./bosque3d-rotulo";
+import { rotulo, deRotulo } from "./bosque3d-rotulo"; import { Signos } from "./bosque3d-signos";
 /**
  * LOS TRÁNSITOS (FCA 28-dic-2026, #224: «cuando apunte con el joystick al planeta, ver en qué ángulo está, en qué signo y qué aspectos tiene con los otros… los tránsitos actuales»).
  * Se apunta al sol, la luna o un planeta: una ficha dice su grado y su signo, a qué altura está en el cielo y sus aspectos; en la cúpula, un arco de color va hacia cada uno de los que mira.
@@ -30,13 +30,13 @@ const ARCO_FS = `precision highp float; uniform float t, uVer; varying vec3 c; v
 void main() { float b = 1.0 - abs(x), luz = b * b * (0.55 + 0.75 * smoothstep(0.75, 1.0, sin(s * 26.0 - t * 2.2))) * smoothstep(0.0, 0.05, s) * smoothstep(1.0, 0.95, s); gl_FragColor = vec4(c * luz * arriba * uVer, 1.0); }`;
 
 export class Transito {
-  ficha: any; arcos: any; fijo = ""; es = ""; L: any[] = []; private cv = document.createElement("canvas"); private tx: any; private clave = ""; private hecha = ""; private ve = 0; private U: any;
+  ficha: any; arcos: any; signos: Signos; fijo = ""; es = ""; L: any[] = []; private cv = document.createElement("canvas"); private tx: any; private clave = ""; private hecha = ""; private ve = 0; private U: any;
   constructor(private B: any) {
     this.cv.width = 1024; this.cv.height = 512; this.tx = rotulo(this.cv);
     this.ficha = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), deRotulo(new THREE.MeshBasicMaterial({ map: this.tx, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }))); this.ficha.renderOrder = 45; this.ficha.visible = false; this.ficha.name = "transito";
     const n = MAXARCOS * (TRAMOS + 1) * 2, g = new THREE.BufferGeometry(), I: number[] = []; for (const [k, w] of [["position", 3], ["lado", 3], ["color", 3], ["uv", 2], ["va", 1]] as any[]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * w), w));
     for (let a = 0; a < MAXARCOS; a++) for (let i = 0; i < TRAMOS; i++) { const o = (a * (TRAMOS + 1) + i) * 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } g.setIndex(I);
-    this.U = { t: B.un.t, uVer: { value: 0 }, uEsp: ESPACIO }; this.arcos = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: ARCO_VS, fragmentShader: ARCO_FS, uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.arcos.frustumCulled = false; this.arcos.renderOrder = -57; this.arcos.visible = false; this.arcos.name = "aspectos";
+    this.U = { t: B.un.t, uVer: { value: 0 }, uEsp: ESPACIO }; this.arcos = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: ARCO_VS, fragmentShader: ARCO_FS, uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.arcos.frustumCulled = false; this.arcos.renderOrder = -57; this.arcos.visible = false; this.arcos.name = "aspectos"; this.signos = new Signos(B.un);
   }
   /** en el realista de día los planetas no se ven, y lo que no se ve no se señala */
   private seVe(n: string, d: number[]): boolean { const C = this.B.cielo; return !!C && C.malla.visible && C.ver > .3 && !!d && (d[1] > -.01 || ESPACIO.value > .5) && (n == "sol" || n == "luna" || this.B.num("planetas", 1) > .05 && C.aLaVista() > .3); }
@@ -47,23 +47,24 @@ export class Transito {
   /** ¿qué astro hay en esa dirección? */
   apuntar(hacia: any): string { let m = .055, r = ""; for (const o of this.lista()) if (this.seVe(o.n, o.dir)) { const v = this.mundo(o.dir), g = v.angleTo(hacia); if (g < m && !this.tapado(v)) { m = g; r = o.n; } } return r; }
   tocar(n: string) { this.fijo = this.fijo == n ? "" : n; this.hecha = ""; }
-  soltar() { this.fijo = this.es = ""; this.ve = 0; this.ficha.visible = this.arcos.visible = false; }
+  soltar() { this.fijo = this.es = ""; this.ve = 0; this.ficha.visible = this.arcos.visible = this.signos.malla.visible = false; }
   /** cada cuadro. `n` = el que se señala ahora, o "" · `ojo` = desde dónde se mira */
   cuadro(n: string, ojo: any, dt: number) {
     const q = n || this.fijo, L = q || this.ve > .01 ? this.lista() : this.L, C = this.B.cielo; if (q) this.es = q; const o = L.filter((x) => x.n == this.es)[0], si = !!q && !!o && this.seVe(o.n, o.dir); if (this.fijo && q == this.fijo && !si) this.fijo = "";
-    this.ve += ((si ? 1 : 0) - this.ve) * (1 - Math.exp(-dt * 9)); const v = this.ve > .02 && !!o && !!C && C.malla.visible; this.ficha.visible = this.arcos.visible = v; if (!v) return;
-    if (this.arcos.parent != C.malla) C.malla.add(this.arcos); const h = o.n + this.clave + this.fijo; if (h != this.hecha) { this.hecha = h; this.escribir(o); this.trazar(o); }
-    this.U.uVer.value = this.ve; this.ficha.material.opacity = this.ve; const d = this.mundo(o.dir), w = 1.05, l = 2.6, der = new THREE.Vector3(-d.z, 0, d.x); if (der.lengthSq() < 1e-4) der.set(1, 0, 0); der.normalize();
+    this.ve += ((si ? 1 : 0) - this.ve) * (1 - Math.exp(-dt * 9)); const v = this.ve > .02 && !!o && !!C && C.malla.visible; this.ficha.visible = this.arcos.visible = v; if (!v) { this.signos.cuadro(0); return; }
+    if (this.arcos.parent != C.malla) C.malla.add(this.arcos, this.signos.malla); const h = o.n + this.clave + this.fijo; if (h != this.hecha) { this.hecha = h; this.escribir(o); this.trazar(o); this.signos.poner(h, C.aca, o); }
+    this.U.uVer.value = this.ve; this.signos.cuadro(this.ve * Math.max(0, Math.min(1, this.B.num("signos", 1)))); this.ficha.material.opacity = this.ve; const d = this.mundo(o.dir), w = 1.05, l = 2.6, der = new THREE.Vector3(-d.z, 0, d.x); if (der.lengthSq() < 1e-4) der.set(1, 0, 0); der.normalize();
     this.ficha.position.copy(d).multiplyScalar(l).addScaledVector(der, .36 + w / 2); this.ficha.position.add(ojo); this.ficha.scale.set(w, w * this.cv.height / this.cv.width, 1); this.ficha.lookAt(this.ficha.position.clone().sub(d));   // de frente a la mirada: derecha aunque el astro esté alto
   }
   private escribir(o: any) {
-    const R = o.asp.slice(0, MAXARCOS), cv = this.cv, c = cv.getContext("2d"), F = "px system-ui, 'DejaVu Sans', sans-serif", alto = 250 + Math.max(1, R.length) * 66 + 60; cv.width = 1024; cv.height = alto; c.clearRect(0, 0, 1024, alto);
+    const R = o.asp.slice(0, MAXARCOS), cv = this.cv, c = cv.getContext("2d"), F = "px system-ui, 'DejaVu Sans', sans-serif", une = this.B.num("realista", 0) < .5 && this.B.num("espiral", 1) > 0 ? this.B.cielo.espiral.frase(o.n) : "", alto = 250 + Math.max(1, R.length) * 66 + 60 + (une ? 112 : 0); cv.width = 1024; cv.height = alto; c.clearRect(0, 0, 1024, alto);
     c.fillStyle = "rgba(6,12,17,.86)"; c.strokeStyle = this.fijo == o.n ? "#dff5b0" : "rgba(150,190,190,.55)"; c.lineWidth = 5; const r = 34; c.beginPath(); c.moveTo(r, 4); c.arcTo(1020, 4, 1020, alto - 4, r); c.arcTo(1020, alto - 4, 4, alto - 4, r); c.arcTo(4, alto - 4, 4, 4, r); c.arcTo(4, 4, 1020, 4, r); c.closePath(); c.fill(); c.stroke();
     c.textBaseline = "middle"; const pon = (t: string, x: number, y: number, f: string, k: string) => { c.font = f + F; c.fillStyle = k; c.fillText(t, x, y, 960 - x); };
     const z = this.B.num("hora", -1), ya = z < 0 && !Math.round(this.B.num("dias", 0)), D = new Date(this.B.cielo.ms + this.B.num("huso", -3) * 3600000), dd = (x: number) => ("0" + x).slice(-2);
     pon(o.t + " en " + grado(o.lon).replace(/^(\d+°) (.*)$/, "$2, $1") + (o.retro ? " · retrógrado" : ""), 44, 66, "600 58", "#f6efdc"); pon(donde(o.dir), 44, 134, "38", "#b9cfd0");
     pon(ya ? "Tránsitos de ahora" : "Tránsitos del " + dd(D.getUTCDate()) + "/" + dd(D.getUTCMonth() + 1) + ", " + dd(D.getUTCHours()) + ":" + dd(D.getUTCMinutes()), 44, 200, "600 34", "#dff5b0"); let y = 262;
     for (const x of R) { c.fillStyle = x.a[3]; c.beginPath(); c.arc(60, y, 14, 0, 7); c.fill(); pon(x.a[0] + " con " + (x.con.n == "luna" ? "la Luna" : x.con.n == "sol" ? "el Sol" : x.con.t) + ", " + grado(x.con.lon), 96, y, "42", "#f2ead6"); y += 66; } if (!R.length) { pon("Sin aspectos mayores", 44, y, "42", "#b9cfd0"); y += 66; }
+    if (une) { pon("Visto desde el Sol", 44, y + 4, "600 34", "#dff5b0"); pon(une, 44, y + 60, "38", "#f2ead6"); y += 112; }
     pon(this.fijo == o.n ? "gatillo: soltar" : "gatillo: dejar fija", 44, y + 4, "30", "#8fa9aa"); this.tx.needsUpdate = true;
   }
   /** un arco por aspecto: va por la eclíptica y se levanta un poco, cada uno a su altura, para que no se tapen */
