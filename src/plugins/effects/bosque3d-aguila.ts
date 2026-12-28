@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Planeta } from "./planeta-geodesico"; import { alrededorDe, costas } from "./planeta-costas";
+import { Planeta } from "./planeta-geodesico"; import { alrededorDe, costas, lugarDe } from "./planeta-costas";
 /**
  * DEL BOSQUE AL PLANETA, SIN SALTO (FCA 27-dic-2026: «que siempre pueda ser gradual… en función de la altura, entrás más en modalidad planeta»; «no había saltos entre una zona y la otra»).
  * El planeta está DEBAJO del bosque, en el mismo espacio: la isla que se ve al subir es la del árbol que se tenía al lado. No hay dos escenas ni dos modos: hay una altura (bosque3d-vuelo.ts) y de ella sale todo.
@@ -33,9 +33,14 @@ export class Aguila {
   private mostrar(si: boolean) { const S = this.B.Scene, G = [this.grupo, ...this.nombres]; for (const x of G) if (si && x.parent != S) S.add(x); else if (!si && x.parent) x.parent.remove(x); if (!si && this.caja) this.caja.style.display = "none"; }
   private islas() {
     const L = this.B.todos.slice().sort((a: any, b: any) => b.d.piezas.length - a.d.piezas.length).slice(0, MAX), m = Math.max(1, ...L.map((o: any) => o.d.piezas.length)), s = Math.max(1, ...L.map((o: any) => (o.d.senales || []).length)), I = L.map((o: any) => ({ alto: o.d.piezas.length / m, color: (o.d.senales || []).length / s }));
-    this.L = L; const ti = this.tierra, g = Math.PI / 180, la = this.B.num("latitud", -34.6), lo = this.B.num("longitud", -58.4); this.norte.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (la - 90) * g).multiply(new THREE.Quaternion().setFromAxisAngle(Y, -lo * g)); const D = ti ? alrededorDe(la, lo, L.length) : null, c = JSON.stringify([ti && [la, lo, this.costa.value], I, L.map((o: any) => o.d.nombre + o.d.piezas.length)]); if (this.P && c == this.claveI) return; this.claveI = c;
+    this.L = L; const ti = this.tierra, g = Math.PI / 180, la = this.B.num("latitud", -34.6), lo = this.B.num("longitud", -58.4); this.norte.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (la - 90) * g).multiply(new THREE.Quaternion().setFromAxisAngle(Y, -lo * g)); const D = ti ? this.lugaresDe(L, la, lo) : null, c = JSON.stringify([ti && [la, lo, this.costa.value, L.map((o: any) => o.d.lugar)], I, L.map((o: any) => o.d.nombre + o.d.piezas.length)]); if (this.P && c == this.claveI) return; this.claveI = c;
     if (this.P && this.P.islas.length != L.length) { this.mostrar(false); this.P.soltar(); this.P = null; } if (!this.P) { const P = this.P = new Planeta(I, 130000); P.tope = 24000; P.ms = 2; P.conCielo(true); this.grupo = P.grupo; P.fundir(0); } this.P.tipo = ti ? 1 : 0; this.P.setIslas(I, D);
     for (const n of this.nombres) { if (n.parent) n.parent.remove(n); n.material.map.dispose(); n.material.dispose(); } this.nombres = L.map((o: any) => this.letrero(o.d.nombre, this.cuantas(o))); this.botonera();
+  }
+  /** dónde va cada uno: en su lugar; si dos comparten ciudad, al lado; el que no dijo dónde, alrededor de (la, lo) */
+  private lugaresDe(L: any[], la: number, lo: number): any[] {
+    const R: any[] = [], lejos = (v: any, g: number) => R.every((p) => !p || p.angleTo(v) > g * Math.PI / 180), pon = (lat: number, lon: number, g: number) => { const C = alrededorDe(lat, lon, 80, g); return C.find((v) => lejos(v, g * .8)) || C[0]; };
+    L.forEach((o, i) => { const l = o.d.lugar; R[i] = l && isFinite(l.lat) && isFinite(l.lon) ? (lejos(lugarDe(l.lat, l.lon), 1.5) ? lugarDe(l.lat, l.lon) : pon(l.lat, l.lon, 3)) : null; }); L.forEach((o, i) => { if (!R[i]) R[i] = pon(la, lo, 8); }); return R;
   }
   private cuantas(o: any): string { const n = o.d.piezas.length; return n == 1 ? "1 obra" : n + " obras"; }
   private letrero(a: string, b: string): any {
