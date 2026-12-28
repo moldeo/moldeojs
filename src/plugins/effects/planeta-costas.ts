@@ -8,11 +8,22 @@ let T: any = null;
 /** `listo` se prende cuando la imagen ya está: hasta entonces es todo mar */
 export function costas(listo: any): any {
   if (!T) { T = new THREE.Texture(); T.wrapS = THREE.RepeatWrapping; T.minFilter = T.magFilter = THREE.LinearFilter; T.generateMipmaps = false; T.format = THREE.RGBAFormat; }
-  if (T.image) listo.value = 1; else { const i = new Image(); i.onload = () => { T.image = i; T.needsUpdate = true; listo.value = 1; }; i.src = PNG; }
+  if (T.image) listo.value = 1; else { const i = new Image(); i.onload = () => { T.image = i; T.needsUpdate = true; listo.value = 1; }; i.onerror = () => { T.falla = true; }; i.src = PNG; }
   return T;
 }
 /** el lugar de un punto de la Tierra en la esfera */
 export function lugarDe(lat: number, lon: number): any { const g = Math.PI / 180, c = Math.cos(lat * g); return new THREE.Vector3(c * Math.sin(lon * g), Math.sin(lat * g), c * Math.cos(lon * g)); }
+let datos: any = null;
+/** ¿hay tierra ahí? Mientras la imagen no está, dice que sí */
+export function hayTierra(p: any): boolean {
+  if (!datos) { if (!T || !T.image) return true; const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = 512; c.height = 256; g.drawImage(T.image, 0, 0); datos = g.getImageData(0, 0, 512, 256).data; }
+  const x = Math.floor((Math.atan2(p.x, p.z) / 2 / Math.PI + .5) * 512) & 511, y = Math.max(0, Math.min(255, Math.floor((.5 - Math.asin(Math.max(-1, Math.min(1, p.y))) / Math.PI) * 256))); return datos[(y * 512 + x) * 4] > 150;
+}
+/** `n` lugares en tierra firme, de adentro hacia afuera desde (lat, lon), a unos `paso` grados uno del otro: para lo que todavía no tiene su lugar */
+export function alrededorDe(lat: number, lon: number, n: number, paso = 8): any[] {
+  const c = lugarDe(lat, lon), e = new THREE.Vector3(Math.cos(lon * Math.PI / 180), 0, -Math.sin(lon * Math.PI / 180)), no = c.clone().cross(e), L: any[] = [];
+  for (let i = 0; L.length < n && i < 900; i++) { const r = paso * .56 * Math.sqrt(i) * Math.PI / 180, a = i * 2.39996, v = c.clone().multiplyScalar(Math.cos(r)).addScaledVector(e, Math.sin(r) * Math.cos(a)).addScaledVector(no, Math.sin(r) * Math.sin(a)); if (!i || hayTierra(v)) L.push(v); } return L;
+}
 /** pide `tCosta`, `uCosta`. `al` = la altura de verdad, de 0 a 1. En los dos, x = el valor (en la costa, 0 = la orilla), yzw = hacia dónde sube. Lee cuatro veces y suaviza a mano: 512 puntos dan la vuelta entera */
 export const COSTA = `
 uniform sampler2D tCosta; uniform float uCosta;

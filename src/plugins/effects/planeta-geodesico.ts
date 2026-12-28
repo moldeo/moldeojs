@@ -95,9 +95,11 @@ void main() {
   if (uVer > 0.5) { col = mix(c * 2.0 + 0.10, vec3(1.0, 0.85, 0.5), 0.75 * nace) * (0.35 + 0.65 * smoothstep(-0.3, 0.6, dot(d, uSol))); gl_FragColor = vec4(col, uK); return; }
   col = pow(col / (1.0 + 0.32 * col), vec3(0.80));
   if (uRe < 0.999) {   // EL MISMO DIBUJO QUE EL RELIEVE DEL BOSQUE (FCA #218: «que puedan convivir el render del planeta con este mismo render de este relieve»): curvas de nivel, orgánicas, y nada más. uClaro = el pedazo que ya dibuja el bosque
-    float on = no(d * 16.0).x * 0.6 + no(d * 41.0 + 7.0).x * 0.4, e = (h.x + uOrg * uCada * 2.4 * (on - 0.5)) / uCada, f = max(fwidth(e), 1e-5), nv = max(0.0, log2(f * 7.0)), e2 = exp2(floor(nv)), pa = fract(nv), go = mix(1.0, 0.5 + 3.2 * pow(no(d * 30.0 + 3.0).x, 2.0), uOrg);
+    float on = no(d * 16.0).x * 0.6 + no(d * 41.0 + 7.0).x * 0.4, ti = uTipo > 0.5 && uTipo < 1.5 ? 1.0 : 0.0, e = (h.x + uOrg * uCada * mix(2.4, 0.5, ti) * (on - 0.5)) / uCada, f = max(fwidth(e), 1e-5), nv = max(0.0, log2(f * 7.0)), e2 = exp2(floor(nv)), pa = fract(nv), go = mix(1.0, 0.5 + 3.2 * pow(no(d * 30.0 + 3.0).x, 2.0), uOrg);
     e /= e2; f /= e2; float di = abs(fract(e - 0.5) - 0.5), d2 = abs(fract(e * 0.5 - 0.5) - 0.5), li = mix(1.0 - smoothstep(go * 0.5, go * 0.5 + 1.0, di / f), 1.0 - smoothstep(go * 0.5, go * 0.5 + 1.0, d2 / (f * 0.5)), pa), hu = uClaro.w > 0.0 ? smoothstep(0.78, 1.0, acos(clamp(dot(d, uClaro.xyz), -1.0, 1.0)) / uClaro.w) : 1.0;
+    if (ti > 0.5) { float o = 1.0 - smoothstep(1.0, 2.4, abs(h.x) / max(fwidth(h.x), 1e-6)); li = mar ? o * 1.3 : max(li * 0.7, o * 1.3); if (mar) di = 9.0; }   // la Tierra: el mar liso y la costa marcada, para reconocerla
     col = mix(uCurva * (li * 0.75 + exp(-di * 9.0) * 0.10 * uOrg) * hu * (0.35 + 0.65 * smoothstep(0.0, 0.5, dot(d, V))), col, smoothstep(0.0, 0.8, uRe)); }
+  if (uTipo > 0.5 && uTipo < 1.5) for (int i = 0; i < ${NP}; i++) { if (uQ[i].z < 0.5) continue; vec3 e = d - uP[i].xyz; float r = 0.014 + 0.09 * uQ[i].x, k = dot(e, e) / (r * r); col += vec3(1.0, 0.72, 0.30) * (exp(-k * 9.0) + 0.45 * exp(-k)); }   // cada proyecto, una luz en su lugar
   gl_FragColor = vec4(col, uK); }`;
 const BASES = ["icosaedro", "octaedro", "cubo"], V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), HALO_FS = "precision highp float;uniform vec3 uOjo,uSol,c;varying vec3 w;void main(){vec3 d=normalize(w-uOjo);float b=dot(uOjo,d);vec3 q=uOjo-b*d;float r=length(q),h=exp(-max(0.,r-1.)*26.);float den=1.-smoothstep(1.12,1.32,length(uOjo));vec3 z=normalize(uOjo);float al=max(0.,dot(d,z));h=mix(h,.55+.75*exp(-al*5.),den);float s=smoothstep(-.35,.5,mix(dot(normalize(q),uSol),dot(z,uSol),den));gl_FragColor=vec4(c*h*s*.85,1.);}";
 /** borra la profundidad. Si lo último que se dibujó no la escribía, la placa ignora el borrado: en el casco quedaba un ojo sin tapar */
@@ -122,9 +124,9 @@ export class Planeta {
     const u = Object.assign({}, this.U, { p: { value: V3(0, 1, 0) } }), q = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: u, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: T + "uniform vec3 p;void main(){gl_FragColor=vec4(length(forma(p,1e-5)),0.,0.,1.);}" })); q.frustumCulled = false; const e = new THREE.Scene(); e.add(q); this.medir = { e, u, q, c: new THREE.Camera(), b: new Float32Array(4), rt: new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false }) };
   }
   /** alto y color de cada isla, de 0 a 1. La cantidad no cambia: para otra cantidad, otro Planeta */
-  setIslas(L: moIsla[]) {
-    const n = L.length; this.islas = L; this.lugares = L.map((_, i) => { const y = .72 - 1.44 * (i + .5) / n, a = i * 2.39996 + .5, q = Math.sqrt(1 - y * y); return V3(q * Math.cos(a), y, q * Math.sin(a)); });
-    this.U.uP.value = n ? this.lugares.map((v, i) => new THREE.Vector4(v.x, v.y, v.z, .30 + .16 * Math.sqrt(L[i].alto))) : [new THREE.Vector4(0, 1, 0, .01)]; this.U.uQ.value = n ? L.map((x) => new THREE.Vector4(.115 * Math.sqrt(x.alto), x.color, 0, 0)) : [new THREE.Vector4()];
+  setIslas(L: moIsla[], donde: any[] = null) {   // `donde` = el lugar de cada una (la Tierra); sin eso, repartidas
+    const n = L.length; this.islas = L; this.lugares = donde ? donde : L.map((_, i) => { const y = .72 - 1.44 * (i + .5) / n, a = i * 2.39996 + .5, q = Math.sqrt(1 - y * y); return V3(q * Math.cos(a), y, q * Math.sin(a)); });
+    this.U.uP.value = n ? this.lugares.map((v, i) => new THREE.Vector4(v.x, v.y, v.z, .30 + .16 * Math.sqrt(L[i].alto))) : [new THREE.Vector4(0, 1, 0, .01)]; this.U.uQ.value = n ? L.map((x) => new THREE.Vector4(.115 * Math.sqrt(x.alto), x.color, donde ? 1 : 0, 0)) : [new THREE.Vector4()];
   }
   /** radio del suelo en la dirección `d`: la misma cuenta que dibuja, leyendo un punto de la placa */
   suelo(R: any, d: any): number { const m = this.medir, v = R.getRenderTarget(); m.u.p.value.copy(d); R.setRenderTarget(m.rt); R.render(m.e, m.c); R.readRenderTargetPixels(m.rt, 0, 0, 1, 1, m.b); R.setRenderTarget(v); return m.b[0]; }
