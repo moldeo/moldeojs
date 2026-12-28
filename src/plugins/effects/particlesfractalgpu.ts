@@ -338,8 +338,13 @@ vec3 raiz(vec3 p) {
 `;
 /** lo mismo que raiz() para quien cuelga algo de una punta */
 export function raizEn(p: number[], T: number, q: number[]): number[] { const o = .25 * T + p[1] * q[1], l = p[0] * q[2] * q[1], r = Math.hypot(o, l), c = Math.cos(q[0]), s = Math.sin(q[0]), k = Math.max(0, Math.min(1, (r - T) / (3 * T))); return [c * o - s * l, T * 2.8 * Math.exp(-r / (.95 * T)) + .16 * p[2] * k * k * (3 - 2 * k), s * o + c * l]; }
+/** LA ÉPOCA (el contexto cambia el color): la misma historia que da el largo de cada tramo lo tiñe. Más de lo normal, cálido; menos, gris azulado. `vida_color` 0 = sin teñir */
+const EPOCA = `
+uniform float uAnio[12], uTine;
+vec3 epoca(float g) { if (uTine < 0.001) return vec3(1.0); float x = clamp(g, 0.0, 10.999), i = floor(x), e = mix(uAnio[int(i)], uAnio[int(i) + 1], smoothstep(0.25, 0.75, x - i)) - 1.0; return mix(vec3(1.0), e > 0.0 ? vec3(1.42, 1.00, 0.66) : vec3(0.70, 0.88, 1.06), uTine * clamp(abs(e) * 1.8, 0.0, 1.0)); }
+`;
 /* UN INDIVIDUO de una especie (`especie` 1): el mismo trazo, con su propio recorrido, puesto en metros y mirando al mundo. `uApoya`: raíz, sigue la altura real del terreno · `uRas`: en un cuarto, acostada sobre el piso */
-const ARBOL_VS = SUELO + SOPLO + BRISA + RAIZ + `
+const ARBOL_VS = SUELO + SOPLO + BRISA + RAIZ + EPOCA + `
 uniform sampler2D tHist; uniform float uPasoH, uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;
 void main() {
   vec4 est = aEst; if (aEst.y > uFilas && aEst.y <= uFilas + uPasoH) est.y = uFilas;   // el último tramo termina en la punta que está creciendo, no fuera de la pantalla (FCA #221: «una línea que siempre apunta al infinito»)
@@ -356,7 +361,7 @@ void main() {
   if (uRas > 0.5) m.y = 0.015 + 0.25 * max(0.0, m.y); else if (uApoya < 0.5) m += brisa(m, t, aEst.y);
   vec4 q = modelViewMatrix * vec4(m, 1.0);
   float s = fract(aEst.y - t * 0.07 + aEst.w), luz = mix(0.07, 0.34, pow(aEst.y, 1.3)) + 0.16 * smoothstep(0.95, 1.0, s);
-  v = mix(uMadera, uColor, smoothstep(0.1, 0.55, aEst.y)) * tinte * luz * min(1.0, 0.2 + 1.1 * uEsc) * (uApoya > 0.5 ? smoothstep(-0.05, 0.4, aEst.y) : 1.0) * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
+  v = mix(uMadera, uColor, smoothstep(0.1, 0.55, aEst.y)) * epoca(aEst.z) * tinte * luz * min(1.0, 0.2 + 1.1 * uEsc) * (uApoya > 0.5 ? smoothstep(-0.05, 0.4, aEst.y) : 1.0) * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
   float cara = dot(normalize((viewMatrix * modelMatrix * vec4(nr.x, 0.0, nr.y, 0.0)).xyz), normalize(-q.xyz));   // de frente a quien mira: enciende; atrás del tronco: se apaga
   v *= mix(1.0, 0.12 + 1.75 * smoothstep(-0.15, 0.85, cara), gordo);
   if (aEst.y > uFilas) v = vec3(0.0);   // el tramo que sigue sí cruza hasta afuera: sin luz en las dos puntas, no se ve
@@ -395,10 +400,10 @@ vec3 verde(vec2 x) { return mix(vec3(0.050, 0.090, 0.040), vec3(0.150, 0.170, 0.
 const BRISA_PASTO = `vec2 sopla(vec2 p, float t) { float f = dot(p, vec2(0.8, -0.6)) * 0.22; return vec2(0.8, -0.6) * (0.16 + 0.14 * sin(t * 0.7 - f * 3.0 + 1.5 * ru(p * 0.7))); }`;
 /** CORTEZA (FCA 27-dic: «los árboles en formato realista, corteza, después puede cambiar el color»). La misma planta que ARBOL_VS, pero maciza: un tubo por rama, sobre la misma memoria del recorrido,
    con el mismo grosor (Leonardo) y el mismo viento. `uFin` = hasta qué generación se dibuja: ahí la rama se afina hasta cerrar (FCA #206: «como que se cortan, muy corte a cuchillo»). aNudo = columna, fila, generación, ángulo · aVec = la fila de antes y la de después: de ahí sale hacia dónde va la rama. `corteza_tono`: 0 gris, 1 rojiza */
-const TUBO_VS = SUELO + SOPLO + BRISA + RAIZ + `
-uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas, uFin, uUnion; attribute vec4 aNudo, aVec; attribute vec3 aHer; varying vec3 n, p, wP; varying vec2 k; varying float z, sube;
+const TUBO_VS = SUELO + SOPLO + BRISA + RAIZ + EPOCA + `
+uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas, uFin, uUnion; attribute vec4 aNudo, aVec; attribute vec3 aHer; varying vec3 n, p, wP, epo; varying vec2 k; varying float z, sube;
 void main() {
-  float y = aNudo.y, g = aNudo.z, an = aNudo.w, pie = exp(-y * 26.0), c = cos(uGira), d = sin(uGira);
+  epo = epoca(aNudo.z); float y = aNudo.y, g = aNudo.z, an = aNudo.w, pie = exp(-y * 26.0), c = cos(uGira), d = sin(uGira);
   vec3 m = raiz(texture2D(tHist, aNudo.xy).xyz * uAncho), T = normalize(raiz(texture2D(tHist, aVec.zw).xyz * uAncho) - raiz(texture2D(tHist, aVec.xy).xyz * uAncho) + vec3(0.0, 1e-5, 0.0));
   float r = uHaz * uAncho * (pow(0.7071, g) + (uApoya > 0.5 ? 0.0 : 0.8 * pie)) * smoothstep(0.0, 0.03, uFilas - y) * pow(clamp((uFin - g) / (uApoya > 0.5 ? 1.5 : 1.0), 0.0, 1.0), 0.6) * (1.0 - smoothstep(0.93, 1.0, y)) * (uCopias > 0.5 ? smoothstep(-0.02, 0.07, y) : 1.0);
   float surco = uCostillas > 0.5 ? uCorteza * (0.10 * pow(0.7, g) + 0.22 * pie) : 0.0, l = an * uCostillas + 0.9 * sin(an * 2.0 + 1.0), rr = 1.0 + surco * cos(l), dr = -surco * sin(l) * (uCostillas + 1.8 * cos(an * 2.0 + 1.0));
@@ -415,14 +420,14 @@ void main() {
   wP = (modelMatrix * vec4(m, 1.0)).xyz; vec4 w = modelViewMatrix * vec4(m, 1.0); z = -w.z; k = vec2(0.5 + 0.5 * cos(l), uApoya > 0.5 ? 0.6 : pie + 0.25 * exp(-y * 7.0)); gl_Position = projectionMatrix * w;
 }`;
 const TUBO_FS = `precision highp float;` + TIERRA_COMUN + `
-uniform float uTono, uMusgo; uniform vec3 tinte; varying vec3 n, p, wP; varying vec2 k; varying float z, sube;
+uniform float uTono, uMusgo; uniform vec3 tinte; varying vec3 n, p, wP, epo; varying vec2 k; varying float z, sube;
 float tres(vec3 q, vec3 b) { return ru(q.zy) * b.x + ru(q.xz + 17.0) * b.y + ru(q.xy + 31.0) * b.z; }
 void main() {
   vec3 N = normalize(n), b = N * N; b /= b.x + b.y + b.z;
   float cerca = 1.0 - smoothstep(5.0, 14.0, z), mancha = tres(p * 0.9 + 40.0, b), veta = tres(p * vec3(8.0, 2.6, 8.0) + 1.5 * mancha, b), lente = tres(p * vec3(21.0, 30.0, 21.0) + 5.0, b), alto = veta * 0.65 + 0.35 * lente * cerca;
   vec3 X = dFdx(p), Y = dFdy(p), s = cross(Y, N), u = cross(N, X); float j = dot(X, s);   // relieve de la corteza: la luz lo toca sin agregar triángulos
   N = normalize(N - 0.030 * cerca * sign(j) * (dFdx(alto) * s + dFdy(alto) * u) / max(abs(j), 1e-7) * step(1e-9, abs(j)));
-  vec3 col = mix(vec3(0.420, 0.385, 0.335), vec3(0.440, 0.240, 0.145), uTono) * (0.55 + 0.75 * alto) * mix(0.82, 1.18, mancha) * mix(1.0, 0.45 + 0.65 * k.x, min(1.0, k.y + 0.35));
+  vec3 col = mix(vec3(0.420, 0.385, 0.335), vec3(0.440, 0.240, 0.145), uTono) * epo * (0.55 + 0.75 * alto) * mix(0.82, 1.18, mancha) * mix(1.0, 0.45 + 0.65 * k.x, min(1.0, k.y + 0.35));
   col = mix(col, verde(p.xz + p.y) * 1.7, 0.65 * min(1.0, k.y) * smoothstep(0.45, 0.75, mancha + 0.25 * veta));   // musgo, abajo
   // musgo de verdad (FCA #200): un degradé desde el pie, que se agarra de lo rugoso y de lo que mira hacia arriba; sus bordes brillan como felpa
   float lana = tres(p * 46.0, b), agarra = uMusgo * (0.62 - 0.52 * sube + 0.34 * N.y), mu = smoothstep(0.0, 0.26, agarra - 0.80 * (0.60 * (1.0 - mancha) + 0.40 * veta)) * step(0.001, uMusgo);
@@ -872,12 +877,12 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   malla(q: any): any {
     const M = this.filas || this.memoria(); if (!this.niveles3) { const B0 = this.hilosDe(M, true), n2 = this.N * this.N, B = this.repetir(B0, B0.attributes.aEst.count / n2), T = B.attributes.aEst.count, uno = T / n2; this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of Object.keys(B.attributes)) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
-    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uPasoH: { value: 3.01 / M }, uUnion: { value: 1.1 }, uFin: { value: 99 }, uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }; Object.assign(U, this.enEsc.sombra.U);
+    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uPasoH: { value: 3.01 / M }, uUnion: { value: 1.1 }, uAnio: { value: q.ciclos || new Array(12).fill(1) }, uTine: cero(), uFin: { value: 99 }, uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }; Object.assign(U, this.enEsc.sombra.U);
     const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
   }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
   vestir(m: any, crecio: number, nivel: number, r: any, solido = nivel) {
-    nivel = Math.min(2, nivel); const U = m.material.uniforms, quien = m.userData.de || this, re = quien.maciza() ? Math.max(0, Math.min(1, this.realista)) : 0; let S = m.userData.solido;
+    nivel = Math.min(2, nivel); m.material.uniforms.uTine.value = Math.max(0, Math.min(1, this.num("vida_color", 0))); const U = m.material.uniforms, quien = m.userData.de || this, re = quien.maciza() ? Math.max(0, Math.min(1, this.realista)) : 0; let S = m.userData.solido;
     if (re > .001) {
       if (!this.tubos) this.tubos = this.tubosDe(this.filas || this.memoria());
       if (!S) { S = m.userData.solido = new THREE.Mesh(this.tubos[0], new THREE.ShaderMaterial({ vertexShader: TUBO_VS, fragmentShader: TUBO_FS, uniforms: U, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide })); S.frustumCulled = false; S.renderOrder = -17; S.name = "corteza"; m.add(S); }
@@ -1890,7 +1895,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["vida", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
+    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["vida", "0"], ["vida_color", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
