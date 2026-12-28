@@ -24,11 +24,11 @@ export class Brota {
     const B = this.B, o = this.o, p = B.cam.position; if (!o) return; if (B.vuela.va || B.T.indexOf(o) < 0 || !o.A || B.plantado || Math.hypot(p.x - o.x, p.z - o.z) > 14 && !B.vuelo && performance.now() - this.cuando > 1500) { this.soltar(); return; }
     this.ve = Math.min(1, this.ve + dt * 3); const D = this.disco, m = this.fila.malla, C = B.viv.creciendo(o), R = o.A.radio * 1.9 + .35, y = B.alto(o.x, o.z) + Math.max(.42, Math.min(1.05, o.A.radio * 1.5)); if (D.parent != G) { G.add(D); G.add(m); }
     D.visible = m.visible = true; D.position.set(o.x, y, o.z); D.scale.set(R * (.6 + .4 * this.ve), 1, R * (.6 + .4 * this.ve)); this.U.u.value = C.u; this.U.n.value = B.viv.ciclosDe(o); this.U.ve.value = this.ve; this.U.ap.value = sobre.some((s) => s && s.brota) ? 1 : 0;
-    const a = Math.atan2(p.x - o.x, p.z - o.z), r = R * 1.18 + .12, l = Math.max(.6, Math.hypot(p.x - o.x, p.z - o.z) - r); this.fila.pintar([C.va ? { id: "b-para", t: "Detener", on: true } : C.u < 1 ? { id: "b-sigue", t: "Seguir", on: true } : { id: "", t: "Doble disparo:" }, { id: "b-nuevo", t: "Crecer de nuevo", on: !C.va && C.u >= 1 }], sobre.map((s) => s && s.id)); this.fila.medir(); const k = Math.min(2.6, .75 + l * .42); m.scale.multiplyScalar(k);
+    const a = Math.atan2(p.x - o.x, p.z - o.z), r = R * 1.18 + .12, l = Math.max(.6, Math.hypot(p.x - o.x, p.z - o.z) - r); this.fila.pintar([C.va ? { id: "b-para", t: "Detener", on: true } : C.u < 1 ? { id: "b-sigue", t: "Seguir", on: true } : { id: "", t: "Doble disparo:" }, { id: "b-nuevo", t: "Crecer de nuevo", on: !C.va && C.u >= 1 }, { id: "b-todos", t: "Todo el bosque" }], sobre.map((s) => s && s.id)); this.fila.medir(); const k = Math.min(2.6, .75 + l * .42); m.scale.multiplyScalar(k);
     m.position.set(o.x + Math.sin(a) * r, y + .10 * k, o.z + Math.cos(a) * r); m.rotation.set(-.25, a, 0, "YXZ");
   }
   /** ¿el rayo toca el disco? Devuelve a qué momento corresponde, y a qué distancia */
   rayo(r: any): any { const h = this.o && this.disco && this.disco.visible ? r.intersectObject(this.disco)[0] : null; if (!h) return null; const q = this.disco.worldToLocal(h.point.clone()), a = Math.atan2(q.x, q.z) / 6.2831853; return { u: (a + 1) % 1, l: h.distance }; }
-  hacer(id: string) { const V = this.B.viv, o = this.o; if (!o) return; if (id == "b-nuevo") V.crecer(o, 0, true); else V.crecer(o, V.creciendo(o).u, id == "b-sigue"); }
+  hacer(id: string) { const V = this.B.viv, o = this.o; if (!o) return; if (id == "b-nuevo") V.crecer(o, 0, true); else if (id == "b-todos") V.crecerTodos(this.B.T); else V.crecer(o, V.creciendo(o).u, id == "b-sigue"); }
   llevar(u: number) { if (this.o) this.B.viv.crecer(this.o, u, false); }
 }
