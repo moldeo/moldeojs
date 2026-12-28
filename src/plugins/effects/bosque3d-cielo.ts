@@ -24,7 +24,7 @@ export function astros(ms: number, latitud: number, longitud: number): any {
   const luna = 218.32 + 481267.881 * T + 6.29 * sen(135 + 477198.87 * T) - 1.27 * sen(259.3 - 413335.36 * T) + .66 * sen(235.7 + 890534.22 * T) + .21 * sen(269.9 + 954397.74 * T) - .19 * sen(357.5 + 35999.05 * T) - .11 * sen(186.5 + 966404.03 * T);
   const lat = 5.13 * sen(93.3 + 483202.02 * T) + .28 * sen(228.2 + 960400.89 * T) - .28 * sen(318.3 + 6003.15 * T) - .17 * sen(217.6 - 407332.21 * T);
   const S = haciaAca(sol, 0, d, latitud, longitud), L = haciaAca(luna, lat, d, latitud, longitud); L[1] -= .01655; const n = Math.hypot(L[0], L[1], L[2]);   // la luna está cerca: vista desde la superficie queda un poco más abajo
-  return { sol: S, luna: L.map((v) => v / n), fase: (1 - cos(lat) * cos(luna - sol)) / 2, edad: (((luna - sol) % 360) + 360) % 360 };
+  return { sol: S, luna: L.map((v) => v / n), fase: (1 - cos(lat) * cos(luna - sol)) / 2, edad: (((luna - sol) % 360) + 360) % 360, lonSol: sol, lonLuna: luna, latLuna: lat };
 }
 export function nombreFase(edad: number): string { return ["Luna nueva", "Creciente", "Cuarto creciente", "Gibosa creciente", "Luna llena", "Gibosa menguante", "Cuarto menguante", "Menguante"][Math.floor((edad + 22.5) / 45) % 8]; }
 
@@ -74,13 +74,17 @@ export class Cielo {
   /** cuánto se salió del aire, de 0 a 1 (bosque3d-aguila.ts) */
   set espacio(e: number) { this.U.uEsp.value = e; }
   /** cada cuadro. `E` = entorno de la escena: de acá sale la luz del terreno */
+  /** el momento que se muestra, y de la eclíptica a la dirección en el bosque (bosque3d-transito.ts) */
+  ms = 0; aca: (lon: number, lat: number) => number[] = null;
+  /** cuánto se ven los planetas, de 0 a 1: en el realista, de día, nada */
+  aLaVista(): number { return 1 - this.U.uReal.value * this.U.uDia.value * (1 - this.U.uEsp.value); }
   /** qué tan de día es a la hora elegida, de 0 a 1 */
   get dia(): number { return this.U.uDia.value; }
   /** `cuarto`: en la habitación real no se dibuja el cielo, pero la hora elegida igual da su luz (FCA 28-dic, #225) */
   cuadro(num: (n: string, d: number) => number, E: any, muestra: boolean, cuarto = false) {
     { const n = Math.max(0, Math.min(1, num("nubes", .45))), q = this.U, t = q.t.value; if (!q.tNubes.value) { if (n > 0) q.tNubes.value = texturaNubes(); } else q.uNubes.value += (n - q.uNubes.value) * Math.min(1, Math.max(0, t - this.antes) * 1.5); q.uSopla.value += Math.max(0, Math.min(.1, t - this.antes)) * (.006 + .02 * num("viento", .35)); this.antes = t; }
     const U = this.U, v = this.ver = muestra ? pasa(0, 1, num("cielo", 0)) : 0, re = Math.max(0, Math.min(1, num("realista", 0))); this.malla.visible = v > .001; U.uVer.value = v; U.uReal.value = re; U.uGrande.value = Math.max(1, Math.min(12, num("luna_tamano", 3)));
-    const m = this.momento(num), la = num("latitud", -34.6), lo = num("longitud", -58.4), k = [Math.round(m / 5000), la, lo].join(); if (k != this.clave) { this.clave = k; const A = this.ahora = astros(m, la, lo); U.uSol.value.fromArray(A.sol); U.uLuna.value.fromArray(A.luna); const aca = (a: number, b: number) => haciaAca(a, b, m / 86400000 + 2440587.5 - 2451545, la, lo), S = sistema(m); this.planetas.poner(m, A.sol, aca); this.espiral.poner(S.L, (p) => { const q = S.desde(p); return aca(q[0], q[1]); }); U.uDia.value = pasa(-.12, .22, A.sol[1]); U.uOcaso.value = Math.exp(-Math.pow((A.sol[1] - .02) / .13, 2)); }
+    const m = this.momento(num), la = num("latitud", -34.6), lo = num("longitud", -58.4), k = [Math.round(m / 5000), la, lo].join(); if (k != this.clave) { this.clave = k; const A = this.ahora = astros(m, la, lo); U.uSol.value.fromArray(A.sol); U.uLuna.value.fromArray(A.luna); const aca = (a: number, b: number) => haciaAca(a, b, m / 86400000 + 2440587.5 - 2451545, la, lo), S = sistema(m); this.ms = m; this.aca = aca; this.planetas.poner(m, A.sol, aca); this.espiral.poner(S.L, (p) => { const q = S.desde(p); return aca(q[0], q[1]); }); U.uDia.value = pasa(-.12, .22, A.sol[1]); U.uOcaso.value = Math.exp(-Math.pow((A.sol[1] - .02) / .13, 2)); }
     this.planetas.cuadro(v * Math.max(0, Math.min(2, num("planetas", 1))), num("planetas_tamano", 20), re, U.uDia.value * (1 - U.uEsp.value));
     const es = Math.max(0, Math.min(2, num("espiral", 1))); this.espiral.cuadro(v * es * (1 - re)); this.planetas.unir((n) => es > 0 ? this.espiral.con(n).k * Math.min(1, es) : 0);
     { const A = this.ahora, e = v * (num("etiquetas", 1) > .5 ? 1 : 0), g = U.uGrande.value * .0047, P = this.planetas.estado(), real = re > .5, f = nombreFase(A.edad), fp = Math.max(0, Math.min(1, num("planetas", 1)));

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { deRotulo, rotulo } from "./bosque3d-rotulo";
+import { Transito } from "./bosque3d-transito";
 import { Brota } from "./bosque3d-brota";
 import { azar } from "./bosque3d-arbol";
 import { Codigo } from "./bosque3d-codigo";
@@ -194,8 +195,8 @@ export class BosqueVR {
     else if (id == "p-otro") { const K = B.plantado ? ["sonido", "bosque", "animal", "oido", "video"] : ["sonido", "bosque", "cielo", "animal", "oido", "video"]; q.g = K[(K.indexOf(q.g) + 1) % K.length]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
     else if (id == "p-mas" || id == "p-menos") { const x = this.grupo().P[q.p], v = x[6] == "dia" ? (id == "p-mas" ? 14 : 23) : this.valor(x) + (id == "p-mas" ? 1 : -1) * x[5]; B.ajuste[x[0]] = Math.round(Math.max(x[3], Math.min(x[4], v)) * 1000) / 1000; q.movio = true; } else q.p = +id.slice(2);
   }
-  brota: Brota;
-  constructor(private B: any) { this.brota = new Brota(B, new Fila(.62)); this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); this.G.add(this.oido.marca); }
+  brota: Brota; transito: Transito;
+  constructor(private B: any) { this.transito = new Transito(B); this.G.add(this.transito.ficha); this.brota = new Brota(B, new Fila(.62)); this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); this.G.add(this.oido.marca); }
 
   /** ¿el servidor deja comentar a esta persona? Se pregunta una vez, sólo donde hay casco */
   private preguntar(vr: any) {
@@ -207,7 +208,7 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.dejarEditar(); this.brota.soltar(); this.son.callar(); this.habla.salir(); this.hablaOk = 0; this.B.quiere = null; this.oido.apagar(); this.B.oye.viento = this.B.oye.luz = 0; this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.sola = false; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.dejarEditar(); this.brota.soltar(); this.transito.soltar(); this.son.callar(); this.habla.salir(); this.hablaOk = 0; this.B.quiere = null; this.oido.apagar(); this.B.oye.viento = this.B.oye.luz = 0; this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.sola = false; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
@@ -229,7 +230,8 @@ export class BosqueVR {
     const bf = toca(this.brota.fila.malla), bi = bf && this.brota.fila.en(bf.uv), bd = bi ? null : this.brota.rayo(this.rayo3); if (bi || bd) { this.sobre[i] = bi ? { id: bi } : { brota: true, u: bd.u }; vr.largo(i, bi ? bf.distance : bd.l, true); return true; }
     let m = .10, k: any = null; for (const b of this.abejas) { const v = b.o.position.clone().sub(q.de), g = v.length() > LEJOS ? 9 : v.angleTo(q.hacia); if (g < Math.max(m, .16 / v.length())) { m = Math.min(m, g); k = b; } }
     if (k) { this.sobre[i] = { abeja: k }; vr.largo(i, k.o.position.distanceTo(q.de), true); return true; }
-    const cd = this.B.condor.malla; if (cd && cd.visible && !this.codigo.prendido && this.B.num("aguila", 0) > .5) { const v = cd.position.clone().sub(q.de); if (v.angleTo(q.hacia) < .07) { this.sobre[i] = { condor: true }; vr.largo(i, v.length(), true); return true; } } return false;
+    const cd = this.B.condor.malla; if (cd && cd.visible && !this.codigo.prendido && this.B.num("aguila", 0) > .5) { const v = cd.position.clone().sub(q.de); if (v.angleTo(q.hacia) < .07) { this.sobre[i] = { condor: true }; vr.largo(i, v.length(), true); return true; } }
+    const as = this.codigo.prendido ? "" : this.transito.apuntar(q.hacia); if (as) { this.sobre[i] = { astro: as }; vr.largo(i, 12, true); return true; } return false;
   }
   /** gatillo de la mano `i`; true = era para esta interfaz (no se salta ni se abre nada más) */
   tocar(i: number): boolean {
@@ -239,7 +241,7 @@ export class BosqueVR {
     if (this.edita) { if (s && s.id) this.hacer(s.id); else this.edita.gatillo(i); return true; }
     if (this.codigo.prendido && s && s.panel) { this.codigo.elegir(s.parte); return true; } if (this.codigo.prendido && s && s.abeja) { this.codigo.fijar(s.abeja); return true; }
     if (this.codigo.prendido && !(s && s.id)) { if (this.codigo.fijarLoSenalado()) return true; if (!this.codigo.fu) this.codigo.completo = !this.codigo.completo; return true; }
-    if (!s) return false; if (s.brota) { this.brota.llevar(s.u); return true; } if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.condor) this.hacer("aguila"); else if (s.id) this.hacer(s.id); return true;
+    if (!s) return false; if (s.brota) { this.brota.llevar(s.u); return true; } if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.condor) this.hacer("aguila"); else if (s.astro) this.transito.tocar(s.astro); else if (s.id) this.hacer(s.id); return true;
   }
   decir(t: string, ms = 3500, deja = false) { this.aviso = { t, hasta: performance.now() + ms, deja }; }   // `deja` = va en el centro del disco y el menú sigue a mano
   /** «Guardar cuarto»: si ya hay cuartos propios pregunta si es uno nuevo o si actualiza uno (queda como otra versión, no pisa) */
@@ -470,6 +472,7 @@ export class BosqueVR {
       const s = Math.sign(b.w); b.o.position.copy(v); b.o.rotation.set(-V.alza * (b.e == "colibri" ? .45 + .55 * Math.min(1, Math.max(0, fr - .3) * 3) : 1), Math.atan2(-Math.sin(q) * s, Math.cos(q) * s), b.e == "abeja" ? 0 : .10 * Math.sin(b.t * .7 + b.f), "YXZ"); b.o.scale.setScalar(tam * V.tam * (ap ? 1.25 : 1)); b.fo += ((mirada ? 1 : forma) - b.fo) * (1 - Math.exp(-dt * (mirada ? 2.2 : .8))); b.fase = (b.fase || 0) + dt * V.bate * (.25 + .75 * b.ve) * aleteo * (1 + 1.2 * agita);   // mirarla la frena y le da forma
       b.U.t.value += dt * (.3 + b.ve); b.U.forma.value = b.fo; const fa = b.fase + b.f; b.U.bate.value = aleteo ? V.base + V.amp * Math.sin(fa) : V.base; b.U.tarde.value = aleteo ? -V.flex * V.amp * Math.cos(fa) : 0; b.o.position.y -= tam * V.sube * Math.sin(fa) * 2; b.U.luz.value = ap ? 1.5 : 1;
     }
+    { const s = this.sobre.filter((x) => x && x.astro)[0]; this.transito.cuadro(s && !this.com ? s.astro : "", p, dt); }
     const cd = this.sobre.some((s) => s && s.condor); if (cd && !this.alto) { this.alto = new Fila(.45); this.G.add(this.alto.malla); } if (this.alto) { const m = this.alto.malla; m.visible = cd; if (cd) { const q = this.B.condor.malla.position, l = q.distanceTo(p); this.alto.pintar([{ id: "", t: "Cóndor · gatillo: " + (this.B.vuela.va ? "bajar" : "modo águila") }], []); this.alto.medir(); m.position.copy(q); m.position.y -= .05 * l + 1.5; m.lookAt(p); m.scale.multiplyScalar(this.escalaRot(l)); } }
     if (this.rot) { const m = this.rot.malla; m.visible = !!vista; if (vista) { this.rot.pintar([{ id: "", t: NOMBRE[vista.e] + " · " + (this.codigo.prendido ? "gatillo: cómo está " + HECHO[vista.e] : B_T(this.B.mirada)) }], []); this.rot.medir(); m.position.copy(vista.o.position); m.position.y -= .26; m.rotation.set(0, Math.atan2(p.x - m.position.x, p.z - m.position.z), 0); m.scale.multiplyScalar(this.escalaRot(m.position.distanceTo(p))); } }
   }
