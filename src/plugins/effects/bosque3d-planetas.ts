@@ -46,11 +46,11 @@ export function dibujar(q: any, N = 512): any {
   const T = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = 4; T.needsUpdate = true; return T;
 }
 const PLANETA_VS = `
-uniform vec3 uD, uCola, uVec; uniform float uTam; varying vec2 u; varying float arriba, foco, otro;
+uniform vec3 uD, uCola, uVec; uniform float uTam, uEsp; varying vec2 u; varying float arriba, foco, otro;
 void main() {
-  vec3 A = uCola, B = cross(uD, A), d = normalize(uD + ((position.x + 0.4) * A + position.y * B) * uTam); otro = distance(d, uVec); u = position.xy; arriba = smoothstep(-0.02, 0.05, d.y);
-  vec3 mira = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]); foco = smoothstep(0.80, 0.985, dot(mira, uD));   // cuánto se lo está mirando
-  vec4 q = projectionMatrix * vec4(mat3(viewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99998, q.w);
+  vec3 A = uCola, B = cross(uD, A), d = normalize(uD + ((position.x + 0.4) * A + position.y * B) * uTam); otro = distance(d, uVec); u = position.xy; arriba = max(uEsp, smoothstep(-0.02, 0.05, d.y));
+  vec3 mira = -vec3(modelViewMatrix[0][2], modelViewMatrix[1][2], modelViewMatrix[2][2]); foco = smoothstep(0.80, 0.985, dot(mira, uD));   // cuánto se lo está mirando
+  vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99998, q.w);
 }`;
 const PLANETA_FS = `precision highp float;
 uniform sampler2D tDibujo, tRuido; uniform float t, uReal, uDia, uFuerza, uCuerpo, uIman, uBandas, uAnillo, uBrillo, uJunto, uUne, uTam; uniform vec3 uLuz, uColaCol, uPunto, uVecCol; varying vec2 u; varying float arriba, foco, otro;
@@ -71,21 +71,23 @@ void main() {
   col = mix(col, uPunto * uBrillo * (exp(-r * r * uTam * uTam * 69000.0) * 1.3 + 0.10 * exp(-r * uTam * 165.0)) * (1.0 - uDia), uReal);   // a ojo desnudo: un punto que brilla más que las estrellas
   gl_FragColor = vec4(col * arriba * uFuerza, 1.0);
 }`;
+/** cuánto se salió del aire, de 0 a 1: ahí no hay horizonte, se ve también lo de abajo. Uno solo para todo el cielo */
+export const ESPACIO = { value: 0 };
 const NOMBRE_VS = `
-uniform vec3 uD; uniform float uAlto, uAncho, uBaja; varying vec2 u; varying float ve;
+uniform vec3 uD; uniform float uAlto, uAncho, uBaja, uEsp; varying vec2 u; varying float ve;
 void main() {
-  vec3 X = normalize(cross(uD, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0)), Y = cross(X, uD), d = normalize(uD + X * position.x * uAlto * uAncho + Y * (position.y * uAlto - uBaja)), mira = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
-  u = uv; ve = smoothstep(0.975, 0.993, dot(mira, uD)) * smoothstep(-0.01, 0.02, uD.y); vec4 q = projectionMatrix * vec4(mat3(viewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99997, q.w);
+  vec3 X = normalize(cross(uD, vec3(modelMatrix[0][1], modelMatrix[1][1], modelMatrix[2][1])) + vec3(1e-5, 0.0, 0.0)), Y = cross(X, uD), d = normalize(uD + X * position.x * uAlto * uAncho + Y * (position.y * uAlto - uBaja)), mira = -vec3(modelViewMatrix[0][2], modelViewMatrix[1][2], modelViewMatrix[2][2]);
+  u = uv; ve = smoothstep(0.975, 0.993, dot(mira, uD)) * max(uEsp, smoothstep(-0.01, 0.02, uD.y)); vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99997, q.w);
 }`;
 /** el nombre de lo que se está mirando, justo debajo (FCA #194: «no sé qué planetas están viendo») */
 export class Nombre {
-  malla: any; private U: any = { uD: { value: new THREE.Vector3(0, -1, 0) }, uAlto: { value: .016 }, uAncho: { value: 1 }, uBaja: { value: .06 }, uVer: { value: 1 }, m: { value: null } }; private dice = "";
+  malla: any; private U: any = { uEsp: ESPACIO, uD: { value: new THREE.Vector3(0, -1, 0) }, uAlto: { value: .016 }, uAncho: { value: 1 }, uBaja: { value: .06 }, uVer: { value: 1 }, m: { value: null } }; private dice = "";
   constructor() {
     this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: NOMBRE_VS, fragmentShader: "precision highp float;uniform sampler2D m;uniform float uVer;varying vec2 u;varying float ve;void main(){vec4 c=texture2D(m,u);gl_FragColor=vec4(c.rgb,c.a*ve*uVer);}", uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide }));
     this.malla.frustumCulled = false; this.malla.renderOrder = -58; this.malla.visible = false; this.malla.name = "nombre";
   }
   poner(texto: string, dir: number[], baja: number, ver: number) {
-    this.malla.visible = ver > .01 && dir[1] > 0; if (!this.malla.visible) return; this.U.uD.value.fromArray(dir); this.U.uBaja.value = baja; this.U.uVer.value = ver; if (texto == this.dice) return; this.dice = texto;
+    this.malla.visible = ver > .01 && (dir[1] > 0 || ESPACIO.value > .01); if (!this.malla.visible) return; this.U.uD.value.fromArray(dir); this.U.uBaja.value = baja; this.U.uVer.value = ver; if (texto == this.dice) return; this.dice = texto;
     const cv = document.createElement("canvas"), c = cv.getContext("2d"), f = "600 44px system-ui, 'DejaVu Sans', sans-serif"; c.font = f; cv.width = Math.ceil(c.measureText(texto).width) + 24; cv.height = 68; c.font = f; c.textBaseline = "middle"; c.lineWidth = 9; c.strokeStyle = "rgba(4,7,11,.8)"; c.strokeText(texto, 12, 34); c.fillStyle = "#f2ead6"; c.fillText(texto, 12, 34);
     if (this.U.m.value) this.U.m.value.dispose(); const t = this.U.m.value = new THREE.CanvasTexture(cv); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; this.U.uAncho.value = cv.width / cv.height;
   }
@@ -95,7 +97,7 @@ export class Planetas {
   constructor(E: any) {
     this.grupo.name = "planetas"; for (const n of Object.keys(PLANETAS)) {
       const q = PLANETAS[n], v = (a: number[]) => ({ value: new THREE.Vector3(a[0], a[1], a[2]) }), U: any = { uD: v([0, 1, 0]), uCola: v([1, 0, 0]), uTam: { value: .3 }, t: E.t, tDibujo: { value: null }, tRuido: { value: texturaRuido() }, uReal: { value: 0 }, uDia: { value: 0 }, uFuerza: { value: 1 }, uCuerpo: { value: q.cuerpo }, uIman: { value: q.iman }, uLuz: v(q.luz), uColaCol: v(q.cola), uPunto: v(q.punto), uBrillo: { value: q.brillo }, uBandas: { value: q.bandas }, uAnillo: { value: q.anillo }, uVec: v([0, -1, 0]), uVecCol: v([0, 0, 0]), uJunto: { value: 0 }, uUne: { value: 0 } };
-      const m = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2, 16, 16), new THREE.ShaderMaterial({ vertexShader: PLANETA_VS, fragmentShader: PLANETA_FS, uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2, 16, 16), new THREE.ShaderMaterial({ vertexShader: PLANETA_VS, fragmentShader: PLANETA_FS, uniforms: Object.assign(U, { uEsp: ESPACIO }), transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
       m.frustumCulled = false; m.renderOrder = -59; m.name = n; m.visible = false; this.grupo.add(m); this.L.push({ n, m, U, q });
     }
   }

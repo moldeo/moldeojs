@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { texturaRuido } from "./particlesfractalgpu";
 import { NUBES, texturaNubes } from "./bosque3d-nubes";
 import { NubesVolumen } from "./particlesfractal-volumen";
-import { Planetas, Nombre, sistema } from "./bosque3d-planetas";
+import { Planetas, Nombre, sistema, ESPACIO } from "./bosque3d-planetas";
 import { Espiral } from "./bosque3d-espiral";
 /**
  * EL CIELO del Forest (FCA 27-dic-2026: «el cielo representa los ciclos más largos… primero noche, día, sol, luna»).
@@ -57,13 +57,13 @@ void main() {
   vec3 aceite = mix(vec3(1.0, 0.42, 0.12), mix(vec3(1.0, 0.85, 0.35), vec3(0.85, 0.30, 0.75), smoothstep(0.45, 0.75, o)), smoothstep(0.25, 0.6, o));
   vec3 flujo = aceite * ((exp(-abs(x - 1.0) * 7.0) + smoothstep(1.0, 1.3, x) * exp(-(x - 1.0) * (0.55 + 1.3 * o)) * 0.75 * o));
   float s = sqrt(q); if (dot(d, uLuna) > 0.0) flujo += vec3(0.62, 0.90, 0.95) * (exp(-abs(s - 1.0) * 14.0) * (0.12 + 0.88 * smoothstep(-0.25, 0.3, dot(a * p.x + b * p.y, uSol) / max(s, 0.01) + 0.9 * (claro - 0.5))) + dentro * luz * (0.10 + 0.42 * smoothstep(0.55, 0.95, sin(p.y * 22.0 + 3.0 * mar))) + 0.10 * claro * exp(-max(0.0, s - 1.0) * 0.8) * step(1.0, s));
-  gl_FragColor = vec4(mix(flujo * suelo, col, uReal) * uVer, uReal * uVer);
+  gl_FragColor = vec4(mix(flujo * max(suelo, uEsp), col, uReal) * uVer, uReal * uVer);
 }`;
 const pasa = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 export class Cielo {
   malla: any; planetas: Planetas; espiral: Espiral; private nombres: Nombre[] = []; ahora: any = null; ver = 0; private antes = 0; private U: any; private clave = "";
   constructor(E: any) {
-    this.U = { uSol: { value: new THREE.Vector3(0, -1, 0) }, uLuna: { value: new THREE.Vector3(0, 1, 0) }, uReal: { value: 0 }, uVer: { value: 0 }, uDia: { value: 0 }, uOcaso: { value: 0 }, uGrande: { value: 3 }, uEsp: { value: 0 }, t: E.t, uHorizonte: { value: new THREE.Color(0, 0, 0) }, tRuido: { value: texturaRuido() }, tNubes: { value: null }, uNubes: { value: 0 }, uSopla: { value: 0 }, tCupA: { value: null }, tCupB: { value: null }, uVol: { value: 0 }, uCupK: { value: 0 } };
+    this.U = { uSol: { value: new THREE.Vector3(0, -1, 0) }, uLuna: { value: new THREE.Vector3(0, 1, 0) }, uReal: { value: 0 }, uVer: { value: 0 }, uDia: { value: 0 }, uOcaso: { value: 0 }, uGrande: { value: 3 }, uEsp: ESPACIO, t: E.t, uHorizonte: { value: new THREE.Color(0, 0, 0) }, tRuido: { value: texturaRuido() }, tNubes: { value: null }, uNubes: { value: 0 }, uSopla: { value: 0 }, tCupA: { value: null }, tCupB: { value: null }, uVol: { value: 0 }, uCupK: { value: 0 } };
     this.malla = new THREE.Mesh(new THREE.SphereBufferGeometry(1, 48, 32), new THREE.ShaderMaterial({ vertexShader: CIELO_VS, fragmentShader: CIELO_FS, uniforms: this.U, side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
     this.malla.frustumCulled = false; this.malla.renderOrder = -60; this.malla.name = "cielo"; this.planetas = new Planetas(E); this.malla.add(this.planetas.grupo); this.espiral = new Espiral(E); this.malla.add(this.espiral.malla); this.nombres = [0, 1].concat(this.planetas.estado().map(() => 2)).map(() => new Nombre()); for (const n of this.nombres) this.malla.add(n.malla);
   }

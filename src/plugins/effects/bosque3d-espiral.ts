@@ -1,3 +1,4 @@
+import { ESPACIO } from "./bosque3d-planetas";
 import * as THREE from "three";
 /**
  * QUIÉN ESTÁ CONECTADO CON QUIÉN (FCA 27-dic-2026: «esté la gráfica del campo magnético de los planetas… todo funciona en base a ondas y ritmo»).
@@ -20,8 +21,8 @@ export function uniones(L: Astro[]): Union[] {
 }
 const N = 120, TOPE = 6;
 const VS = `
-attribute vec3 lado, tono; attribute vec4 dato; uniform float uAncho; varying vec3 c; varying vec4 q; varying float arriba;
-void main() { vec3 d = normalize(position + lado * dato.y * uAncho); arriba = smoothstep(-0.02, 0.06, d.y); c = tono; q = dato; vec4 v = projectionMatrix * vec4(mat3(viewMatrix) * d * 100.0, 1.0); gl_Position = vec4(v.xy, v.w * 0.999985, v.w); }`;
+attribute vec3 lado, tono; attribute vec4 dato; uniform float uAncho, uEsp; varying vec3 c; varying vec4 q; varying float arriba;
+void main() { vec3 d = normalize(position + lado * dato.y * uAncho); arriba = max(uEsp, smoothstep(-0.02, 0.06, d.y)); c = tono; q = dato; vec4 v = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(v.xy, v.w * 0.999985, v.w); }`;
 const FS = `precision highp float;
 uniform float t, uFuerza; varying vec3 c; varying vec4 q; varying float arriba;
 void main() { float y = abs(q.y), hilo = exp(-y * y * 90.0), halo = exp(-y * y * 7.0) * 0.30, va = smoothstep(0.75, 1.0, sin(q.x * 9.0 - t * 1.3)); gl_FragColor = vec4(c * (hilo + halo) * (0.45 + 1.1 * va) * q.z * arriba * uFuerza * (1.0 - smoothstep(0.8, 1.0, y)), 1.0); }`;
@@ -31,7 +32,7 @@ export class Espiral {
     const g = new THREE.BufferGeometry(), at = (n: string, k: number) => { const a = new THREE.BufferAttribute(new Float32Array(TOPE * N * 2 * k), k); a.setUsage ? a.setUsage(THREE.DynamicDrawUsage) : ((a as any).dynamic = true); if (g.setAttribute) g.setAttribute(n, a); else (g as any).addAttribute(n, a); this.A[n] = a; };
     at("position", 3); at("lado", 3); at("tono", 3); at("dato", 4); const X: number[] = []; for (let l = 0; l < TOPE; l++) for (let i = 0; i < N - 1; i++) { const v = (l * N + i) * 2; X.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); } g.setIndex(X);
     this.U = { t: E.t, uFuerza: { value: 0 }, uAncho: { value: .022 } };
-    this.malla = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.malla.frustumCulled = false; this.malla.renderOrder = -59.5; this.malla.name = "espiral"; this.malla.visible = false;
+    this.malla = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: Object.assign(this.U, { uEsp: ESPACIO }), transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.malla.frustumCulled = false; this.malla.renderOrder = -59.5; this.malla.name = "espiral"; this.malla.visible = false;
   }
   /** `L[0]` = la Tierra · `donde` = de un punto (respecto del Sol) a la dirección en que se lo ve */
   poner(L: Astro[], donde: (p: number[]) => number[]) {

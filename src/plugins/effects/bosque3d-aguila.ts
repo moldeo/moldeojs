@@ -82,6 +82,7 @@ export class Aguila {
     const incl = (vr ? 1.15 : .95) * SU(TAPA, 205, al), D = RP * SUELO + al, f = vr ? 1 : Math.min(1, 60 / D); this.T.setFromAxisAngle(new THREE.Vector3(Math.cos(this.rumbo), 0, -Math.sin(this.rumbo)), incl); const arriba = Y.clone().applyQuaternion(this.T), O = this.T.clone().multiply(this.q), s = this.R = RP * f, G = this.grupo;
     this.c.copy(ojo).addScaledVector(arriba, -D * f); G.position.copy(this.c); G.quaternion.copy(O); G.scale.setScalar(s); G.updateMatrixWorld(true); const inv = O.clone().inverse(), o = ojo.clone().sub(this.c).divideScalar(s).applyQuaternion(inv);
     P.dibujo = Math.max(0, Math.min(2, Math.round(B.num("aguila_dibujo", 0)))); P.U.uPunto.value = 3; const E = B.escena.entorno, so = E.sol.dir.value; const sol = this.tierra && B.cielo && B.cielo.ahora ? B.cielo.ahora.sol : null; if (sol) P.U.uSol.value.fromArray(sol).applyQuaternion(this.norte.clone().inverse()); else P.U.uSol.value.copy(so).applyQuaternion(inv).normalize(); P.cuadro(o, px * (vr ? 1.6 : 1), Math.max(.05, al / RP), SUELO, B.un.t.value); P.debajo(this.k, this.tapa); this.vestir(o); P.alrededor(o, 100 / s, SU(70, 190, al));
+    if (B.cielo) { const g = B.cielo.malla.quaternion.set(0, 0, 0, 1); if (this.tierra) g.slerp(O.clone().multiply(this.norte.clone().inverse()), this.espacio); }   // el cielo gira con la Tierra: el sol que se ve es el que la ilumina
     if (vr && this.tapa > .5) vr.nota = "planeta"; this.rotular(vr, w, h, O, al);
   }
   /** con qué se dibuja el planeta: lo mismo que el piso del bosque, y sin repetir el pedazo que el bosque ya dibuja */
@@ -105,7 +106,7 @@ export class Aguila {
   /** cuánto cielo de espacio, de 0 a 1 */
   get espacio(): number { return this.puesto ? SU(62, 170, this.B.vuela.alza) * (this.k > 0 ? 1 : 0) : 0; }
   /** se volvió al suelo, o se fue a otro lado: no queda nada */
-  soltar() { this.B.escena.entorno.funde.value = 0; this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.grupo) this.mostrar(false); }
+  soltar() { this.B.escena.entorno.funde.value = 0; if (this.B.cielo) this.B.cielo.malla.quaternion.set(0, 0, 0, 1); this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.grupo) this.mostrar(false); }
   /** lo último antes de dibujar: con el planeta entero, el bosque no se dibuja; al cuadro siguiente se le devuelve lo que tenía */
   esconder(deja: any[]) { if (!this.llena) return; for (const x of this.B.Scene.children) if (x != this.grupo && x.name != "isla" && x.name != "cielo" && deja.indexOf(x) < 0 && x.visible) { x.visible = false; this.ocultos.push(x); } }
   devolver() { for (const x of this.ocultos) x.visible = true; this.ocultos.length = 0; }
