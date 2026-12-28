@@ -3,6 +3,7 @@ import * as MO from "moldeojs";
 import * as THREE from "three";
 import { SOMBRA } from "./bosque3d-sombra";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
+import { aereas } from "./particlesfractal-aereas";
 import { Oido } from "./oido";
 import { Gesto } from "./gesto";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter";
@@ -880,6 +881,12 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uPasoH: { value: 3.01 / M }, uUnion: { value: 1.1 }, uAnio: { value: q.ciclos || new Array(12).fill(1) }, uTine: cero(), uFin: { value: 99 }, uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }; Object.assign(U, this.enEsc.sombra.U);
     const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
   }
+  /** raíces aéreas: se arman una vez, con el recorrido de este individuo */
+  colgarAereas(m: any, q: any) {
+    const c = Math.max(0, Math.min(40, Math.round(this.num("aereas", 0)))); if (!c || m.userData.aereas) return; const n = this.N * this.N, M = this.filas || this.memoria(), a = Math.max(.01, this.num("ancho", 1)), b = new Float32Array(n * 4);
+    const G = aereas(m.material.uniforms, c, q.semilla, (y) => { this.R.readRenderTargetPixels(q.hist, 0, Math.round(y * (M - 1)), n, 1, b); const p = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) p[i * 3 + j] = b[i * 4 + j] * a; return p; }, q.alto, q.vasto, this.P.inc, M, SUELO + SOPLO + BRISA, TUBO_FS);
+    if (G) { m.userData.aereas = G; m.add(G); }
+  }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
   vestir(m: any, crecio: number, nivel: number, r: any, solido = nivel) {
     nivel = Math.min(2, nivel); m.material.uniforms.uTine.value = Math.max(0, Math.min(1, this.num("vida_color", 0))); const U = m.material.uniforms, quien = m.userData.de || this, re = quien.maciza() ? Math.max(0, Math.min(1, this.realista)) : 0; let S = m.userData.solido;
@@ -890,7 +897,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
         const T = this.tubos, d = m.userData, ya = performance.now() / 1000, meta = T[Math.min(2, solido)].userData.fin, p = ya - d.finT; d.fin = !(p < .5) ? meta : d.fin < meta ? Math.min(meta, d.fin + p) : Math.max(meta, d.fin - p); d.finT = ya;
         let g = 2; while (g > 0 && T[g].userData.fin < d.fin - 1e-3) g--; S.geometry = T[g]; U.uFin.value = d.fin; }
       U.uReal.value = re; U.uTono.value = Math.max(0, Math.min(1, quien.num("corteza_tono", .2))); U.uMusgo.value = Math.max(0, Math.min(1, quien.num("musgo", 0)));
-    } if (S) S.visible = re > .001; m.material.visible = re < .999; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; if (m.userData.tronco) U.uTronco.value = m.userData.tronco(); U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = (1 - re) * [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
+    } if (S) S.visible = re > .001; const G = m.userData.aereas; if (G) { G.children[0].visible = re > .001; G.children[1].visible = re < .999; } m.material.visible = re < .999; m.geometry = this.niveles3[nivel]; U.uFilas.value = crecio; if (m.userData.tronco) U.uTronco.value = m.userData.tronco(); U.uAncho.value = Math.max(.01, this.num("ancho", 1)); U.uHaz.value = m.userData.haz ? m.userData.haz() / U.uAncho.value : Math.max(0, this.num("haz", .02)); U.uTorsion.value = this.num("torsion", 0); U.uCorteza.value = Math.max(0, Math.min(1, this.num("corteza", 0))); U.uCostillas.value = Math.max(0, Math.round(this.num("costillas", 0))); U.uLuzE.value = (1 - re) * [1, 1.9, 4][nivel] * (m.userData.brillo || 1) * Math.max(0, this.num("alpha", 1)) * Math.max(0, this.num("lineas", 1)); U.uRelOn.value = r ? 1 : 0; if (r) { U.tRel.value = r.t; U.uRelAncho.value = r.ancho; }
   }
   /** anota dónde está cada partícula en este paso: una fila de la memoria */
   private recordarPaso() {
@@ -1895,7 +1902,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["vida", "0"], ["vida_color", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
+    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["vida", "0"], ["vida_color", "0"], ["aereas", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));

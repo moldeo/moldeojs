@@ -73,7 +73,7 @@ export class Vivero {
   }
   /** las raíces, en proporción a la copa */
   private kRaiz(o: any): number { const q = o.d.pf; return q.copa.i.vasto / q.raiz.i.vasto * (q.n == "gomero" ? .85 : .5); }
-  limpiar() { for (const m of this.M) { if (m.hojas) m.hojas.soltar(); if (m.o.parent) m.o.parent.remove(m.o); m.o.material.dispose(); if (m.o.userData.solido) m.o.userData.solido.material.dispose(); } this.M = []; }
+  limpiar() { for (const m of this.M) { if (m.hojas) m.hojas.soltar(); if (m.o.parent) m.o.parent.remove(m.o); m.o.material.dispose(); if (m.o.userData.solido) m.o.userData.solido.material.dispose(); if (m.o.userData.aereas) for (const x of m.o.userData.aereas.children) { x.geometry.dispose(); x.material.dispose(); } } this.M = []; }
   /** los dibuja: uno por árbol y otro por sus raíces. `un` = los uniformes del bosque (tiempo, viento, bruma, luz) */
   plantar(o: any, G: any, E: any, un: any, x: number, y: number, z: number, alto: number, giraMas = 0, raiz = true) {
     const q = o.d.pf; if (!q || !q.copa.i.listo) return; const V: any = o.A.vida ? o.A.vida.P : {}, s = alto / q.copa.i.alto, c = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]), clave = q.n + o.d.semilla; if (!(clave in this.nacio)) this.nacio[clave] = this.t;
@@ -82,6 +82,7 @@ export class Vivero {
       m.position.set(x, y, z); G.add(m); this.M.push({ o: m, e: p.e, clave, dir: new THREE.Vector3(x, y + alto * .4, z) });
     };
     pone(q.copa, s, V.hoja || E.colorHoja, V.corteza || E.colorTronco, 0, false);
+    if (raiz && !o.A.brote) q.copa.e.colgarAereas(this.M[this.M.length - 1].o, q.copa.i);
     if (raiz && q.copa.e.num("follaje", 0) > 0) { const m = this.M[this.M.length - 1]; m.mayor = q.n == "gomero"; m.hojas = new Follaje(q.copa.e.R, q.copa.e, q.copa.i, m.o, q.gira + giraMas, s, o.A.ramas, o.d.semilla, (r) => this.dibujo(o, r)); }
     if (raiz && q.raiz && q.raiz.i.listo && !o.A.brote) { const k = this.kRaiz(o) * s; pone(q.raiz, k, E.colorRaiz, E.colorRaiz, q.raiz.i.base * k, true); this.M[this.M.length - 1].o.userData.haz = () => q.copa.e.grosor() * s / k * 1.15 / Math.sqrt(Math.max(1, q.raiz.e.repite.length)); this.M[this.M.length - 1].o.userData.tronco = () => q.copa.e.grosor() * s / k; this.M[this.M.length - 1].o.userData.de = q.copa.e; }   // mismo grosor total que el tronco
   }
