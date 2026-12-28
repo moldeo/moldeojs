@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { texturaRuido } from "./particlesfractalgpu";
 import { NUBES, texturaNubes } from "./bosque3d-nubes";
+import { techo } from "./bosque3d-capa";
 import { NubesVolumen } from "./particlesfractal-volumen";
 import { Planetas, Nombre, sistema, ESPACIO } from "./bosque3d-planetas";
 import { Espiral } from "./bosque3d-espiral"; import { Sol, SIMBOLO } from "./bosque3d-sol";
@@ -33,7 +34,7 @@ varying vec3 r;
 void main() { r = position; vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * position * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99999, q.w); }`;
 /** el cielo: color según la altura del sol, el disco del sol y la luna con su sombra real (la parte clara mira al sol) */
 const CIELO_FS = `precision highp float;
-uniform vec3 uSol, uLuna, uHorizonte; uniform float uReal, uVer, uDia, uOcaso, uGrande, uEsp, t; uniform sampler2D tRuido; varying vec3 r;
+uniform vec3 uSol, uLuna, uHorizonte; uniform float uReal, uVer, uDia, uOcaso, uGrande, uEsp, uAbre, uTecho, t; uniform sampler2D tRuido; varying vec3 r;
 ` + NUBES + `
 float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
 void main() {
@@ -52,7 +53,7 @@ void main() {
   vec3 n = a * p.x + b * p.y - uLuna * sqrt(max(0.0, 1.0 - q)); float luz = smoothstep(-0.04, 0.22, dot(n, uSol)), mar = q < 1.2 ? smoothstep(0.42, 0.62, 0.65 * ru(p * 1.9 + 11.0) + 0.35 * ru(p * 5.0 + 3.0)) : 0.0;
   vec3 piedra = vec3(0.95, 0.93, 0.86) * (0.62 + 0.38 * mar) * luz + vec3(0.02, 0.025, 0.035);
   float al = acos(clamp(dot(d, uLuna), -1.0, 1.0)), claro = 0.5 - 0.5 * dot(uLuna, uSol); col = mix(col, mix(piedra, col + piedra * 0.4, uDia * (1.0 - uEsp)), dentro) + vec3(0.30, 0.36, 0.46) * 0.16 * claro * exp(-al * 14.0) * (1.0 - uDia) * (1.0 - dentro);
-  if (uReal > 0.001 && uEsp < 0.999) col = mix(nubes(d, col, tono, claro), col, uEsp);
+  if (uReal > 0.001 && uTecho > 0.001) col = mix(col, nubes(uAbre > 1.001 ? normalize(vec3(d.x, d.y * uAbre, d.z)) : d, col, tono, claro), uTecho);   // subiendo, las nubes se acercan y se abren (bosque3d-capa.ts)
   // modo flujo: el borde de la luna que recibe luz se enciende. El sol de este modo está en bosque3d-sol.ts
   vec3 flujo = vec3(0.0);
   float s = sqrt(q); if (uReal < 0.999 && s < 16.0 && dot(d, uLuna) > 0.0) flujo += vec3(0.62, 0.90, 0.95) * (exp(-abs(s - 1.0) * 14.0) * (0.12 + 0.88 * smoothstep(-0.25, 0.3, dot(a * p.x + b * p.y, uSol) / max(s, 0.01) + 0.9 * (claro - 0.5))) + dentro * luz * (0.10 + 0.42 * smoothstep(0.55, 0.95, sin(p.y * 22.0 + 3.0 * mar))) + 0.10 * claro * exp(-max(0.0, s - 1.0) * 0.8) * step(1.0, s));
@@ -62,7 +63,7 @@ const pasa = (a: number, b: number, x: number) => { const k = Math.max(0, Math.m
 export class Cielo {
   malla: any; planetas: Planetas; espiral: Espiral; sol: Sol; private nombres: Nombre[] = []; ahora: any = null; ver = 0; private antes = 0; private U: any; private clave = "";
   constructor(E: any) {
-    this.U = { uSol: { value: new THREE.Vector3(0, -1, 0) }, uLuna: { value: new THREE.Vector3(0, 1, 0) }, uReal: { value: 0 }, uVer: { value: 0 }, uDia: { value: 0 }, uOcaso: { value: 0 }, uGrande: { value: 3 }, uEsp: ESPACIO, t: E.t, uHorizonte: { value: new THREE.Color(0, 0, 0) }, tRuido: { value: texturaRuido() }, tNubes: { value: null }, uNubes: { value: 0 }, uSopla: { value: 0 }, tCupA: { value: null }, tCupB: { value: null }, uVol: { value: 0 }, uCupK: { value: 0 } };
+    this.U = { uSol: { value: new THREE.Vector3(0, -1, 0) }, uLuna: { value: new THREE.Vector3(0, 1, 0) }, uReal: { value: 0 }, uVer: { value: 0 }, uDia: { value: 0 }, uOcaso: { value: 0 }, uGrande: { value: 3 }, uEsp: ESPACIO, uAbre: { value: 1 }, uTecho: { value: 1 }, t: E.t, uHorizonte: { value: new THREE.Color(0, 0, 0) }, tRuido: { value: texturaRuido() }, tNubes: { value: null }, uNubes: { value: 0 }, uSopla: { value: 0 }, tCupA: { value: null }, tCupB: { value: null }, uVol: { value: 0 }, uCupK: { value: 0 } };
     this.malla = new THREE.Mesh(new THREE.SphereBufferGeometry(1, 48, 32), new THREE.ShaderMaterial({ vertexShader: CIELO_VS, fragmentShader: CIELO_FS, uniforms: this.U, side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
     this.malla.frustumCulled = false; this.malla.renderOrder = -60; this.malla.name = "cielo"; this.planetas = new Planetas(E); this.malla.add(this.planetas.grupo); this.espiral = new Espiral(E); this.malla.add(this.espiral.malla); this.sol = new Sol(E); this.malla.add(this.sol.malla); this.nombres = [0, 1].concat(this.planetas.estado().map(() => 2)).map(() => new Nombre()); for (const n of this.nombres) this.malla.add(n.malla);
   }
@@ -70,6 +71,9 @@ export class Cielo {
   momento(num: (n: string, d: number) => number): number {
     const h = num("hora", -1), z = num("huso", -3) * 3600000, ya = Date.now() + Math.round(num("dias", 0)) * 86400000; if (h < 0) return ya; return Math.floor((ya + z) / 86400000) * 86400000 + Math.min(24, h) * 3600000 - z;
   }
+  /** a qué altura se está, y a cuál están las nubes */
+  subir(al: number, hc: number) { techo(this.U, al, hc); }
+  get uniformes(): any { return this.U; }
   /** cuánto se salió del aire, de 0 a 1 (bosque3d-aguila.ts) */
   set espacio(e: number) { this.U.uEsp.value = e; }
   /** cada cuadro. `E` = entorno de la escena: de acá sale la luz del terreno */
