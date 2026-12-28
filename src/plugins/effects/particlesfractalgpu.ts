@@ -350,11 +350,16 @@ uniform float uAnio[12], uTine;
 vec3 epoca(float g) { if (uTine < 0.001) return vec3(1.0); float x = clamp(g, 0.0, 10.999), i = floor(x), e = mix(uAnio[int(i)], uAnio[int(i) + 1], smoothstep(0.25, 0.75, x - i)) - 1.0; return mix(vec3(1.0), e > 0.0 ? vec3(1.42, 1.00, 0.66) : vec3(0.70, 0.88, 1.06), uTine * clamp(abs(e) * 1.8, 0.0, 1.0)); }
 `;
 /* UN INDIVIDUO de una especie (`especie` 1): el mismo trazo, con su propio recorrido, puesto en metros y mirando al mundo. `uApoya`: raíz, sigue la altura real del terreno · `uRas`: en un cuarto, acostada sobre el piso */
+/** CADA RAMA CON SU RELOJ (FCA #231): hasta dónde llegó ESTA rama. `tReloj` = columna × tiempo, dos momentos seguidos por punto; `uDes` 0 = todas a la vez */
+export const FRENTE = `
+uniform sampler2D tReloj; uniform float uReloj, uDes;
+float frente(float col) { if (uDes < 0.001) return uFilas; float r = clamp(uReloj, 0.0, 1.0) * 127.0, i = min(floor(r), 126.0); vec4 q = floor(texture2D(tReloj, vec2(col, (i + 0.5) / 128.0)) * 255.0 + 0.5); return mix(uFilas, mix(q.r * 256.0 + q.g, q.b * 256.0 + q.a, r - i) / 65535.0, uDes); }
+`;
 const ARBOL_VS = SUELO + SOPLO + BRISA + RAIZ + EPOCA + `
-uniform sampler2D tHist; uniform float uPasoH, uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec4 aHilo; varying vec3 v;
+uniform sampler2D tHist; uniform float uPasoH, uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec4 aHilo; varying vec3 v;` + FRENTE + `
 void main() {
-  vec4 est = aEst; if (aEst.y > uFilas && aEst.y <= uFilas + uPasoH) est.y = uFilas;   // el último tramo termina en la punta que está creciendo, no fuera de la pantalla (FCA #221: «una línea que siempre apunta al infinito»)
-  if (est.y > uFilas) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float va = frente(aEst.x); vec4 est = aEst; if (aEst.y > va && aEst.y <= va + uPasoH) est.y = va;   // el último tramo termina en la punta que está creciendo, no fuera de la pantalla (FCA #221: «una línea que siempre apunta al infinito»)
+  if (est.y > va) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float a = uTorsion * aEst.y, c = cos(a), d = sin(a), g = uHaz * uAncho * (pow(0.62, aEst.z) + 0.8 * exp(-aEst.y * 26.0));
   vec3 e = aHilo.xyz; float gordo = uCorteza * pow(0.78, aEst.z), an = atan(e.z, e.x), ra = length(e.xz);   // CORTEZA: las hebras van a la superficie y se juntan en costillas; cuanto más fina la rama, menos
   if (uCostillas > 0.5) an -= gordo * 0.85 * sin(an * uCostillas) / uCostillas; ra = mix(ra, 0.9 + 0.1 * ra, gordo) * (1.0 + 0.22 * gordo * (uCostillas > 0.5 ? cos(an * uCostillas) : 0.0)); e.x = cos(an) * ra; e.z = sin(an) * ra;
@@ -371,7 +376,7 @@ void main() {
   v = mix(uMadera, uColor, smoothstep(0.1, 0.55, aEst.y)) * epoca(aEst.z) * tinte * luz * min(1.0, 0.2 + 1.1 * uEsc) * (uApoya > 0.5 ? smoothstep(-0.05, 0.4, aEst.y) : 1.0) * uLuzE * fino * exp(-max(0.0, -q.z - 6.0) * niebla);
   float cara = dot(normalize((viewMatrix * modelMatrix * vec4(nr.x, 0.0, nr.y, 0.0)).xyz), normalize(-q.xyz));   // de frente a quien mira: enciende; atrás del tronco: se apaga
   v *= mix(1.0, 0.12 + 1.75 * smoothstep(-0.15, 0.85, cara), gordo);
-  if (aEst.y > uFilas) v = vec3(0.0);   // el tramo que sigue sí cruza hasta afuera: sin luz en las dos puntas, no se ve
+  if (aEst.y > va) v = vec3(0.0);   // el tramo que sigue sí cruza hasta afuera: sin luz en las dos puntas, no se ve
   gl_Position = projectionMatrix * q;
 }`;
 /* EL RELIEVE INTERPRETADO (FCA 26-dic: «un shader que interpreta los vértices, las texturas y las alturas, y después renderiza, por ejemplo, líneas de nivel»): no hay líneas en la geometría, las decide cada pixel.
@@ -408,11 +413,11 @@ const BRISA_PASTO = `vec2 sopla(vec2 p, float t) { float f = dot(p, vec2(0.8, -0
 /** CORTEZA (FCA 27-dic: «los árboles en formato realista, corteza, después puede cambiar el color»). La misma planta que ARBOL_VS, pero maciza: un tubo por rama, sobre la misma memoria del recorrido,
    con el mismo grosor (Leonardo) y el mismo viento. `uFin` = hasta qué generación se dibuja: ahí la rama se afina hasta cerrar (FCA #206: «como que se cortan, muy corte a cuchillo»). aNudo = columna, fila, generación, ángulo · aVec = la fila de antes y la de después: de ahí sale hacia dónde va la rama. `corteza_tono`: 0 gris, 1 rojiza */
 const TUBO_VS = SUELO + SOPLO + BRISA + RAIZ + EPOCA + `
-uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas, uFin, uUnion, uTabla; attribute vec4 aNudo, aVec; attribute vec4 aHer; varying vec3 n, p, wP, epo; varying vec2 k; varying float z, sube;
+uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas, uFin, uUnion, uTabla; attribute vec4 aNudo, aVec; attribute vec4 aHer; varying vec3 n, p, wP, epo; varying vec2 k; varying float z, sube;` + FRENTE + `
 void main() {
   epo = epoca(aNudo.z); float y = aNudo.y, g = aNudo.z, an = aNudo.w, pie = exp(-y * 26.0), c = cos(uGira), d = sin(uGira);
   vec3 m = raiz(texture2D(tHist, aNudo.xy).xyz * uAncho), T = normalize(raiz(texture2D(tHist, aVec.zw).xyz * uAncho) - raiz(texture2D(tHist, aVec.xy).xyz * uAncho) + vec3(0.0, 1e-5, 0.0));
-  float r = uHaz * uAncho * (pow(0.7071, g + aHer.w) + (uApoya > 0.5 ? 0.0 : 0.8 * pie)) * smoothstep(0.0, 0.03, uFilas - y) * pow(clamp((uFin - g) / (uApoya > 0.5 ? 1.5 : 1.0), 0.0, 1.0), 0.6) * (1.0 - smoothstep(0.93, 1.0, y)) * (uCopias > 0.5 ? smoothstep(-0.02, 0.07, y) : 1.0);
+  float r = uHaz * uAncho * (pow(0.7071, g + aHer.w) + (uApoya > 0.5 ? 0.0 : 0.8 * pie)) * smoothstep(0.0, 0.03, frente(aNudo.x) - y) * pow(clamp((uFin - g) / (uApoya > 0.5 ? 1.5 : 1.0), 0.0, 1.0), 0.6) * (1.0 - smoothstep(0.93, 1.0, y)) * (uCopias > 0.5 ? smoothstep(-0.02, 0.07, y) : 1.0);
   float surco = uCostillas > 0.5 ? uCorteza * (0.10 * pow(0.7, g) + 0.22 * pie) : 0.0, l = an * uCostillas + 0.9 * sin(an * 2.0 + 1.0), rr = 1.0 + surco * cos(l), dr = -surco * sin(l) * (uCostillas + 1.8 * cos(an * 2.0 + 1.0));
   vec3 e = vec3(cos(an), 0.0, sin(an)), o = vec3(-e.z, 0.0, e.x), v = e * rr, N = e * rr - o * dr, h = T + vec3(0.0, 1.0, 0.0); float q = max(0.02, 1.0 + T.y);
   v -= h * dot(h, v) / q; N -= h * dot(h, N) / q;   // el anillo gira lo justo para quedar atravesado a la rama
@@ -894,7 +899,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   malla(q: any): any {
     const M = this.filas || this.memoria(); if (!this.niveles3) { const B0 = this.hilosDe(M, true), n2 = this.N * this.N, B = this.repetir(B0, B0.attributes.aEst.count / n2), T = B.attributes.aEst.count, uno = T / n2; this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of Object.keys(B.attributes)) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }
-    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uPasoH: { value: 3.01 / M }, uUnion: { value: 1.1 }, uPadre: { value: null }, uJoven: cero(), uPobla: { value: 1 }, uHojaC: { value: 1 }, uOtono: cero(), uTabla: cero(), uAnio: { value: q.ciclos || new Array(12).fill(1) }, uTine: cero(), uFin: { value: 99 }, uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }; Object.assign(U, this.enEsc.sombra.U);
+    const e = this.enEsc.entorno, cero = () => ({ value: 0 }), U: any = { tHist: { value: q.hist.texture }, tRel: { value: null }, uAncho: { value: 1 }, uRelOn: cero(), uRelAncho: { value: 1 }, uFilas: cero(), uPasoH: { value: 3.01 / M }, uUnion: { value: 1.1 }, uPadre: { value: null }, uJoven: cero(), tReloj: { value: null }, uReloj: cero(), uDes: cero(), uPobla: { value: 1 }, uHojaC: { value: 1 }, uOtono: cero(), uTabla: cero(), uAnio: { value: q.ciclos || new Array(12).fill(1) }, uTine: cero(), uFin: { value: 99 }, uHaz: cero(), uTorsion: cero(), uGira: cero(), uEsc: { value: 1 }, uSube: cero(), uApoya: cero(), uRas: cero(), uCorteza: cero(), uCostillas: cero(), uCopias: { value: this.repite.length }, uTronco: { value: 1 }, uBase: { value: new THREE.Vector2() }, uColor: { value: null }, uMadera: { value: null }, uLuzE: { value: 1 }, niebla: e.niebla, t: e.t, fino: e.fino, uReal: cero(), uRoca: cero(), uTono: cero(), uMusgo: cero(), tinte: { value: new THREE.Vector3(1, 1, 1) }, tRuido: { value: texturaRuido() }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }; Object.assign(U, this.enEsc.sombra.U);
     const m = new THREE.LineSegments(this.niveles3[0], new THREE.ShaderMaterial({ vertexShader: ARBOL_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = -9; return m;
   }
   /** raíces aéreas: se arman una vez, con el recorrido de este individuo */
@@ -921,9 +926,27 @@ export class moEffectParticlesFractal extends MO.moEffect {
   adelantar(filas: number): boolean {
     const M = this.filas || this.memoria(), n = this.N * this.N, k = [M, n, this.P.inc].join(); if (this.padreT && this.padreK == k) return true; if (this.padreT) this.padreT.dispose(); this.padreT = null;
     let h = this.padreH; if (!h || h.k != k) h = this.padreH = { k, i: 0, col: this.columnas(M), D: new Uint8Array(n * M * 4) }; const { col, D } = h; for (const a = Math.min(M, h.i + filas); h.i < a; h.i++) for (let j = 0; j < n; j++) { const q = col(h.i, j), o = (h.i * n + j) * 4; D[o] = q >> 8; D[o + 1] = q & 255; D[o + 3] = 255; }
-    if (h.i < M) return false; const t = this.padreT = new THREE.DataTexture(D, n, M, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = false; t.unpackAlignment = 1; t.needsUpdate = true; this.padreK = k; this.padreH = null; return true;
+    if (h.i < M) return false; if (this.desfase() > 0 && this.relojK == "") { this.reloj(); if (filas < 1e6) return false; } const t = this.padreT = new THREE.DataTexture(D, n, M, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = false; t.unpackAlignment = 1; t.needsUpdate = true; this.padreK = k; this.padreH = null; return true;
   }
   padre(): any { this.adelantar(1e6); return this.padreT; }
+  /** CADA RAMA CON SU RELOJ (FCA #231: «no es realista que crezcan todas al mismo tiempo»). La yema de al lado espera a que la guía se aleje (dominancia apical), y sus hijas heredan ese atraso; cada una descansa cuando le toca.
+   *  El atraso se recupera hacia el final: a u = 1 están todas. Nunca una hija antes que su madre. Tabla: columna × 128 tiempos → fila alcanzada */
+  private relojT: any = null; private relojK = ""; private relojF: Float32Array = null;
+  desfase(): number { return Math.max(0, Math.min(1, this.num("ciclo_desfase", 0))); }
+  reloj(): any {
+    const M = this.filas || this.memoria() || 180, N = this.N, W = N * N, re = Math.max(0, Math.min(.85, this.num("ciclo_reposo", .35))), k = [M, W, this.P.inc, re].join(); if (this.relojT && this.relojK == k) return this.relojT; if (this.relojT) this.relojT.dispose();
+    const g = this.gene, E = Math.max(1, M * this.P.inc), n = this.ciclos(), nG = Math.ceil(E), R = 128, F = this.relojF = new Float32Array(W * R), D = new Uint8Array(W * R * 4), az = (a: number, b: number) => { const x = Math.sin(a * 12.9898 + b * 78.233 + 3.7) * 43758.5453; return x - Math.floor(x); };
+    const su = (x: number) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, c: number[] = [], A: number[] = [], B: number[] = [], tope = (p: number) => Math.min(1, n / E) * (p + .6 * Math.max(0, E - p));   // lo más tarde que puede ir una rama sin dejar de llegar
+    for (let x = 0; x < W; x++) {
+      let q = x; for (let e = nG - 1; e >= 0; e--) { while (q && g.gb[q] > e) q = g.fj[q] * N + g.fi[q]; c[e] = q; }
+      let T = 0, lento = 1; for (let e = 0; e < nG; e++) { const nueva = e > 0 && g.gb[c[e]] == e, z = az(c[e], e); if (nueva) lento = Math.min(1.35, lento * (1 + .18 * az(c[e], e + 40))); const lar = Math.min(1, E - e); A[e] = Math.max(T, Math.min(T + (nueva ? .45 + .75 * z : .1 * z), tope(e))); B[e] = Math.max(A[e] + .15 * lar, Math.min(A[e] + lar * lento * (.8 + .35 * az(c[e], e + 80)), tope(e + lar))); T = B[e]; }
+      let e = 0; for (let r = 0; r < R; r++) { const t = r / (R - 1) * n; while (e < nG - 1 && t >= B[e]) e++; const f = (t - A[e]) / Math.max(1e-6, B[e] - A[e]); F[r * W + x] = r == R - 1 ? 1 : Math.max(.02, Math.min(1, (e + Math.min(1, E - e) * su(f / (1 - .6 * re))) / E)); }
+    }
+    for (let r = 0; r < R; r++) for (let x = 0; x < W; x++) { const a = Math.round(F[r * W + x] * 65535), b = Math.round(F[Math.min(R - 1, r + 1) * W + x] * 65535), o = (r * W + x) * 4; D[o] = a >> 8; D[o + 1] = a & 255; D[o + 2] = b >> 8; D[o + 3] = b & 255; }
+    const t = this.relojT = new THREE.DataTexture(D, W, R, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = false; t.unpackAlignment = 1; t.needsUpdate = true; this.relojK = k; return t;
+  }
+  /** lo mismo que frente() en la placa: por dónde va la rama que termina en la partícula k */
+  frenteDe(k: number, u: number, y: number, cuanto = 1): number { const d = this.desfase() * cuanto; if (d < .001) return y; this.reloj(); const W = this.N * this.N, r = Math.max(0, Math.min(1, u)) * 127, i = Math.min(126, Math.floor(r)), a = this.relojF[i * W + k], b = this.relojF[(i + 1) * W + k]; return y + (a + (b - a) * (r - i) - y) * d; }
   /** cada cuadro: cuánto creció (0–1), qué tan tupido se dibuja (0 cerca – 2 lejos) y los números del .cfg, que se pueden mover en vivo */
   vestir(m: any, crecio: number, nivel: number, r: any, solido = nivel, gordo = 1) {
     nivel = Math.min(2, nivel); m.material.uniforms.uTine.value = Math.max(0, Math.min(1, this.num("vida_color", 0))); const U = m.material.uniforms, quien = m.userData.de || this, re = quien.maciza() ? Math.max(0, Math.min(1, this.realista)) : 0; let S = m.userData.solido;
@@ -1941,7 +1964,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["vida", "0"], ["vida_color", "0"], ["aereas", "0"], ["contrafuertes", "0"], ["laterales", "0"], ["ciclo", "0"], ["ciclo_dura", "2.5"], ["ciclo_reposo", "0.35"], ["ciclo_engrosa", "1"], ["ciclo_hojas", "1"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
+    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["vida", "0"], ["vida_color", "0"], ["aereas", "0"], ["contrafuertes", "0"], ["laterales", "0"], ["ciclo", "0"], ["ciclo_dura", "2.5"], ["ciclo_reposo", "0.35"], ["ciclo_engrosa", "1"], ["ciclo_hojas", "1"], ["ciclo_desfase", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
