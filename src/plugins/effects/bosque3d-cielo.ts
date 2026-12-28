@@ -38,6 +38,8 @@ uniform vec3 uSol, uLuna, uHorizonte; uniform float uReal, uVer, uDia, uOcaso, u
 float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
 void main() {
   vec3 d = normalize(r); float alto = max(0.0, d.y), suelo = smoothstep(-0.03, 0.02, d.y);
+  // SÓLO DONDE HACE FALTA: debajo del horizonte es un color parejo (salvo junto a la luna), y las coronas y la cara de la luna se calculan cerca de ellas. Se ve igual
+  if (d.y < -0.03 && uEsp < 0.001 && dot(d, uLuna) < 0.85) { gl_FragColor = vec4(uHorizonte * uReal * uVer, uReal * uVer); return; }
   vec3 noche = mix(vec3(0.020, 0.030, 0.055), vec3(0.004, 0.007, 0.018), pow(alto, 0.45)), dia = mix(vec3(0.36, 0.47, 0.58), vec3(0.07, 0.17, 0.40), pow(alto, 0.5));
   float junto = max(0.0, dot(normalize(d.xz + 1e-4), normalize(uSol.xz + 1e-4)));
   vec3 col = mix(noche, dia, uDia) + uOcaso * exp(-alto * 5.0) * mix(vec3(0.10, 0.05, 0.08), vec3(0.55, 0.22, 0.06), junto * junto * junto);
@@ -47,16 +49,17 @@ void main() {
   col += tono * (smoothstep(rs * 1.08, rs * 0.92, as) * 1.4 + 0.30 * exp(-as * 9.0) * max(uDia, uOcaso) * (1.0 - 0.7 * uEsp)) * max(uEsp, smoothstep(-0.02, 0.0, d.y));
   // la luna: una esfera. n = la cara que se ve en ese punto; la luz le llega desde el sol
   vec3 a = normalize(cross(vec3(0.0, 1.0, 0.0), uLuna) + 1e-5), b = cross(uLuna, a); float rl = 0.0045 * uGrande; vec2 p = vec2(dot(d, a), dot(d, b)) / rl; float q = dot(p, p), dentro = dot(d, uLuna) > 0.0 ? smoothstep(1.06, 0.94, q) : 0.0;
-  vec3 n = a * p.x + b * p.y - uLuna * sqrt(max(0.0, 1.0 - q)); float luz = smoothstep(-0.04, 0.22, dot(n, uSol)), mar = smoothstep(0.42, 0.62, 0.65 * ru(p * 1.9 + 11.0) + 0.35 * ru(p * 5.0 + 3.0));
+  vec3 n = a * p.x + b * p.y - uLuna * sqrt(max(0.0, 1.0 - q)); float luz = smoothstep(-0.04, 0.22, dot(n, uSol)), mar = q < 1.2 ? smoothstep(0.42, 0.62, 0.65 * ru(p * 1.9 + 11.0) + 0.35 * ru(p * 5.0 + 3.0)) : 0.0;
   vec3 piedra = vec3(0.95, 0.93, 0.86) * (0.62 + 0.38 * mar) * luz + vec3(0.02, 0.025, 0.035);
   float al = acos(clamp(dot(d, uLuna), -1.0, 1.0)), claro = 0.5 - 0.5 * dot(uLuna, uSol); col = mix(col, mix(piedra, col + piedra * 0.4, uDia * (1.0 - uEsp)), dentro) + vec3(0.30, 0.36, 0.46) * 0.16 * claro * exp(-al * 14.0) * (1.0 - uDia) * (1.0 - dentro);
   if (uReal > 0.001 && uEsp < 0.999) col = mix(nubes(d, col, tono, claro), col, uEsp);
   // modo flujo: el borde que recibe luz se enciende; del sol sale una corona que se mueve como aceite
-  float an = atan(dot(d, cross(uSol, vec3(0.0, 1.0, 0.0))), d.y - uSol.y), x = as / rs, o = ru(vec2(an * 2.6 + 9.0, x * 0.5 - t * 0.12)) * 0.6 + ru(vec2(an * 5.1 + 30.0, x * 1.1 - t * 0.2)) * 0.4;
+  vec3 flujo = vec3(0.0); float x = as / rs; if (uReal < 0.999 && x < 24.0) {
+  float an = atan(dot(d, cross(uSol, vec3(0.0, 1.0, 0.0))), d.y - uSol.y), o = ru(vec2(an * 2.6 + 9.0, x * 0.5 - t * 0.12)) * 0.6 + ru(vec2(an * 5.1 + 30.0, x * 1.1 - t * 0.2)) * 0.4;
   o = mix(o, ru(vec2(x * 0.5 - t * 0.12, 7.0)), smoothstep(2.7, 3.1416, abs(an)));
   vec3 aceite = mix(vec3(1.0, 0.42, 0.12), mix(vec3(1.0, 0.85, 0.35), vec3(0.85, 0.30, 0.75), smoothstep(0.45, 0.75, o)), smoothstep(0.25, 0.6, o));
-  vec3 flujo = aceite * ((exp(-abs(x - 1.0) * 7.0) + smoothstep(1.0, 1.3, x) * exp(-(x - 1.0) * (0.55 + 1.3 * o)) * 0.75 * o));
-  float s = sqrt(q); if (dot(d, uLuna) > 0.0) flujo += vec3(0.62, 0.90, 0.95) * (exp(-abs(s - 1.0) * 14.0) * (0.12 + 0.88 * smoothstep(-0.25, 0.3, dot(a * p.x + b * p.y, uSol) / max(s, 0.01) + 0.9 * (claro - 0.5))) + dentro * luz * (0.10 + 0.42 * smoothstep(0.55, 0.95, sin(p.y * 22.0 + 3.0 * mar))) + 0.10 * claro * exp(-max(0.0, s - 1.0) * 0.8) * step(1.0, s));
+  flujo = aceite * ((exp(-abs(x - 1.0) * 7.0) + smoothstep(1.0, 1.3, x) * exp(-(x - 1.0) * (0.55 + 1.3 * o)) * 0.75 * o)); }
+  float s = sqrt(q); if (uReal < 0.999 && s < 16.0 && dot(d, uLuna) > 0.0) flujo += vec3(0.62, 0.90, 0.95) * (exp(-abs(s - 1.0) * 14.0) * (0.12 + 0.88 * smoothstep(-0.25, 0.3, dot(a * p.x + b * p.y, uSol) / max(s, 0.01) + 0.9 * (claro - 0.5))) + dentro * luz * (0.10 + 0.42 * smoothstep(0.55, 0.95, sin(p.y * 22.0 + 3.0 * mar))) + 0.10 * claro * exp(-max(0.0, s - 1.0) * 0.8) * step(1.0, s));
   gl_FragColor = vec4(mix(flujo * max(suelo, uEsp), col, uReal) * uVer, uReal * uVer);
 }`;
 const pasa = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
