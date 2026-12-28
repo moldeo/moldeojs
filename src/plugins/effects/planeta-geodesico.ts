@@ -69,9 +69,9 @@ vec4 crater(vec3 p, float f, float am) { vec3 x = p * f + 20.0, i = floor(x), fr
 vec4 altura(vec3 p, float px) {
   vec4 h; if (uTipo > 2.5) { h = 0.12 * crestas(p, 1.7, px, 12); h.x -= 0.02; }
   else if (uTipo > 1.5) h = 0.02 * oct(p, 2.0, px, 12) + crater(p, 2.2, 0.10) + crater(p, 5.0, 0.055) + (px * 14.0 < 1.0 ? crater(p, 13.0, 0.022) : vec4(0.0)) + (px * 40.0 < 1.0 ? crater(p, 37.0, 0.008) : vec4(0.0));
-  else { vec4 c;
-    if (uTipo > 0.5) { if (uCosta > 0.5) { c = 0.42 * costa(p) + 0.16 * oct(p, 9.0, px, 9); } else c = vec4(-0.3, 0.0, 0.0, 0.0); } else { c = vec4(-0.42, 0.0, 0.0, 0.0); for (int i = 0; i < ${NP}; i++) { vec3 d = p - uP[i].xyz; float w = uP[i].w, g = exp(-dot(d, d) / (w * w)); c += vec4(g, -2.0 * g * d / (w * w)) * 0.72; } c += 0.55 * oct(p, 3.1, px, 11); }
-    vec4 m = por(suave4(0.03, 0.24, c), crestas(p, 5.0, px, 11)); h = 0.055 * c + 0.075 * m;
+  else { vec4 c, al = vec4(0.0);
+    if (uTipo > 0.5) { if (uCosta > 0.5) { c = 0.42 * costa(p, al) + 0.10 * oct(p, 11.0, px, 9); } else c = vec4(-0.3, 0.0, 0.0, 0.0); } else { c = vec4(-0.42, 0.0, 0.0, 0.0); for (int i = 0; i < ${NP}; i++) { vec3 d = p - uP[i].xyz; float w = uP[i].w, g = exp(-dot(d, d) / (w * w)); c += vec4(g, -2.0 * g * d / (w * w)) * 0.72; } c += 0.55 * oct(p, 3.1, px, 11); }
+    vec4 m; if (uTipo > 0.5) { m = crestas(p, 14.0, px, 10); m.x += 0.62; h = c.x < 0.0 ? 0.055 * c : 0.022 * c + 0.070 * por(al, m); } else { m = por(suave4(0.03, 0.24, c), crestas(p, 5.0, px, 11)); h = 0.055 * c + 0.075 * m; }
     if (uTipo < 0.5) for (int i = 0; i < ${NP}; i++) { vec3 d = p - uP[i].xyz; float w = uP[i].w * 0.42, g = exp(-dot(d, d) / (w * w)) * uQ[i].x; h += vec4(g, -2.0 * g * d / (w * w)) * (0.65 + m.x); } }
   return h * uRel; }
 vec3 forma(vec3 P, float px) { vec3 d = normalize(P); float h = altura(d, px).x; if (uTipo < 1.5) h = max(h, 0.0); return mix(P * 1.25, d, uRed) * (1.0 + h); }
