@@ -244,14 +244,14 @@ export class BosqueVR {
     if (this.codigo.prendido && !(s && s.id)) { if (this.codigo.fijarLoSenalado()) return true; if (!this.codigo.fu) this.codigo.completo = !this.codigo.completo; return true; }
     if (!s) return false; if (s.brota) { this.brota.llevar(s.u); return true; } if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.condor) this.hacer("aguila"); else if (s.astro) this.transito.tocar(s.astro); else if (s.id) this.hacer(s.id); return true;
   }
-  decir(t: string, ms = 3500, deja = false) { this.aviso = { t, hasta: performance.now() + ms, deja }; }   // `deja` = va en el centro del disco y el menú sigue a mano
+  decir(t: string, ms = 3500, deja = true) { this.aviso = { t, hasta: performance.now() + ms, deja }; }   // `deja` = va en el centro del disco y el menú sigue a mano. Es lo normal: un cartel no saca los ajustes de la mano (FCA #225, 28-dic: «no puedo cambiar el ajuste, no me deja»). Sin menú, sólo mientras se espera al servidor
   /** «Guardar cuarto»: si ya hay cuartos propios pregunta si es uno nuevo o si actualiza uno (queda como otra versión, no pisa) */
   private guardarCuarto(id: string) {
     const fallo = (e: any) => { console.error("bosque VR:", e); this.elige = null; const t = "" + (e && e.message || e); this.decir(/session|sesi|login/i.test(t) ? "No se guardó: volvé a iniciar sesión en el navegador" : /escaneo|cuarto/i.test(t) ? "No se guardó: " + t : "No se guardó: falló la conexión", 6000); };
     if (id == "g-no") { this.elige = null; return; }
-    if (id == "guardar") { this.decir("Buscando tus cuartos…", 20000); llamar(RUTA + "/rooms", {}).then((r) => { this.aviso = null; if (r.rooms.length) this.elige = r.rooms.slice(0, 3); else this.guardarCuarto("g:0"); }, fallo); return; }
+    if (id == "guardar") { this.decir("Buscando tus cuartos…", 20000, false); llamar(RUTA + "/rooms", {}).then((r) => { this.aviso = null; if (r.rooms.length) this.elige = r.rooms.slice(0, 3); else this.guardarCuarto("g:0"); }, fallo); return; }
     const v = (window as any).moSalidaVR, scan = this.edita ? this.edita.salida() : v && v.escaneo(), cual = +id.slice(2); this.elige = null; if (!scan) { this.decir("No se guardó: el casco todavía no leyó el cuarto"); return; }
-    this.decir("Guardando el cuarto…", 60000);
+    this.decir("Guardando el cuarto…", 60000, false);
     llamar(RUTA + "/rooms/save", cual ? { scan, room_id: cual } : { scan }).then((r) => { if (this.edita && scan.edited) { this.edita.guardados = this.edita.cambios; v.usarCuarto(scan.planes); } const n = r.room.versions.length; this.decir("Guardado: " + r.room.name + (n > 1 ? " · versión " + n : ""), 5000); }, fallo);
   }
   /** un video no se pierde con un toque: el primero pregunta, el segundo lo tira */
@@ -271,7 +271,7 @@ export class BosqueVR {
     if (id == "sonido") { this.son.cambiar(); return; }
     if (id == "fondo") { this.codigo.cambiarFondo(); return; }
     if (id == "otro") { this.B.otroArbol(); return; } if (id == "traer") { this.B.traerAca(); return; }
-    if (id == "escanear") { const v = (window as any).moSalidaVR; v.escanear().then(() => { this.aviso = { t: "Leyendo el cuarto…", hasta: performance.now() + 3000 }; }, (e: any) => { console.error("bosque VR:", e); this.aviso = { t: "El casco no abrió el escaneo", hasta: performance.now() + 3500 }; }); return; }
+    if (id == "escanear") { const v = (window as any).moSalidaVR; v.escanear().then(() => { this.decir("Leyendo el cuarto…", 3000); }, (e: any) => { console.error("bosque VR:", e); this.decir("El casco no abrió el escaneo", 3500); }); return; }
     if (id == "guardar" || id == "g-no" || id.slice(0, 2) == "g:") { this.guardarCuarto(id); return; }
     if (id == "editar") { const v = (window as any).moSalidaVR, e = v.escaneo(); if (e) e.edited = v.repuesto; if (!e || !e.planes.length) { this.decir("El casco todavía no leyó el cuarto"); return; } this.dejarEditar(); this.edita = new EditaCuarto(e, v.rig); this.G.add(this.edita.G); this.B.cerrar3D(); this.decir("Señalá una pared o un mueble y apretá el gatillo", 5000); return; }
     if (this.edita && id.slice(0, 2) == "e-") {
@@ -296,7 +296,7 @@ export class BosqueVR {
   private grabar() {
     const k = this.cine; if (k) { if (k.estado == "graba") k.parar(); return; } if (this.com || !this.pagina || !Cine.puede()) return;
     const q = this.cine = new Cine(this.B.cam, this.paraFondo()); this.usado = true; const donde = this.ancla(this.B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion)); this.B.cerrar3D();
-    q.resultado.then((b) => { if (this.cine != q) return; this.cine = null; if (!b) { this.aviso = { t: "No se pudo grabar", hasta: performance.now() + 3500 }; return; } this.mostrarVideo(q, b, donde); });
+    q.resultado.then((b) => { if (this.cine != q) return; this.cine = null; if (!b) { this.decir("No se pudo grabar", 3500); return; } this.mostrarVideo(q, b, donde); });
   }
   private mostrarVideo(q: Cine, b: Blob, donde: any) {
     const el: any = document.createElement("video"); el.src = URL.createObjectURL(b); el.loop = true; el.playsInline = true; el.play().catch(() => { el.muted = true; return el.play(); }).catch((e: any) => console.warn("bosque video:", e));
@@ -314,7 +314,7 @@ export class BosqueVR {
   /** la pieza de la ficha abierta, si tiene texto para leer */
   private conTexto(): any { const f = this.B.ficha3d, x = f && !f.a.raiz && f.a.ficha; return x && x.txt ? x : null; }
   private leerTexto(suena: boolean) {
-    const x = this.conTexto(), B = this.B; if (!x || this.com || this.cine) return; this.decir("Abriendo el texto…", 20000);
+    const x = this.conTexto(), B = this.B; if (!x || this.com || this.cine) return; this.decir("Abriendo el texto…", 20000, false);
     llamar(RUTA + "/text", { work_id: x.id }).then((r) => {
       this.aviso = null; if (this.com || this.cine || !this.hubo) return; if (!r.parrafos.length) { this.decir("Esta pieza no tiene texto"); return; } const v = (window as any).moSalidaVR, l = new Texto(r.n, r.parrafos, (t) => v.avisar(t), (de, lengua) => llamar(RUTA + "/voice", { work_id: x.id, de, lengua }));
       this.poner(l.tex, .93, B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion)); this.com = { lee: l, tex: l.tex, trazos: [], mano: [null, null], voz: { cancelar: () => l.cortar() } }; B.cerrar3D(); if (suena) l.sonar();
@@ -389,7 +389,7 @@ export class BosqueVR {
     c.envia = true; c.error = ""; if (!c.video) this.pintarFoto(c); const foto = c.video ? null : { kind: "capture", data: c.t.toDataURL("image/jpeg", .88) };
     c.audio = c.audio || c.voz.datos();
     c.audio.catch((): any => null).then((voz: any) => llamar("/moldeo/editable/comment/create", { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.anclado ? "Sobre «" + c.cual + "» · " + c.lugar : c.lugar, url: RUTA + (c.anclado ? "?arbol=" + c.en.arbol + (c.en.pieza ? "&pieza=" + c.en.pieza : "") : ""), client_info: FW + "\u00d7" + FH, media: [foto, voz].filter((x) => x) }))
-      .then(() => { if (this.com == c) this.cerrarComentario(); this.aviso = { t: "Comentario enviado", hasta: performance.now() + 3500 }; this.B.refrescar(true); }, (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; });
+      .then(() => { if (this.com == c) this.cerrarComentario(); this.decir("Comentario enviado", 3500); this.B.refrescar(true); }, (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; });
   }
   private cerrarComentario() {
     const c = this.com; this.pedirFoto = false; if (!c) return; this.com = null; c.voz.cancelar(); if (c.video) { c.video.pause(); URL.revokeObjectURL(c.video.src); c.video.removeAttribute("src"); } this.pie.malla.visible = this.arriba.malla.visible = false;
@@ -408,7 +408,7 @@ export class BosqueVR {
     const B = this.B, p = B.cam.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), hay = !!(B.datos && (B.datos.sueltas || B.datos.arboles.some((a: any) => a.senales)));
     if (!this.hubo) { this.decir("Girá una mano hacia vos y mirala: ahí está el menú", 8000); this.guia = this.aviso; }
     this.hubo = true; if (this.G.parent != B.Scene) { B.Scene.add(this.G); B.Scene.add(this.enj); }
-    if (this.pedirFoto) try { this.tomar(); } catch (e) { console.error("bosque VR:", e); this.aviso = { t: "No se pudo tomar la foto", hasta: now + 3500 }; }
+    if (this.pedirFoto) try { this.tomar(); } catch (e) { console.error("bosque VR:", e); this.decir("No se pudo tomar la foto", 3500); }
     if (vr.tecla) { if (this.com && this.com.video) { /* ya terminó: decide con Enviar o Descartar */ } else { if (this.com && this.com.lee) this.cerrarComentario(); this.grabar(); } } if (this.cine) this.cine.cuadro(B, vr, B.num("video_interfaz", 1) > .5, [this.luz.malla], [this.G, vr.rig], dt, now);
     const c = this.com, ids = this.sobre.map((s) => s && s.id).filter((s) => s);
     // la fila acompaña a la cabeza, también al mirar arriba (FCA 26-dic, desde el Quest: «solidaria con la cabeza»). Tolera un giro chico, para poder mirarla y tocarla
@@ -430,9 +430,9 @@ export class BosqueVR {
       const t = k.estado == "graba" ? "● " + mmss(k.segundos()) + (k.segundos() > VMAX - 10 ? " de " + mmss(VMAX) : "") + (!k.conVoz ? " sin sonido" : k.nivel && k.nivel.mudo() ? " · no te escucho" : "") : k.estado == "pidiendo" ? "Pidiendo el micrófono…" : "Preparando…"; const sigue = menu && k.estado == "graba" ? L.filter((x) => this.perilla ? true : !/^(comentar|leer|grabar|hablar|oir|mi-cuarto|al-bosque|escanear|guardar|editar|salir)$/.test(x.id)) : [];   // mientras graba, el menú y las perillas siguen a mano: es lo que se quiere mostrar (FCA 27-dic, #203)
       L.length = 0; if (sigue.length && this.perilla) { for (const x of sigue) L.push(x); L.push({ id: "terminar", t: "Terminar" }); }
       else { L.push({ id: "", t, rojo: k.estado == "graba" }); if (k.estado == "graba") L.push({ id: "terminar", t: "Terminar", on: true, brilla: true }); for (const x of sigue) L.push(x); if (k.estado == "graba") L.splice(2 + Math.floor((L.length - 1) / 2), 0, { id: "tirar", t: this.dudando("tirar") ? "¿Seguro?" : "Descartar" }); }   // «Descartar», del otro lado del disco
-      const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + "  A = terminar" : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");
+      const mi = this.rumbo === null ? 0 : mira; this.luz.pintar([{ id: "", t: k.estado == "graba" ? t + (this.aviso ? "  " + this.aviso.t : "  A = terminar") : t, rojo: k.estado == "graba" }], []); l.position.set(p.x - Math.sin(mi) * 1.1, p.y + d.y * .9 - .42, p.z - Math.cos(mi) * 1.1); l.rotation.set(-.2, mi, 0, "YXZ");
     }
-    if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(this.aviso && this.aviso.deja && !k ? L.slice(0, 1) : L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; } if (this.abre > 0 || !(this.aviso || escucha || this.hablaOk || this.saliendo || this.elige)) m.visible = false;   // abajo quedan sólo los avisos y las preguntas: el menú está en la mano (FCA 26-dic, #175: «la botonera fija ya no quiero que esté»)
+    if (!L.length) m.visible = false; else if (!c) this.mesa.pintar(this.aviso && this.aviso.deja && !k ? [{ id: "", t: this.aviso.t }] : L, ids); this.muneca(vr, c ? [] : L, ids, p, d, dt); if (c) { this.abre = 0; this.aro.malla.visible = false; } if (this.abre > 0 || !(this.aviso || escucha || this.hablaOk || this.saliendo || this.elige)) m.visible = false;   // abajo quedan sólo los avisos y las preguntas: el menú está en la mano (FCA 26-dic, #175: «la botonera fija ya no quiero que esté»)
     if (c && c.lee) { c.lee.cuadro(now); this.pie.malla.visible = true; this.pie.pintar(c.lee.botones(), ids); if (this.foto.position.distanceTo(p) > 4) this.cerrarComentario(); }
     else if (c) {
       if (!c.video) this.dibujarSobre(vr, c); if (c.sucio) this.pintarFoto(c); const v = c.voz, s = v.segundos(); if (v.estado == "graba" && s >= MAXSEG) v.parar();
