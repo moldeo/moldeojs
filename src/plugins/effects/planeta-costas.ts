@@ -36,5 +36,5 @@ export function alrededorDe(lat: number, lon: number, n: number, paso = 8): any[
 export const COSTA = `
 uniform sampler2D tCosta; uniform float uCosta;
 vec2 costa1(vec3 p) { p = normalize(p); vec2 u = vec2(atan(p.x, p.z) / 6.2831853 + 0.5, 0.5 + asin(clamp(p.y, -1.0, 1.0)) / 3.14159265), q = u * vec2(512.0, 256.0) - 0.5, i = floor(q), f = q - i; f = f * f * (3.0 - 2.0 * f); vec2 c = texture2D(tCosta, (i + f + 0.5) / vec2(512.0, 256.0)).rg; return vec2(c.r * 2.0 - 1.0, c.g * c.g); }
-vec4 costa(vec3 p, out vec4 al) { float e = 0.008; vec2 a = costa1(p), x = (costa1(p + vec3(e, 0.0, 0.0)) - a) / e, y = (costa1(p + vec3(0.0, e, 0.0)) - a) / e, z = (costa1(p + vec3(0.0, 0.0, e)) - a) / e; al = vec4(a.y, x.y, y.y, z.y); return vec4(a.x, x.x, y.x, z.x); }
+vec4 costa(vec3 p, out vec4 al) { float e = 0.008; vec2 a = costa1(p); if (a.x < -0.985) { al = vec4(0.0); return vec4(a.x, 0.0, 0.0, 0.0); } vec2 x = (costa1(p + vec3(e, 0.0, 0.0)) - a) / e, y = (costa1(p + vec3(0.0, e, 0.0)) - a) / e, z = (costa1(p + vec3(0.0, 0.0, e)) - a) / e; al = vec4(a.y, x.y, y.y, z.y); return vec4(a.x, x.x, y.x, z.x); }
 `;
