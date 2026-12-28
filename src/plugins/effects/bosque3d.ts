@@ -219,7 +219,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private todos: any[] = []; private plantado: any = null; private vez = 0; private corre = 0; private kd = 1;
   /** en realidad mixta: un árbol por cuarto (FCA 26-dic). Sin escaneo, uno solo a 1,6 m adelante. Devuelve si el bosque está plantado en los cuartos; al salir vuelve el bosque entero */
   private enCuarto(): boolean {
-    const vr = (window as any).moSalidaVR, real = !!vr && vr.real && vr.presente(); if (!real) this.nave.va = false; const nv = this.nave.va, C = real && !nv ? vr.cuartos : null; if (vr) vr.penumbra = nv ? 1 : this.num("penumbra", .35);   // en la nave lo de atrás es cielo: sólo el piso y los muebles lo abren
+    const vr = (window as any).moSalidaVR, real = !!vr && vr.real && vr.presente(); if (!real) this.nave.va = false; const nv = this.nave.va, C = real && !nv ? vr.cuartos : null; if (vr) vr.penumbra = nv ? 1 : this.ajuste.penumbra === undefined && this.eligeHora() && this.cielo ? .7 - .6 * this.cielo.dia : this.num("penumbra", .35);   // en la nave lo de atrás es cielo: sólo el piso y los muebles lo abren
     if (!C) { if (this.plantado && (nv || !(vr && vr.real))) { this.plantado = null; this.T = this.todos; this.kd = 1; this.lleva = null; this.aviseMover = false; if (this.aroPiso) this.aroPiso.visible = false; } return !!this.plantado; }
     if (this.plantado && this.plantado.C == C && this.plantado.n == this.corre) { const a = this.num("cuarto_alto", 5.5); if (a != this.plantado.alto) { this.plantado.alto = a; this.kd = a > 0 ? .7 : .42; this.vez++; } return true; } if (!this.todos.length) return false;
     const e = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion), l = Math.hypot(e.x, e.z) || 1, Q = C.length ? C : [{ x: this.cam.position.x + e.x / l * 1.6, z: this.cam.position.z + e.z / l * 1.6, techo: 2.4, libre: .9 }], N = this.todos.length, V = this.todos.slice().sort((a, b) => b.d.piezas.length - a.d.piezas.length), g = Vivero.gomero(this.todos.map((o) => o.d)); V.sort((a, b) => (b.d === g ? 1 : 0) - (a.d === g ? 1 : 0));   // el gomero, al cuarto más grande (FCA #219)
@@ -297,7 +297,7 @@ export class moEffectBosque3d extends MO.moEffect {
   cielo: Cielo = null; private estrellas: any = null;
   private dirigir(R: any) {
     const E = this.escena, v = this.piso3 = this.plantado || !this.datos ? 0 : Math.max(0, Math.min(2, this.num("piso_fractal", 0))), si = v > .01; E.entorno.niebla = this.un.niebla; E.entorno.t = this.un.t; E.entorno.fino = this.un.fino;
-    if (!this.cielo) { this.cielo = new Cielo(this.un); this.Scene.add(this.cielo.malla); } this.cielo.cuadro((n, d) => this.num(n, d), E.entorno, !this.plantado && !!this.datos); E.sombra.luz(E.entorno); this.cielo.nublar(this.RM.m_Renderer, E.hijos.nube, this.num("nubes_modo", 1)); if (this.estrellas) this.estrellas.opacity = this.cielo.estrellas();
+    if (!this.cielo) { this.cielo = new Cielo(this.un); this.Scene.add(this.cielo.malla); } this.cielo.cuadro((n, d) => this.num(n, d), E.entorno, !this.plantado && !!this.datos, !!this.plantado && this.eligeHora()); E.sombra.luz(E.entorno); this.cielo.nublar(this.RM.m_Renderer, E.hijos.nube, this.num("nubes_modo", 1)); if (this.estrellas) this.estrellas.opacity = this.cielo.estrellas();
     if (si || this.fractal() && this.datos) { const k = this.relieve + JSON.stringify(this.lomas); if (k != this.relieveK) { this.relieveK = k; if (!this.relieveTx) this.relieveTx = new Relieve(84); this.relieveTx.generar(R, this.lomas, this.relieve); E.texturas.relieve = { t: this.relieveTx.salida.texture, ancho: 84 }; } }
     for (const n of Object.keys(E.hijos)) { const h: any = E.hijos[n]; if (h.esEspecie && h.esEspecie()) { h.prendido = this.num("arboles_fractales", 0) > .5; h.realista = this.num("realista", 0); continue; } if (si && !h.prendido) h.reset(); h.prendido = si; h.realista = this.num("realista", 0); h.intensidad = v * Math.max(0, Math.min(2, this.num("relieve_luz", 1))); if (h.grupo) { if (h.grupo.parent != this.Scene) this.Scene.add(h.grupo); h.grupo.visible = si; } }
   }
@@ -307,6 +307,8 @@ export class moEffectBosque3d extends MO.moEffect {
     for (const o of G.children) if (o.material.uniforms) o.material.uniforms.g.value = 1.7 * v; else o.material.color.setHex(0x1d4650).multiplyScalar(v);
   }
   /** cuánto queda del dibujo de luz: en modo realista, nada */
+  /** ¿la persona eligió la hora? En el cuarto, recién ahí la luz de los árboles y la penumbra la siguen */
+  private eligeHora(): boolean { return this.num("hora", -1) >= 0; }
   private alambre(): number { return this.plantado ? 1 : 1 - Math.max(0, Math.min(1, this.num("realista", 0))); }
   private sembrarSenderos() {
     this.sen = this.plantado ? [] : red(this.T, this.datos.vinculos);
