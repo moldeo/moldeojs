@@ -40,7 +40,7 @@ export class Aguila {
   /** dónde va cada uno: en su lugar; si dos comparten ciudad, al lado; el que no dijo dónde, alrededor de (la, lo) */
   private lugaresDe(L: any[], la: number, lo: number): any[] {
     const R: any[] = [], lejos = (v: any, g: number) => R.every((p) => !p || p.angleTo(v) > g * Math.PI / 180), pon = (lat: number, lon: number, g: number) => { const C = alrededorDe(lat, lon, 80, g); return C.find((v) => lejos(v, g * .8)) || C[0]; };
-    L.forEach((o, i) => { const l = o.d.lugar; R[i] = l && isFinite(l.lat) && isFinite(l.lon) ? (lejos(lugarDe(l.lat, l.lon), 1.5) ? lugarDe(l.lat, l.lon) : pon(l.lat, l.lon, 3)) : null; }); L.forEach((o, i) => { if (!R[i]) R[i] = pon(la, lo, 8); }); return R;
+    L.forEach((o, i) => { const l = o.d.lugar; R[i] = l && isFinite(l.lat) && isFinite(l.lon) ? (lejos(lugarDe(l.lat, l.lon), 1.2) ? lugarDe(l.lat, l.lon) : pon(l.lat, l.lon, 1.7)) : null; }); L.forEach((o, i) => { if (!R[i]) R[i] = pon(la, lo, 8); }); return R;
   }
   private cuantas(o: any): string { const n = o.d.piezas.length; return n == 1 ? "1 obra" : n + " obras"; }
   private letrero(a: string, b: string): any {
