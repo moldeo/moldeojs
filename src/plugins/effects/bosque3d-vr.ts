@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { deRotulo, rotulo } from "./bosque3d-rotulo";
 import { Brota } from "./bosque3d-brota";
 import { azar } from "./bosque3d-arbol";
 import { Codigo } from "./bosque3d-codigo";
@@ -85,13 +86,13 @@ function icono(c: any, id: string, x: number, y: number, lado: number, color: st
 class Fila {
   malla: any; cajas: any[] = []; private cv = document.createElement("canvas"); private tex: any; private clave = "";
   constructor(private metros: number, private iconos = false) {
-    this.tex = new THREE.CanvasTexture(this.cv); this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
-    this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.malla.renderOrder = 22; this.malla.frustumCulled = false;
+    this.tex = rotulo(this.cv);
+    this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), deRotulo(new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }))); this.malla.renderOrder = 22; this.malla.frustumCulled = false;
   }
   /** B: [{ id, t, on, rojo }]; `sobre` = id apuntado */
   pintar(B: any[], sobre: any[]) {
     const k = JSON.stringify([B, sobre]); if (k == this.clave) return; this.clave = k;
-    const c = this.cv.getContext("2d"), alta = this.iconos && B.some((b) => IC[b.ic || b.id]), H = alta ? 184 : 132, f = "600 " + (alta ? 36 : 44) + FUENTE; c.font = f; let x = 10; this.cajas = B.map((b) => { const w = Math.ceil(c.measureText(b.t).width) + (!b.id ? 40 : alta ? 52 : 76), q = { id: b.id, x, w }; x += w + 14; return q; });
+    const c = this.cv.getContext("2d"), alta = this.iconos && B.some((b) => IC[b.ic || b.id]), H = alta ? 184 : 132, f = "600 " + (alta ? 42 : 46) + FUENTE; c.font = f; let x = 10; this.cajas = B.map((b) => { const w = Math.ceil(c.measureText(b.t).width) + (!b.id ? 40 : alta ? 52 : 76), q = { id: b.id, x, w }; x += w + 14; return q; });
     this.cv.width = x - 4; this.cv.height = H; const W = this.cv.width; c.textBaseline = "middle";
     B.forEach((b, i) => {
       const q = this.cajas[i], y = 10, h = H - 20, r = b.id ? Math.min(h / 2, 62) : 18, ap = b.id && sobre.indexOf(b.id) >= 0; c.beginPath(); c.moveTo(q.x + r, y); c.arcTo(q.x + q.w, y, q.x + q.w, y + h, r); c.arcTo(q.x + q.w, y + h, q.x, y + h, r); c.arcTo(q.x, y + h, q.x, y, r); c.arcTo(q.x, y, q.x + q.w, y, r); c.closePath();
@@ -108,8 +109,8 @@ class Fila {
 class Aro {
   malla: any; cajas: any[] = []; private cv = document.createElement("canvas"); private tex: any; private clave = "";
   constructor(private metros: number) {
-    this.cv.width = this.cv.height = 1000; this.tex = new THREE.CanvasTexture(this.cv); this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
-    this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.malla.renderOrder = 23; this.malla.frustumCulled = false; this.malla.visible = false;
+    this.cv.width = this.cv.height = 1000; this.tex = rotulo(this.cv);
+    this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), deRotulo(new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }))); this.malla.renderOrder = 23; this.malla.frustumCulled = false; this.malla.visible = false;
   }
   tam(k: number) { this.malla.scale.set(this.metros * k, this.metros * k, 1); }
   pintar(L: any[], sobre: any[]) {
@@ -117,7 +118,7 @@ class Aro {
     c.clearRect(0, 0, 1000, 1000); c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 2; c.strokeStyle = "rgba(143,240,216,.35)"; c.beginPath(); c.arc(500, 500, R, 0, 7); c.stroke();
     const texto = (t: string, x: number, y: number, ancho: number, px: number) => { const P: string[] = []; for (const w of t.split(" ")) if (P.length && (P[P.length - 1] + " " + w).length <= 9) P[P.length - 1] += " " + w; else P.push(w); do c.font = "600 " + px + FUENTE; while (P.some((q) => c.measureText(q).width > ancho) && --px > 18); P.forEach((q, i) => c.fillText(q, x, y + (i - (P.length - 1) / 2) * px * 1.12)); };
     this.cajas = B.map((b, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / B.length; return { id: b.id, x: 500 + R * Math.cos(a), y: 500 + R * Math.sin(a), r }; });
-    B.forEach((b, i) => { const q = this.cajas[i], ap = sobre.indexOf(b.id) >= 0; c.beginPath(); c.arc(q.x, q.y, r - 4, 0, 7); c.fillStyle = b.on ? "#e8f7c8" : ap ? "#1f4a47" : "rgba(11,21,27,.92)"; c.fill(); const to = TONO[b.id] || "#2f5a58"; c.save(); if (b.brilla) { c.shadowColor = to; c.shadowBlur = 34; } c.lineWidth = ap ? 14 : b.brilla ? 12 : 8; c.strokeStyle = to; c.stroke(); if (b.brilla) c.stroke(); c.restore(); c.fillStyle = b.on ? "#10200a" : "#eef9f6"; const ic = icono(c, b.ic || b.id, q.x, q.y - r * .30, r * .78, b.on ? "#10200a" : TONO[b.id] || "#eef9f6"); c.fillStyle = b.on ? "#10200a" : b.rojo ? "#ffb3a4" : "#eef9f6"; texto(b.t, q.x, q.y + (ic ? r * .42 : 0), r * (ic ? 1.45 : 1.62), ic ? 33 : 46); });
+    B.forEach((b, i) => { const q = this.cajas[i], ap = sobre.indexOf(b.id) >= 0; c.beginPath(); c.arc(q.x, q.y, r - 4, 0, 7); c.fillStyle = b.on ? "#e8f7c8" : ap ? "#1f4a47" : "rgba(11,21,27,.92)"; c.fill(); const to = TONO[b.id] || "#2f5a58"; c.save(); if (b.brilla) { c.shadowColor = to; c.shadowBlur = 34; } c.lineWidth = ap ? 14 : b.brilla ? 12 : 8; c.strokeStyle = to; c.stroke(); if (b.brilla) c.stroke(); c.restore(); c.fillStyle = b.on ? "#10200a" : "#eef9f6"; const ic = icono(c, b.ic || b.id, q.x, q.y - r * .30, r * .78, b.on ? "#10200a" : TONO[b.id] || "#eef9f6"); c.fillStyle = b.on ? "#10200a" : b.rojo ? "#ffb3a4" : "#eef9f6"; texto(b.t, q.x, q.y + (ic ? r * .42 : 0), r * (ic ? 1.6 : 1.66), ic ? 44 : 50); });
     const m = L.filter((b) => !b.id)[0]; if (m) { c.beginPath(); c.arc(500, 500, B.length ? R - r - 12 : 330, 0, 7); c.fillStyle = "rgba(11,21,27,.92)"; c.fill(); c.fillStyle = m.rojo ? "#ffb3a4" : "#eef9f6"; texto(m.t, 500, 500, B.length ? (R - r) * 1.5 : 520, B.length ? 46 : 60); }
     this.tex.needsUpdate = true;
   }
@@ -154,6 +155,9 @@ export class BosqueVR {
     if (ve && this.guia) { if (this.aviso == this.guia) this.aviso = null; this.guia = null; } this.mirando = ve ? this.mirando + dt : 0; const meta = ve && (this.abre > 0 || this.mirando > .06) ? 1 : 0; this.abre = meta ? Math.min(1, this.abre + dt * 6) : ve ? this.abre : Math.max(0, this.abre - dt * 8); m.visible = this.abre > 0 && (!!q || this.sola); if (!m.visible) { this.abre = 0; return; }
     if (L.length) this.aro.pintar(L, ids); this.aro.tam(.4 + .6 * this.abre); if (ve && !(this.sola && this.abre >= 1)) { const n = p.clone().sub(h).normalize(); h.addScaledVector(n, .03); if (this.abre < .3) m.position.copy(h); else m.position.lerp(h, 1 - Math.exp(-dt * 14)); } m.lookAt(p);
   }
+  /** hay letras delante: la imagen no se empobrece mientras tanto */
+  get leyendo(): boolean { return !!this.com || this.abre > 0 || this.codigo.malla.visible || this.bajo.malla.visible; }
+  private alto: any = null;
   /** B = el efecto bosque3d */
   private son = new Sonido(); private oido = new OidoBosque((t) => this.decir(t)); private perilla: any = null; private senalado = "sonido"; private oidoT = 0;
   private hablaOk = 0; private habla = new Habla((f) => this.orden(f), (t) => this.decir(t), (t) => (window as any).moSalidaVR.avisar(t));
@@ -223,7 +227,8 @@ export class BosqueVR {
     const co = toca(this.codigo.malla), ci = co && this.codigo.en(co.uv); if (co && this.codigo.cajas.length) { this.sobre[i] = { panel: true, parte: ci }; vr.largo(i, co.distance, !!ci); return true; }
     const bf = toca(this.brota.fila.malla), bi = bf && this.brota.fila.en(bf.uv), bd = bi ? null : this.brota.rayo(this.rayo3); if (bi || bd) { this.sobre[i] = bi ? { id: bi } : { brota: true, u: bd.u }; vr.largo(i, bi ? bf.distance : bd.l, true); return true; }
     let m = .10, k: any = null; for (const b of this.abejas) { const v = b.o.position.clone().sub(q.de), g = v.length() > LEJOS ? 9 : v.angleTo(q.hacia); if (g < Math.max(m, .16 / v.length())) { m = Math.min(m, g); k = b; } }
-    if (k) { this.sobre[i] = { abeja: k }; vr.largo(i, k.o.position.distanceTo(q.de), true); return true; } return false;
+    if (k) { this.sobre[i] = { abeja: k }; vr.largo(i, k.o.position.distanceTo(q.de), true); return true; }
+    const cd = this.B.condor.malla; if (cd && cd.visible && !this.codigo.prendido && this.B.num("aguila", 0) > .5) { const v = cd.position.clone().sub(q.de); if (v.angleTo(q.hacia) < .07) { this.sobre[i] = { condor: true }; vr.largo(i, v.length(), true); return true; } } return false;
   }
   /** gatillo de la mano `i`; true = era para esta interfaz (no se salta ni se abre nada más) */
   tocar(i: number): boolean {
@@ -233,7 +238,7 @@ export class BosqueVR {
     if (this.edita) { if (s && s.id) this.hacer(s.id); else this.edita.gatillo(i); return true; }
     if (this.codigo.prendido && s && s.panel) { this.codigo.elegir(s.parte); return true; } if (this.codigo.prendido && s && s.abeja) { this.codigo.fijar(s.abeja); return true; }
     if (this.codigo.prendido && !(s && s.id)) { if (this.codigo.fijarLoSenalado()) return true; if (!this.codigo.fu) this.codigo.completo = !this.codigo.completo; return true; }
-    if (!s) return false; if (s.brota) { this.brota.llevar(s.u); return true; } if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.id) this.hacer(s.id); return true;
+    if (!s) return false; if (s.brota) { this.brota.llevar(s.u); return true; } if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.condor) this.hacer("aguila"); else if (s.id) this.hacer(s.id); return true;
   }
   decir(t: string, ms = 3500, deja = false) { this.aviso = { t, hasta: performance.now() + ms, deja }; }   // `deja` = va en el centro del disco y el menú sigue a mano
   /** «Guardar cuarto»: si ya hay cuartos propios pregunta si es uno nuevo o si actualiza uno (queda como otra versión, no pisa) */
@@ -464,6 +469,7 @@ export class BosqueVR {
       const s = Math.sign(b.w); b.o.position.copy(v); b.o.rotation.set(-V.alza * (b.e == "colibri" ? .45 + .55 * Math.min(1, Math.max(0, fr - .3) * 3) : 1), Math.atan2(-Math.sin(q) * s, Math.cos(q) * s), b.e == "abeja" ? 0 : .10 * Math.sin(b.t * .7 + b.f), "YXZ"); b.o.scale.setScalar(tam * V.tam * (ap ? 1.25 : 1)); b.fo += ((mirada ? 1 : forma) - b.fo) * (1 - Math.exp(-dt * (mirada ? 2.2 : .8))); b.fase = (b.fase || 0) + dt * V.bate * (.25 + .75 * b.ve) * aleteo * (1 + 1.2 * agita);   // mirarla la frena y le da forma
       b.U.t.value += dt * (.3 + b.ve); b.U.forma.value = b.fo; const fa = b.fase + b.f; b.U.bate.value = aleteo ? V.base + V.amp * Math.sin(fa) : V.base; b.U.tarde.value = aleteo ? -V.flex * V.amp * Math.cos(fa) : 0; b.o.position.y -= tam * V.sube * Math.sin(fa) * 2; b.U.luz.value = ap ? 1.5 : 1;
     }
+    const cd = this.sobre.some((s) => s && s.condor); if (cd && !this.alto) { this.alto = new Fila(.45); this.G.add(this.alto.malla); } if (this.alto) { const m = this.alto.malla; m.visible = cd; if (cd) { const q = this.B.condor.malla.position, l = q.distanceTo(p); this.alto.pintar([{ id: "", t: "Cóndor · gatillo: " + (this.B.vuela.va ? "bajar" : "modo águila") }], []); this.alto.medir(); m.position.copy(q); m.position.y -= .05 * l + 1.5; m.lookAt(p); m.scale.multiplyScalar(this.escalaRot(l)); } }
     if (this.rot) { const m = this.rot.malla; m.visible = !!vista; if (vista) { this.rot.pintar([{ id: "", t: NOMBRE[vista.e] + " · " + (this.codigo.prendido ? "gatillo: cómo está " + HECHO[vista.e] : B_T(this.B.mirada)) }], []); this.rot.medir(); m.position.copy(vista.o.position); m.position.y -= .26; m.rotation.set(0, Math.atan2(p.x - m.position.x, p.z - m.position.z), 0); m.scale.multiplyScalar(this.escalaRot(m.position.distanceTo(p))); } }
   }
 }

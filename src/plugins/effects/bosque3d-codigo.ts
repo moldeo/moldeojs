@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { rotulo } from "./bosque3d-rotulo";
 import { HECHO, NOMBRE, PARTES } from "./bosque3d-animales";
 import { funcion, funciones, Renglon, renglones, shader, traer } from "./bosque3d-fuente";
 
@@ -51,7 +52,7 @@ export class Codigo {
   cambiarFondo() { const N = [.15, .35, .55, .75, 1], i = N.findIndex((n) => n > this.fondo + .01); this.fondo = N[i < 0 ? 0 : i]; this.clave = ""; try { localStorage.setItem("mo_codigo_fondo", "" + this.fondo); } catch (e) { /* sin guardar */ } }
   constructor(private B: any) {
     try { const f = parseFloat(localStorage.getItem("mo_codigo_fondo")); if (f >= .1 && f <= 1) this.fondo = f; } catch (e) { /* el de siempre */ }
-    this.tex = new THREE.CanvasTexture(this.cv); this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
+    this.tex = rotulo(this.cv);
     this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.malla.renderOrder = 23; this.malla.frustumCulled = false; this.malla.visible = false;
   }
   /** qué señala el rayo `q`; las piezas y los árboles ya los buscó bosque3d */

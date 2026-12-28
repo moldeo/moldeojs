@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { rotulo } from "./bosque3d-rotulo";
 import { Planeta } from "./planeta-geodesico"; import { alrededorDe, costas, lugarDe } from "./planeta-costas";
 /**
  * DEL BOSQUE AL PLANETA, SIN SALTO (FCA 27-dic-2026: «que siempre pueda ser gradual… en función de la altura, entrás más en modalidad planeta»; «no había saltos entre una zona y la otra»).
@@ -46,7 +47,7 @@ export class Aguila {
   private letrero(a: string, b: string): any {
     const c = document.createElement("canvas"), g = c.getContext("2d"), F = "600 44px system-ui,sans-serif", G = "400 34px system-ui,sans-serif"; g.font = F; const w = g.measureText(a).width; g.font = G; c.width = Math.ceil(Math.max(w, g.measureText(b).width)) + 48; c.height = 122;
     g.fillStyle = "rgba(5,10,16,.72)"; const r = 22, W = c.width, H = c.height; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill(); g.textAlign = "center"; g.fillStyle = "#f1fbf8"; g.font = F; g.fillText(a, W / 2, 54); g.font = G; g.fillText(b, W / 2, 100);
-    const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false })); s.userData.ar = W / H; s.renderOrder = 19.8; s.visible = false; s.name = "isla"; return s;
+    const t = rotulo(c), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false })); s.userData.ar = W / H; s.renderOrder = 19.8; s.visible = false; s.name = "isla"; return s;
   }
   /** en pantalla los nombres son botones de verdad: se llega con el teclado */
   private botonera() {

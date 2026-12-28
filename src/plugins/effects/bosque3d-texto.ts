@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { rotulo } from "./bosque3d-rotulo";
 
 /**
  * TEXTO de una pieza adentro del casco: páginas para leer y, si el casco trae voz, para escuchar (FCA 26-dic: «mirar el texto y reproducirlo con un play»).
@@ -16,7 +17,7 @@ export class Texto {
   tex: any; i = 0; private cv = document.createElement("canvas"); private O: string[] = []; private R: any[] = []; private lengua: string; private dice = -1; private toma = 0; private frase: any = null; private falla = ""; private T: any[] = []; private son: any = null; private espera = false;
 
   constructor(private titulo: string, parrafos: string[], private avisar: (t: string) => void, private pedir: (de: number, lengua: string) => Promise<any> = null) {
-    this.cv.width = W; this.cv.height = H; this.tex = new THREE.CanvasTexture(this.cv); this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false; this.lengua = idioma(parrafos.join(" "));
+    this.cv.width = W; this.cv.height = H; this.tex = rotulo(this.cv); this.lengua = idioma(parrafos.join(" "));
     const c = this.cv.getContext("2d"); c.font = Z + F; const esp = c.measureText(" ").width;
     for (const p of parrafos) { let x = 0, L: any[] = []; for (const o of p.match(/[^.!?…]+[.!?…]*["»”)\]]*\s*/g) || [p]) { const k = this.O.push(o.trim()) - 1; for (const w of o.trim().split(/\s+/)) { const a = c.measureText(w).width; if (x && x + a > W - 2 * M) { this.R.push(L); L = []; x = 0; } L.push({ w, x, k }); x += a + esp; } } this.R.push(L); this.R.push([]); }
     while (this.R.length && !this.R[this.R.length - 1].length) this.R.pop(); this.pintar();

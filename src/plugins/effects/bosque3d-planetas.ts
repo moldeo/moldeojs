@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { rotulo } from "./bosque3d-rotulo";
 import { texturaRuido } from "./particlesfractalgpu";
 /**
  * LA CAPA DEL SISTEMA SOLAR (FCA 27-dic-2026: «es una cúpula y lo que dibujamos son las texturas… cada planeta tiene su propio campo magnético y según donde mires se va a iluminar más uno que el otro»).
@@ -89,7 +90,7 @@ export class Nombre {
   poner(texto: string, dir: number[], baja: number, ver: number) {
     this.malla.visible = ver > .01 && (dir[1] > 0 || ESPACIO.value > .01); if (!this.malla.visible) return; this.U.uD.value.fromArray(dir); this.U.uBaja.value = baja; this.U.uVer.value = ver; if (texto == this.dice) return; this.dice = texto;
     const cv = document.createElement("canvas"), c = cv.getContext("2d"), f = "600 44px system-ui, 'DejaVu Sans', sans-serif"; c.font = f; cv.width = Math.ceil(c.measureText(texto).width) + 24; cv.height = 68; c.font = f; c.textBaseline = "middle"; c.lineWidth = 9; c.strokeStyle = "rgba(4,7,11,.8)"; c.strokeText(texto, 12, 34); c.fillStyle = "#f2ead6"; c.fillText(texto, 12, 34);
-    if (this.U.m.value) this.U.m.value.dispose(); const t = this.U.m.value = new THREE.CanvasTexture(cv); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; this.U.uAncho.value = cv.width / cv.height;
+    if (this.U.m.value) this.U.m.value.dispose(); const t = this.U.m.value = rotulo(cv); this.U.uAncho.value = cv.width / cv.height;
   }
 }
 export class Planetas {

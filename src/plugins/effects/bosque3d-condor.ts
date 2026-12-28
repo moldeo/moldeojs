@@ -4,7 +4,8 @@ import * as THREE from "three";
  * La misma gramática que los otros animales (bosque3d-animales.ts): el ala es UNA curva, del hombro a la mano, y de ella nacen las plumas; en la punta se abren como dedos.
  * Dos dibujos de la misma forma, como el terreno y los árboles: `realista` 1 = plumas macizas con la luz del cielo; 0 = las hebras de cada pluma.
  * Planea: en las curvas se inclina lo que pide su velocidad, y cada tanto aletea dos o tres veces. El ocho sigue de a poco a quien camina.
- * .cfg: `condor` 0 = no hay · `condor_alto` metros sobre el suelo · `condor_ancho` metros de punta a punta del ocho.
+ * Más alto y en círculos grandes (FCA #223: «que vuele muchísimo más alto, lento, un poco por debajo de la nube… y en círculos grandes»). Señalarlo y gatillar es pasar al modo águila.
+ * .cfg: `condor` 0 = no hay · `condor_alto` metros sobre el suelo · `condor_ancho` metros de punta a punta · `condor_ocho` 1 = en ocho, 0 = en círculo.
  */
 const V = 8.5, G = 9.8, NEGRO = [.030, .030, .036], GRIS = [.075, .075, .085], BLANCO = [.50, .50, .485], CUELLO = [.56, .55, .52], PIEL = [.36, .20, .17], PICO = [.72, .66, .52];
 const VS = `uniform float uBate, uFase, uAbre; attribute float aAla; attribute vec3 aN, aC; varying vec3 n, c, w; varying float z, ala;
@@ -54,11 +55,11 @@ export class Condor {
   cuadro(B: any, E: any, dt: number) {
     const si = B.num("condor", 0) > .5 && !B.plantado && !!B.datos && !B.aguila.llena; if (!si) { if (this.malla) this.malla.visible = false; this.c.x = 1e9; return; }
     if (!this.malla) { this.armar(E, B.un); B.Scene.add(this.malla); } this.malla.visible = true;
-    const a = Math.max(6, B.num("condor_ancho", 26)) / 2, H = Math.max(4, B.num("condor_alto", 15)), al = B.vuela.alza, k = 1 - Math.exp(-dt * .25), p = B.pos;
-    if (Math.hypot(p.x - this.c.x, p.z - this.c.z) > 60) { this.c.set(p.x, 0, p.z); this.y = -1e9; this.sesgo = B.yaw + .35; } this.c.x += (p.x - this.c.x) * k; this.c.z += (p.z - this.c.z) * k;
+    const a = Math.max(6, B.num("condor_ancho", 110)) / 2, H = Math.max(4, B.num("condor_alto", 60)), ocho = B.num("condor_ocho", 0) > .5, al = B.vuela.alza, k = 1 - Math.exp(-dt * .25), p = B.pos;
+    if (Math.hypot(p.x - this.c.x, p.z - this.c.z) > Math.max(60, a * 3)) { this.c.set(p.x, 0, p.z); this.y = -1e9; this.sesgo = B.yaw + .35; } this.c.x += (p.x - this.c.x) * k; this.c.z += (p.z - this.c.z) * k;
     // el ocho: x = a·sen, z = a·sen·cos. Se avanza por metros, no por ángulo: la velocidad es siempre la misma
-    const t = this.th, dx = a * Math.cos(t), dz = a * Math.cos(2 * t), v = Math.hypot(dx, dz), curva = (dx * (-2 * a * Math.sin(2 * t)) + dz * a * Math.sin(t)) / (v * v * v); this.th = (t + V * dt / v) % 6.2831853;
-    const x = a * Math.sin(this.th), z = a * Math.sin(this.th) * Math.cos(this.th), cs = Math.cos(this.sesgo), sn = Math.sin(this.sesgo), sube = 1.1 * Math.sin(this.th * 2 + .6), junto = 5 * Math.exp(-Math.pow((al - H) / 4, 2));   // si quien mira vuela a su altura, pasa por encima
+    const t = this.th, dx = a * Math.cos(t), dz = ocho ? a * Math.cos(2 * t) : -a * Math.sin(t), v = Math.hypot(dx, dz), curva = ocho ? (dx * (-2 * a * Math.sin(2 * t)) + dz * a * Math.sin(t)) / (v * v * v) : -1 / a; this.th = (t + V * dt / v) % 6.2831853;
+    const x = a * Math.sin(this.th), z = a * Math.cos(this.th) * (ocho ? Math.sin(this.th) : 1), cs = Math.cos(this.sesgo), sn = Math.sin(this.sesgo), sube = 1.1 * Math.sin(this.th * 2 + .6), junto = 5 * Math.exp(-Math.pow((al - H) / 4, 2));   // si quien mira vuela a su altura, pasa por encima
     const piso = B.alto(this.c.x, this.c.z), y = piso + H + junto + sube, y0 = this.y; this.y = y0 < -1e8 ? y : y0 + (y - y0) * (1 - Math.exp(-dt * 1.2)); const G3 = this.malla; G3.position.set(this.c.x + x * cs + z * sn, this.y, this.c.z - x * sn + z * cs);
     const ex = dx * cs + dz * sn, ez = -dx * sn + dz * cs; this.rumbo = Math.atan2(ex, ez); const quiere = Math.max(-.85, Math.min(.85, Math.atan(V * V * curva / G))); this.banda += (quiere - this.banda) * (1 - Math.exp(-dt * 2.2));
     // aletea cada tanto; el resto, planea
