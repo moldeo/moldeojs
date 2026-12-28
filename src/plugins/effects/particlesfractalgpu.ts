@@ -858,12 +858,14 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** radio del tronco, en metros, sin escalar */
   grosor(): number { return Math.max(.001, this.num("haz", .02)) * Math.max(.01, this.num("ancho", 1)); }
   private criar() {
-    const f = ["angulo", "angulo_z", "largo", "acorta", "serpentea", "rulo", "tiende", "tiende_a", "ondea", "estela", "ancho", "incremento_madurez", "lugar_y"].map((n) => this.num(n, 0)).join() + this.N;
+    const f = ["angulo", "angulo_z", "largo", "acorta", "serpentea", "rulo", "tiende", "tiende_a", "ondea", "vida", "estela", "ancho", "incremento_madurez", "lugar_y"].map((n) => this.num(n, 0)).join() + this.N;
     if (f != this.forma) { this.forma = f; this.cria = this.histRT = null; this.niveles3 = this.tubos = null; for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } }   // otra forma: vuelven a crecer
     const k = Object.keys(this.ind).find((n) => !this.ind[n].listo); if (!k) return; const q = this.ind[k], P = this.P, M = this.memoria() || 180, az = (n: number) => { const x = Math.sin(q.semilla * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
     P.lRep *= .85 + .3 * az(1); P.rRep *= .85 + .3 * az(2); P.angZ += (az(3) - .5) * .5; P.acorta = 1 + (P.acorta - 1) * (.9 + .2 * az(4)); P.indi = 1 + Math.floor(az(5) * 60);   // hermanos, no copias
     if (this.cria !== q) { this.cria = q; this.memoriaNueva(M); q.hist = this.histRT; this.step(true); this.step(); this.recordarPaso(); }
-    for (let i = 0; i < 12 && this.anotado < this.filas - 1; i++) { this.step(); this.recordarPaso(); } P.indi = 0; if (this.anotado < this.filas - 1) return;
+    // LA VIDA (idea de ProcThreeTree, MIT: el año que pasó deja algo para el siguiente): cada generación es un período del proyecto, y crece más o menos según cómo le fue. `vida` 0 = todos iguales
+    const sp = P.speed, vi = q.ciclos ? Math.max(0, Math.min(1, this.num("vida", 0))) : 0, C = q.ciclos;
+    for (let i = 0; i < 12 && this.anotado < this.filas - 1; i++) { if (vi) P.speed = sp * (1 + vi * (C[Math.min(C.length - 1, Math.floor(this.pasos * P.inc))] - 1)); this.step(); this.recordarPaso(); } P.speed = sp; P.indi = 0; if (this.anotado < this.filas - 1) return;
     const n = this.N * this.N, b = new Float32Array(n * 4), a = Math.max(.01, this.num("ancho", 1)), L: number[] = [], p = new Float32Array(n * 3); this.R.readRenderTargetPixels(q.hist, 0, M - 1, n, 1, b); let alto = .01;
     for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) p[i * 3 + j] = b[i * 4 + j] * a; alto = Math.max(alto, p[i * 3 + 1]); L.push(Math.hypot(p[i * 3], p[i * 3 + (this.repite.length ? 1 : 2)])); } L.sort((x, y) => x - y);
     q.puntas = p; q.alto = alto; q.vasto = Math.max(.01, L[Math.floor(n * .97)]); q.tronco = this.num("largo", .1) * a; q.base = this.num("lugar_y", 0); q.listo = true; this.cria = this.histRT = null; if (this.criados()) this.ver++;
@@ -1888,7 +1890,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
-    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
+    for (const n of ["escena", "altura_de", "madre", "perfil"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["vida", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
     for (const n of ["texture_altitude", "texture_medium", "texture_memoria"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXTURE, idx++, new MO.moValue("default", "TXT"));
     // lugares de reposo desde una lista (18-nov): .json del proyecto — ver el comentario del archivo
     p_configdefinition.Add("puntos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));

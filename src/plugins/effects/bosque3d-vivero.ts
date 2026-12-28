@@ -42,14 +42,20 @@ export class Vivero {
     return now - this.ultimo > 9000 || now - this.desde > 60000;   // una máquina lenta que sigue creciendo no está trabada: si no, el bosque se rehace con el casco ya puesto
   }
   static vida(d: any): number { return (d.actividad || []).reduce((a: number, b: number) => a + b, 0) + d.piezas.length + d.raices.length + (d.senales || []).length; }
+  /** cómo le fue al proyecto, en 12 períodos iguales entre que empezó y lo último que se hizo: 1 = lo normal para él, más = creció más. Lo de un período alimenta también al que sigue. null = todavía no tiene historia */
+  static ciclos(d: any): number[] {
+    const DIA = 864e5, n = 12, F = [].concat(...d.piezas.map((p: any) => [Date.parse(p.c), Date.parse(p.w)]), (d.senales || []).map((s: any) => Date.parse(s.c || s.f))).filter((x: number) => isFinite(x)), ini = Date.parse(d.inicio || d.creado), fin = Math.max.apply(null, F.concat(Date.parse(d.fin || d.creado))); if (!(fin - ini > 3 * DIA)) return null;
+    const act: number[] = d.actividad && d.actividad.length > 2 ? d.actividad : null, a = Array.from({ length: n }, (_, i) => act ? act[Math.min(act.length - 1, Math.floor(i * act.length / n))] || 0 : F.filter((t) => Math.max(0, Math.min(n - 1, Math.floor((t - ini) / (fin - ini) * n))) == i).length).map((x) => Math.sqrt(x));
+    let r = a.reduce((x, y) => x + y, 0) / n; const R = a.map((x) => r = .5 * r + .5 * x), m = R.reduce((x, y) => x + y, 0) / n || 1, C = R.map((x) => Math.max(.45, Math.min(1.8, .3 + .7 * x / m))); C[0] = 1; return C;   // el tronco no cambia: es la semilla
+  }
   /** el proyecto que es el gomero: el que lo eligió, o el de más vida */
   static gomero(D: any[]): any { let m: any = null; for (const d of D) if (d.porte == "grande") return d; for (const d of D) if (!PORTE[d.porte] && d.piezas.length > 2 && (!m || Vivero.vida(d) > Vivero.vida(m))) m = d; return m; }
   /** le da a cada árbol su individuo y, si ya creció, pone las obras en sus puntas. Antes de levantar el terreno */
   sembrar(T: any[], todos: any[]) {
-    const E = this.especies(), uso: any = {}, pide = (n: string, s: number) => { const e = E[n] || E.arbol || E[Object.keys(E)[0]], k = "" + s; (uso[n] = uso[n] || {})[k] = 1; return { e, i: e.individuo(k, s) }; };
+    const E = this.especies(), uso: any = {}, pide = (n: string, s: number) => { const e = E[n] || E.arbol || E[Object.keys(E)[0]], k = "" + s; (uso[n] = uso[n] || {})[k] = 1; return { e, i: e.individuo(k, s) }; }, conVida = (q: any, d: any) => { if (q.i.ciclos === undefined) q.i.ciclos = Vivero.ciclos(d); return q; };
     let mayor: any = null; for (const o of todos) if (o.d.piezas.length > 2 && (!mayor || Vivero.vida(o.d) > Vivero.vida(mayor))) mayor = o.d;
     for (const o of todos) {   // todos, también los que no están plantados ahora: así no vuelven a crecer
-      const d = o.d, n = PORTE[d.porte] || (d === mayor ? "gomero" : d.piezas.length < 3 ? "arbusto" : "arbol"); d.pf = { n, copa: pide(E[n] ? n : "arbol", d.semilla), raiz: E.raices ? pide("raices", d.semilla) : null, gira: azar(d.semilla * 53 + 9)() * 6.2832, mayor: d === mayor };
+      const d = o.d, n = PORTE[d.porte] || (d === mayor ? "gomero" : d.piezas.length < 3 ? "arbusto" : "arbol"); d.pf = { n, copa: conVida(pide(E[n] ? n : "arbol", d.semilla), d), raiz: E.raices ? pide("raices", d.semilla) : null, gira: azar(d.semilla * 53 + 9)() * 6.2832, mayor: d === mayor };
     }
     for (const n of Object.keys(E)) E[n].soltar(uso[n] || {});
     for (const o of T) this.colgar(o);
