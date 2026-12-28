@@ -719,6 +719,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (gv > 0) { const x = Math.min(1, Math.max(0, Math.abs(m.gira) - .15) / .8); this.girando += (-Math.sign(m.gira) * x * x * gv * Math.PI / 180 - this.girando) * (1 - Math.exp(-dt * (x ? 6 : 14))); if (!x && Math.abs(this.girando) < .01) this.girando = 0; m.giro = this.girando * dt; }
     const r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
     this.viaje = null; this.vuela.altura(dt, m.sube); this.pisar(dt); const alto = this.vuela.va; if (alto) m.avanza -= m.sube; if (this.aguila.llena) { this.aguila.girar(this.girando * dt); m.giro = 0; }   // volando, la palanca derecha sube y baja
+    const vi = this.adentro.vistas.pide; if (vi) { this.adentro.vistas.pide = null; this.ponerMirada(0); this.vuela.poner(vi.va, vi.alza); this.yaw = vi.a - m.mira; const o = r(this.yaw); p.x = vi.x - o[0]; p.z = vi.z - o[1]; this.piso = null; this.pisar(0); this.aguila.soltar(); this.aguila.trae = vi.pl; if (this.tunel) this.tunel.corte(); return; }
     let h = r(this.yaw); if (m.giro) { const n = r(this.yaw + m.giro); p.x += h[0] - n[0]; p.z += h[1] - n[1]; this.yaw += m.giro; h = n; }
     const a = this.yaw + m.mira, v = (this.nave.va ? 1.2 : Math.min(2, this.num("velocidad", 3.2))) * dt; let x = p.x + h[0], z = p.z + h[1];
     if (alto) { const d = this.vuela.paso(dt, m.avanza, m.lado, a); x += d[0]; z += d[1]; } else x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; if (!alto) z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;

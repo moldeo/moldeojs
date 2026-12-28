@@ -22,6 +22,8 @@ export class Vuelo {
   bajar() { if (!this.va) return; this.va = false; this.a(0); }
   /** sin animación: cuando la persona aparece en otro lado */
   posar() { this.va = false; this.alza = this.vx = this.vz = this.vy = 0; this.ida = null; }
+  /** ya en esa altura, sin viaje: una vista guardada */
+  poner(va: boolean, h: number) { this.va = va; this.alza = va ? Math.max(MIN, Math.min(CIELO, h)) : 0; this.vx = this.vz = this.vy = 0; this.ida = null; }
   /** la altura de este cuadro. `sube` = -1 a 1: la persona siempre puede tomar el mando */
   altura(dt: number, sube: number) {
     const i = this.ida; if (i && !(this.va && sube)) { i.u = Math.min(1, i.u + dt / i.T); const s = i.u * i.u * i.u * (i.u * (i.u * 6 - 15) + 10), b = Math.log(i.b + Z); this.alza = i.u >= 1 ? i.b : Math.exp(i.a + (b - i.a) * s) - Z; if (i.u >= 1) this.ida = null; return; }

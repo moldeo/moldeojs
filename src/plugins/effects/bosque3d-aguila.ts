@@ -68,6 +68,10 @@ export class Aguila {
   girar(a: number) { if (this.puesto && a) this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(Y, a)).normalize(); }
   /** la isla que se tiene debajo */
   private debajo(): number { let m = -2, i = 0; const v = new THREE.Vector3(), u = this.aqui(0, 0); this.P.lugares.forEach((p, j) => { const y = v.copy(p).applyQuaternion(this.q).dot(u); if (y > m) { m = y; i = j; } }); return i; }
+  /** cómo está puesto el planeta, para volver a la misma vista (bosque3d-vistas.ts) */
+  foto(): any { return this.puesto ? { q: this.q.toArray(), r: this.rumbo, su: this.su, m: this.movido } : null; }
+  nombre(): string { const o = this.llena && this.P ? this.L[this.debajo()] : null; return o ? o.d.nombre : ""; }
+  trae: any = null;
   /** gira para que la isla `i` quede a (x, z) metros de quien mira */
   private aqui(x: number, z: number): any { const o = this.B.cam.position; return new THREE.Vector3((o.x - this.base.x + x) / RP, this.su, (o.z - this.base.z + z) / RP).normalize(); }   // en qué dirección, desde el centro, queda lo que está a (x, z) metros de quien mira
   private poner(i: number, x: number, z: number, cuanto = 1) { const v = this.P.lugares[i].clone().applyQuaternion(this.q), d = this.aqui(x, z), g = new THREE.Quaternion().setFromUnitVectors(v, d); this.q.premultiply(cuanto < 1 ? new THREE.Quaternion().slerp(g, cuanto) : g).normalize(); }
@@ -80,11 +84,11 @@ export class Aguila {
   // ---------------------------------------------------------------- cada cuadro, con la cabeza ya puesta. `px` = cuánto mide un punto de la imagen a un metro
   cuadro(dt: number, px: number, vr: any, w: number, h: number) {
     const B = this.B, al = B.vuela.alza, ojo = B.cam.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), baja = al < this.antes - 1e-4; this.antes = al; this.ap = [-1, -1];
-    if (al < DESDE - 14 || !this.puede || !B.todos.length) { if (this.puesto) this.soltar(); return; }
+    if (al < DESDE - 14 || !this.puede || !B.todos.length) { if (this.puesto) this.soltar(); this.trae = null; return; }
     if (!this.puesto) {
       const pi = B.escena.entorno.piso; if (pi) pi.grupo.getWorldPosition(this.base); else this.base.copy(ojo); this.su = SUELO; this.lee = 0; this.islas(); this.mostrar(true); this.puesto = true; this.movido = false; this.destino = -1; this.listo = 0; this.P.listas = 0; let m = 1e9, i0 = 0; this.L.forEach((o, i) => { const l = Math.hypot(o.x - ojo.x, o.z - ojo.z); if (l < m) { m = l; i0 = i; } }); if (this.tierra) this.q.copy(this.norte); else this.q.set(0, 0, 0, 1); this.poner(i0, this.L[i0].x - ojo.x, this.L[i0].z - ojo.z);
     }
-    if (al < DESDE + 6) this.rumbo = Math.atan2(-d.x, -d.z);   // hacia dónde mira cuando el planeta empieza a verse: por ahí se corre
+    if (this.trae) { const t = this.trae; this.trae = null; if (Array.isArray(t.q) && t.q.length == 4) { this.q.fromArray(t.q).normalize(); this.rumbo = +t.r || 0; this.su = Math.max(.9, Math.min(1.4, +t.su || 1)); this.movido = !!t.m; this.destino = -1; this.lee = 1; this.antes = al; } } else if (al < DESDE + 6) this.rumbo = Math.atan2(-d.x, -d.z);   // hacia dónde mira cuando el planeta empieza a verse: por ahí se corre
     if (baja && al < 232 && this.movido && this.llena) { const i = this.destino >= 0 ? this.destino : this.debajo(); this.poner(i, -Math.sin(this.rumbo) * 5, -Math.cos(this.rumbo) * 5, 1 - Math.exp(-dt * (this.destino >= 0 ? 5 : 3.5))); }   // la bajada lleva a la isla: queda adelante de quien mira
     if (this.lee < 1 && (!this.tierra || this.costa.value > .5)) { this.lee = 1; this.P.U.uTipo.value = this.P.tipo; const h = this.P.suelo(B.RM.m_Renderer, new THREE.Vector3(0, 1, 0).applyQuaternion(this.q.clone().inverse())); if (h > .9 && h < 1.4) this.su = h; }   // una sola vez por subida, cuando el planeta todavía no se ve
     const P = this.P, antes = this.tapa; if (P.listas) this.listo = Math.min(1, this.listo + dt * 2.5); this.k = Math.min(this.listo, SU(DESDE, HASTA, al)); this.tapa = this.k < 1 ? 0 : SU(CUBRE, TAPA, al); if (antes >= 1 && this.tapa < 1 && baja) this.aterrizar();
