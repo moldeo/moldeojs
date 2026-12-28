@@ -252,7 +252,7 @@ export class BosqueVR {
     if (id == "guardar") { this.decir("Buscando tus cuartos…", 20000, false); llamar(RUTA + "/rooms", {}).then((r) => { this.aviso = null; if (r.rooms.length) this.elige = r.rooms.slice(0, 3); else this.guardarCuarto("g:0"); }, fallo); return; }
     const v = (window as any).moSalidaVR, scan = this.edita ? this.edita.salida() : v && v.escaneo(), cual = +id.slice(2); this.elige = null; if (!scan) { this.decir("No se guardó: el casco todavía no leyó el cuarto"); return; }
     this.decir("Guardando el cuarto…", 60000, false);
-    llamar(RUTA + "/rooms/save", cual ? { scan, room_id: cual } : { scan }).then((r) => { if (this.edita && scan.edited) { this.edita.guardados = this.edita.cambios; v.usarCuarto(scan.planes); } const n = r.room.versions.length; this.decir("Guardado: " + r.room.name + (n > 1 ? " · versión " + n : ""), 5000); }, fallo);
+    llamar(RUTA + "/rooms/save", cual ? { scan, room_id: cual } : { scan }).then((r) => { if (this.edita && scan.edited) { this.edita.guardados = this.edita.cambios; v.usarCuarto(scan.planes); } const n = r.room.versions.length; this.B.estarEn(r.room.lugar); this.decir("Guardado: " + r.room.name + (n > 1 ? " · versión " + n : ""), 5000); }, fallo);
   }
   /** un video no se pierde con un toque: el primero pregunta, el segundo lo tira */
   private duda = ""; private dudaT = 0;
@@ -323,12 +323,13 @@ export class BosqueVR {
 
   // ------------------------------------------------------------ comentar
   private edita: EditaCuarto = null; private avisoSale = false; private busco: any = null;
-  /** al entrar al cuarto propio: si uno guardado y editado es de esta casa, se usa. Sin conexión o sin guardados, queda lo que lee el casco */
+  /** al entrar al cuarto propio: si uno guardado es de esta casa, el cielo pasa a ser el de su dirección; y si está editado, se usa. Sin conexión o sin guardados, queda lo que lee el casco */
   private buscarCuarto(v: any) {
     const s = v.sesion; if (this.busco == s || !this.pagina || !v.hayEscaneo()) return; this.busco = s;
     llamar(RUTA + "/rooms", {}).then(async (r) => {
       for (const c of r.rooms.slice().sort((a: any, b: any) => a.date < b.date ? 1 : -1).slice(0, 5)) {
-        const q = (await llamar(RUTA + "/rooms/open", { room_id: c.id, meshes: false })).room.scan; if (v.sesion != s || this.edita) return; if (q.edited && v.esEste(q.planes)) { v.usarCuarto(q.planes); this.decir("Tu cuarto, como lo editaste", 8000); return; }
+        const q = (await llamar(RUTA + "/rooms/open", { room_id: c.id, meshes: false })).room.scan; if (v.sesion != s || this.edita) return; if (!v.esEste(q.planes)) continue; const cielo = this.B.estarEn(c.lugar) ? "Cielo de " + this.B.lugar.n : "";
+        if (q.edited) { v.usarCuarto(q.planes); this.decir("Tu cuarto, como lo editaste" + (cielo ? " · " + cielo : ""), 8000); } else if (cielo) this.decir(cielo, 5000); return;
       }
     }).catch((e: any) => console.warn("bosque cuarto:", e));
   }

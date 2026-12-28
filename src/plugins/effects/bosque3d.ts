@@ -105,11 +105,16 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   private has(n: string): boolean { const P = this.m_Config && this.m_Config.m_ParamsByName; return !!(P && P[n]); }
   /** lo que la persona movió desde la muñeca (26.806): sólo en esta visita, no se guarda */
+  /** desde dónde se mira el cielo: la casa donde está la persona (FCA 28-dic: «estoy en otra casa»). Se aprende al reconocer el cuarto y queda en este casco; sin eso, `latitud` y `longitud` del .cfg */
+  public lugar: any = (() => { try { return this.lugarBueno(JSON.parse(localStorage.getItem("moBosqueLugar") || "null")); } catch (e) { return null; } })();
+  private lugarBueno(l: any): any { return l && typeof l.lat == "number" && typeof l.lon == "number" && Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180 ? { n: ("" + (l.n || "")).slice(0, 60), lat: l.lat, lon: l.lon } : null; }
+  /** true = cambió */
+  estarEn(l: any): boolean { const q = this.lugarBueno(l); if (!q || JSON.stringify(q) == JSON.stringify(this.lugar)) return false; this.lugar = q; try { localStorage.setItem("moBosqueLugar", JSON.stringify(q)); } catch (e) { /* sin memoria: vale hasta salir */ } return true; }
   public ajuste: any = {};
   /** lo que agrega el micrófono, si está prendido (bosque3d-oido) */
   public oye: any = { viento: 0, luz: 0 };
   private num(n: string, def: number): number {
-    if (this.ajuste[n] !== undefined) return this.ajuste[n];
+    if (this.ajuste[n] !== undefined) return this.ajuste[n]; if (this.lugar && n == "latitud") return this.lugar.lat; if (this.lugar && n == "longitud") return this.lugar.lon;
     if (!this.has(n)) return def;
     try { const v = Number(this.m_Config.Eval(n)); return isNaN(v) ? def : v; } catch (e) { return def; }
   }
