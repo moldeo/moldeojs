@@ -350,14 +350,14 @@ vec3 epoca(float g) { if (uTine < 0.001) return vec3(1.0); float x = clamp(g, 0.
 `;
 /* UN INDIVIDUO de una especie (`especie` 1): el mismo trazo, con su propio recorrido, puesto en metros y mirando al mundo. `uApoya`: raíz, sigue la altura real del terreno · `uRas`: en un cuarto, acostada sobre el piso */
 const ARBOL_VS = SUELO + SOPLO + BRISA + RAIZ + EPOCA + `
-uniform sampler2D tHist; uniform float uPasoH, uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec3 aHilo; varying vec3 v;
+uniform sampler2D tHist; uniform float uPasoH, uFilas, uHaz, uTorsion, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas; uniform vec3 uMadera, tinte; attribute vec4 aEst; attribute vec4 aHilo; varying vec3 v;
 void main() {
   vec4 est = aEst; if (aEst.y > uFilas && aEst.y <= uFilas + uPasoH) est.y = uFilas;   // el último tramo termina en la punta que está creciendo, no fuera de la pantalla (FCA #221: «una línea que siempre apunta al infinito»)
   if (est.y > uFilas) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float a = uTorsion * aEst.y, c = cos(a), d = sin(a), g = uHaz * uAncho * (pow(0.62, aEst.z) + 0.8 * exp(-aEst.y * 26.0));
-  vec3 e = aHilo; float gordo = uCorteza * pow(0.78, aEst.z), an = atan(e.z, e.x), ra = length(e.xz);   // CORTEZA: las hebras van a la superficie y se juntan en costillas; cuanto más fina la rama, menos
+  vec3 e = aHilo.xyz; float gordo = uCorteza * pow(0.78, aEst.z), an = atan(e.z, e.x), ra = length(e.xz);   // CORTEZA: las hebras van a la superficie y se juntan en costillas; cuanto más fina la rama, menos
   if (uCostillas > 0.5) an -= gordo * 0.85 * sin(an * uCostillas) / uCostillas; ra = mix(ra, 0.9 + 0.1 * ra, gordo) * (1.0 + 0.22 * gordo * (uCostillas > 0.5 ? cos(an * uCostillas) : 0.0)); e.x = cos(an) * ra; e.z = sin(an) * ra;
-  g = uHaz * uAncho * (pow(0.7071, aEst.z) + (uApoya > 0.5 ? 0.0 : 0.8 * exp(-aEst.y * 26.0)));   // REGLA DE LEONARDO: al dividirse, el área se conserva; las raíces suman lo mismo que el tronco
+  g = uHaz * uAncho * (pow(0.7071, aEst.z + aHilo.w) + (uApoya > 0.5 ? 0.0 : 0.8 * exp(-aEst.y * 26.0)));   // REGLA DE LEONARDO: al dividirse, el área se conserva; las raíces suman lo mismo que el tronco
   vec3 en = vec3(e.x * c - e.z * d, e.y * 0.25, e.x * d + e.z * c); if (uCopias > 0.5) en = vec3(-sin(aCopia.x) * en.x, en.z, cos(aCopia.x) * en.x);
   vec3 m = raiz(texture2D(tHist, est.xy).xyz * uAncho) + en * g;
   vec2 nr = vec2(e.x * c - e.z * d, e.x * d + e.z * c);
@@ -801,18 +801,22 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** cuántos pasos recuerda (`estela`, 0 = no recuerda) */
   private memoria(): number { return Math.max(0, Math.min(512, Math.round(this.num("estela", 0)))); }
   /** los caminos de todas las hojas, listos para leer una memoria de M pasos. Barajados: con los primeros mil o con los primeros cien se ve el mismo árbol, más o menos tupido */
+  /** cuánto más fina o más gruesa es una rama de lo que le toca por su generación (`laterales`). Lo usan la corteza y las líneas */
+  private corrimiento(): (x: number, ge: number, fr: number) => number {
+    const g = this.gene, pad = (k: number) => g.fj[k] * this.N + g.fi[k]; const lado = Math.max(0, Math.min(1, this.num("laterales", 0))), parte = .5 - .42 * lado, menos = lado ? -Math.log(parte) / Math.LN2 - 1 : 0, mas = lado ? -Math.log(1 - parte) / Math.LN2 - 1 : 0, corre = (x: number, ge: number, fr: number): number => { if (!lado || ge < 1) return 0; if (ge > this.K) return corre(x, this.K, 1); const n = x && g.gb[x] == ge; return n ? corre(pad(x), ge - 1, 1) + menos * Math.min(1, fr / .4) : corre(x, ge - 1, 1) + mas * fr; }; return corre;
+  }
   private hilosDe(M: number, baraja = false): any {
     const N = this.N, N2 = N * N, g = this.gene, pad = (k: number) => g.fj[k] * N + g.fi[k];
     // el reloj de la simulación, igual que STATE_FS: todas las células van por la misma generación ⇒ se sabe de antemano cuándo se divide cada una
     const G: number[] = [], f = Math.fround, inc = f(this.P.inc), lim = f(1 - inc - 1e-4); let ge = 0, ma = 0; for (let i = 0; i < M; i++) { if (i == 0) { ge = 0; ma = inc; } else if (ma >= lim) { ge++; ma = inc; } else ma = f(ma + inc); G.push(ge + ma); }
-    const orden = Array.from({ length: N2 }, (_, k) => k); if (baraja) for (let k = N2 - 1, z = 7; k > 0; k--) { z = (z * 1103515245 + 12345) & 0x7fffffff; const w = (z >> 8) % (k + 1), q = orden[k]; orden[k] = orden[w]; orden[w] = q; }
+    const orden = Array.from({ length: N2 }, (_, k) => k); if (baraja) for (let k = N2 - 1, z = 7; k > 0; k--) { z = (z * 1103515245 + 12345) & 0x7fffffff; const w = (z >> 8) % (k + 1), q = orden[k]; orden[k] = orden[w]; orden[w] = q; } const corre = this.corrimiento();
     const E: number[] = [], H: number[] = [], sal = 3; let a = 0x51A7E; const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
     for (const k of orden) {
       const an = rnd() * 6.2832, ra = Math.sqrt(rnd()), dx = Math.cos(an) * ra, dy = rnd() * 2 - 1, dz = Math.sin(an) * ra, fa = rnd(), col: number[] = []; let q = k;
       for (let i = M - 1; i >= 0; i--) { while (q && g.gb[q] > Math.floor(G[i])) q = pad(q); col[i] = q; }
-      for (let i = 0; i + sal < M; i += sal) for (const j of [i, i + sal]) { E.push((col[j] + .5) / N2, (j + .5) / M, Math.min(this.K, G[j]), fa); H.push(dx, dy, dz); }
+      for (let i = 0; i + sal < M; i += sal) for (const j of [i, i + sal]) { E.push((col[j] + .5) / N2, (j + .5) / M, Math.min(this.K, G[j]), fa); const ge = Math.floor(G[j]); H.push(dx, dy, dz, corre(col[j], ge, G[j] - ge)); }
     }
-    const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(E.length / 4 * 3), 3)); B.setAttribute("aEst", new THREE.BufferAttribute(new Float32Array(E), 4)); B.setAttribute("aHilo", new THREE.BufferAttribute(new Float32Array(H), 3));
+    const B = new THREE.BufferGeometry(); B.setAttribute("position", new THREE.BufferAttribute(new Float32Array(E.length / 4 * 3), 3)); B.setAttribute("aEst", new THREE.BufferAttribute(new Float32Array(E), 4)); B.setAttribute("aHilo", new THREE.BufferAttribute(new Float32Array(H), 4));
     return B;
   }
   /** quién ocupa cada rama en el paso i: una hoja puede colgar de una columna que en ese momento todavía era su antepasado */
@@ -824,7 +828,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     if (F[F.length - 1] != M - 1) F.push(M - 1);
     const A: number[] = [], V: number[] = [], He: number[] = [], hija: { [k: string]: number } = {}, nudo: { [k: string]: number } = {}, visto: { [k: string]: number } = {}, por: number[][] = [], RZ = this.repite.length > 0, lados = (x: number) => RZ ? (x < 2 ? 14 : x < 4 ? 9 : x < 6 ? 5 : 3) : x < 2 ? 44 : x < 4 ? 20 : x < 6 ? 11 : x < 8 ? 6 : 3, u = (q: number) => (q + .5) / N2, w = (i: number) => (i + .5) / M;
     // GROSOR DE LA LATERAL: con `laterales`, al dividirse la que sigue se queda con más área y la del costado con menos; juntas suman lo mismo (Leonardo). Va como corrimiento de la generación: 0 = mitad y mitad
-    const lado = Math.max(0, Math.min(1, this.num("laterales", 0))), parte = .5 - .42 * lado, menos = lado ? -Math.log(parte) / Math.LN2 - 1 : 0, mas = lado ? -Math.log(1 - parte) / Math.LN2 - 1 : 0, corre = (x: number, ge: number, fr: number): number => { if (!lado || ge < 1) return 0; if (ge > this.K) return corre(x, this.K, 1); const n = x && g.gb[x] == ge; return n ? corre(pad(x), ge - 1, 1) + menos * Math.min(1, fr / .4) : corre(x, ge - 1, 1) + mas * fr; };
+    const corre = this.corrimiento();
     for (let k = 1; k < N2; k++) hija[pad(k) + "," + g.gb[k]] = k;   // quién nació de quién en cada división
     for (let k = 0; k < N2; k++) {
       const C: number[] = []; let q = k; for (let h = F.length - 1; h >= 0; h--) { while (q && g.gb[q] > Math.floor(G[F[h]])) q = pad(q); C[h] = q; }
