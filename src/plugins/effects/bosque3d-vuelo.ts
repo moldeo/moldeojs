@@ -16,7 +16,7 @@ export class Vuelo {
   get inclina(): number { const h = this.alza, s = (a: number, b: number) => { const k = Math.max(0, Math.min(1, (h - a) / (b - a))); return k * k * (3 - 2 * k); }; return .12 - .74 * s(0, 9) - .58 * s(12, 42) + .58 * s(74, 135); }
   /** a cuánto sube el águila: que entren el árbol más alto y sus vecinos */
   private get techo(): number { return Math.max(9, Math.min(MAX * .7, Math.max(...this.B.T.map((o: any) => o.A ? o.A.alto : 0)) * 1.7)); }
-  private a(h: number) { const q = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? .01 : 1; this.ida = { a: Math.log(this.alza + Z), b: h, u: 0, T: Math.max(1.6, Math.min(8, Math.abs(Math.log((h + Z) / (this.alza + Z))) * 2.4)) * q }; this.vy = 0; }
+  private a(h: number) { const q = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? .01 : 1; this.ida = { a: Math.log(this.alza + Z), b: h, u: 0, T: Math.max(1.6, Math.min(this.B.enVR ? 14 : 8, Math.abs(Math.log((h + Z) / (this.alza + Z))) * (this.B.enVR ? (h < this.alza ? 3.6 : 3) : 2.4))) * q }; this.vy = 0; }
   /** `planeta`: hasta verlo entero; si no, sobre los árboles */
   subir(planeta = false) { if (!this.B.T.length) return; if (!this.va) this.vx = this.vz = 0; else if (this.lejos == planeta) return; this.va = true; this.a(planeta ? PLANETA : this.techo); }
   bajar() { if (!this.va) return; this.va = false; this.a(0); }
