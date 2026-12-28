@@ -1,5 +1,6 @@
 import * as MO from "moldeojs";
 import * as THREE from "three";
+import { COSTA, costas } from "./planeta-costas";
 /**
  * planeta — PARTÍCULAS FRACTALES SOBRE UNA ESFERA GEODÉSICA (FCA 27-dic-2026: la mirada del águila; de lejos un planeta, y al bajar, más partículas donde se mira).
  * Cada división parte un triángulo en DOS por su base, como una célula: la partícula nueva nace en el medio de sus dos madres y va a su lugar.
@@ -53,7 +54,7 @@ export class Geodesica {
 }
 // ---- el ruido: la misma tabla para la placa y para medir el suelo
 const tabla = () => { const n = 64, v = new Float32Array(n * n), d = new Float32Array(n * n * 4); let s = 20261227; for (let i = 0; i < v.length; i++) { s = (s * 48271) % 2147483647; v[i] = s / 2147483647; } for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = (x + 1) % n, Y = (y + 1) % n; d.set([v[y * n + x], v[y * n + X], v[Y * n + x], v[Y * n + X]], (y * n + x) * 4); } const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
-const TERRENO = (NP: number) => `precision highp float; uniform sampler2D tR; uniform float uTipo, uRel, uRed, uCol; uniform vec4 uP[${NP}]; uniform vec4 uQ[${NP}];
+const TERRENO = (NP: number) => `precision highp float; ${COSTA} uniform sampler2D tR; uniform float uTipo, uRel, uRed, uCol; uniform vec4 uP[${NP}]; uniform vec4 uQ[${NP}];
 /** ruido 3D: x = valor 0..1, yzw = hacia dónde sube */
 vec4 no(vec3 x) { x += 40.0; vec3 i = floor(x), f = x - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), du = 30.0 * f * f * (f * (f - 2.0) + 1.0); vec2 p = i.xy + i.z * vec2(37.0, 17.0), q = p + vec2(37.0, 17.0); vec4 A = texture2D(tR, (mod(p, 64.0) + 0.5) / 64.0), B = texture2D(tR, (mod(q, 64.0) + 0.5) / 64.0);
   float a = A.r, b = A.g, c = A.b, d = A.a, e = B.r, g = B.g, h = B.b, k = B.a, k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
@@ -69,7 +70,7 @@ vec4 altura(vec3 p, float px) {
   vec4 h; if (uTipo > 2.5) { h = 0.12 * crestas(p, 1.7, px, 12); h.x -= 0.02; }
   else if (uTipo > 1.5) h = 0.02 * oct(p, 2.0, px, 12) + crater(p, 2.2, 0.10) + crater(p, 5.0, 0.055) + (px * 14.0 < 1.0 ? crater(p, 13.0, 0.022) : vec4(0.0)) + (px * 40.0 < 1.0 ? crater(p, 37.0, 0.008) : vec4(0.0));
   else { vec4 c;
-    if (uTipo > 0.5) { c = oct(p, 1.6, px, 12); c.x += 0.01; } else { c = vec4(-0.42, 0.0, 0.0, 0.0); for (int i = 0; i < ${NP}; i++) { vec3 d = p - uP[i].xyz; float w = uP[i].w, g = exp(-dot(d, d) / (w * w)); c += vec4(g, -2.0 * g * d / (w * w)) * 0.72; } c += 0.55 * oct(p, 3.1, px, 11); }
+    if (uTipo > 0.5) { if (uCosta > 0.5) { c = 0.42 * costa(p) + 0.16 * oct(p, 9.0, px, 9); } else c = vec4(-0.3, 0.0, 0.0, 0.0); } else { c = vec4(-0.42, 0.0, 0.0, 0.0); for (int i = 0; i < ${NP}; i++) { vec3 d = p - uP[i].xyz; float w = uP[i].w, g = exp(-dot(d, d) / (w * w)); c += vec4(g, -2.0 * g * d / (w * w)) * 0.72; } c += 0.55 * oct(p, 3.1, px, 11); }
     vec4 m = por(suave4(0.03, 0.24, c), crestas(p, 5.0, px, 11)); h = 0.055 * c + 0.075 * m;
     if (uTipo < 0.5) for (int i = 0; i < ${NP}; i++) { vec3 d = p - uP[i].xyz; float w = uP[i].w * 0.42, g = exp(-dot(d, d) / (w * w)) * uQ[i].x; h += vec4(g, -2.0 * g * d / (w * w)) * (0.65 + m.x); } }
   return h * uRel; }
@@ -109,7 +110,7 @@ export class Planeta {
   private I: Uint32Array; private IL: Uint32Array; private n2: Float32Array; private a: any = {}; private M: any[]; private negro: any; private halo: any; private encima: any; private hace: any = null; private enPlaca = 0; private umbral = 1; private otra = false; private k = ""; private ult = V3(9, 9, 9); private ultT = 0; private ojo = V3(0, 0, 3); private medir: any = null;
   constructor(public islas: moIsla[], cabe = 260000) {
     const NP = Math.max(1, islas.length), T = TERRENO(NP), G = this.G = new Geodesica(BASES[0], cabe, cabe * 2), t = tabla();
-    this.U = { tR: { value: t }, uTipo: { value: 0 }, uRel: { value: 1 }, uRed: { value: 1 }, uCol: { value: -1 }, uP: { value: [] }, uQ: { value: [] }, uT: { value: 0 }, uPx: { value: .001 }, uSol: { value: V3(.55, .45, .7).normalize() }, uVer: { value: 0 }, uOjo: { value: this.ojo }, uPunto: { value: 2 }, uK: { value: 1 }, uRe: { value: 1 }, uCada: { value: .008 }, uOrg: { value: 1 }, uCurva: { value: V3(.3, .8, .75) }, uClaro: { value: new THREE.Vector4(0, 1, 0, 0) } };
+    const lc = { value: 0 }; this.U = { tCosta: { value: costas(lc) }, uCosta: lc, tR: { value: t }, uTipo: { value: 0 }, uRel: { value: 1 }, uRed: { value: 1 }, uCol: { value: -1 }, uP: { value: [] }, uQ: { value: [] }, uT: { value: 0 }, uPx: { value: .001 }, uSol: { value: V3(.55, .45, .7).normalize() }, uVer: { value: 0 }, uOjo: { value: this.ojo }, uPunto: { value: 2 }, uK: { value: 1 }, uRe: { value: 1 }, uCada: { value: .008 }, uOrg: { value: 1 }, uCurva: { value: V3(.3, .8, .75) }, uClaro: { value: new THREE.Vector4(0, 1, 0, 0) } };
     this.I = new Uint32Array(G.maxT * 3); this.IL = new Uint32Array(G.maxT * 3); this.n2 = new Float32Array(G.maxV * 2);
     const din = (x: any) => { x.setUsage(THREE.DynamicDrawUsage); return x; }, AB = din(new THREE.InterleavedBuffer(G.M, 6)), A: any = this.a = { P: din(new THREE.BufferAttribute(G.P, 3)), N: din(new THREE.BufferAttribute(this.n2, 2)), AB, i: [this.I, this.IL, new Uint32Array(G.maxV)].map((x) => din(new THREE.BufferAttribute(x, 1))) };
     const con = (i: any) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", A.P); g.setAttribute("n", A.N); g.setAttribute("A", new THREE.InterleavedBufferAttribute(AB, 3, 0)); g.setAttribute("B", new THREE.InterleavedBufferAttribute(AB, 3, 3)); g.setIndex(i); g.setDrawRange(0, 0); return g; };
