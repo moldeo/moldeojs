@@ -25,8 +25,11 @@ export class Vivero {
   }
   /** en el casco, cada cuántos cuadros se rehace el mapa de sombras: más espaciado si no llega */
   cadaSombra(): number { return this.justo ? 9 : this.calidad < .7 ? 4 : 2; }
+  /** RAÍCES FIJAS (FCA #222: «las raíces crecen mientras me acerco… no me está agregando demasiado… si me acerco y sigue así, está todo bien»): siempre el mismo detalle, de cerca y de lejos, y aunque el casco no llegue */
+  finoRaiz = 2;
   /** cuán fina la corteza según la distancia (0 = con las ramitas, 3 de cada 4 triángulos). Si el casco no llega, las ramitas se dibujan desde más cerca; 1 m de margen para que no parpadeen */
   private corteza(m: any, l: number): number {
+    if (m.o.material.uniforms.uApoya.value > .5) return this.finoRaiz;
     const k = (this.calidad - .35) / .65, a = 6 + 8 * k, b = 14 + 8 * k, c = 20 + 8 * k, v = m.fino === undefined ? -1 : m.fino; m.fino = l < a + (v == 0 ? 1 : 0) ? 0 : l < b + (v == 0 || v == 1 ? 1 : 0) ? 1 : l < c + (v >= 0 && v < 3 ? 1 : 0) ? 2 : 3; return m.fino;
   }
   constructor(private escena: any) {}
