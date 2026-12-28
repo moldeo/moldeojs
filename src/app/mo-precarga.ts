@@ -5,8 +5,8 @@
  * 0,18 s por pedido son ~4,5 s de espera con el procesador ocioso. Acá, al llegar el .mol, se piden las .cfg que nombra
  * de a MO_PRECARGA_JUNTAS y quedan en memoria; el orden de inicio NO cambia, sólo encuentra el texto ya bajado.
  *
- * APAGADA salvo que la URL del player traiga `precarga=1`: hay proyectos cuyo arranque depende de la demora de la red (con la
- * precarga, Bosque_Forest, L10_Bajorrelieve y L11_Memoria se ven distintos). Encenderla sólo donde se comparó el dibujo.
+ * APAGADA salvo que la URL del player traiga `precarga=1`: hay proyectos cuyo arranque depende de la demora de la red.
+ * Encenderla donde se comparó el dibujo ya terminado (hay escenas que crecen: una foto temprana parece distinta).
  *
  * - De a cuatro: el server corta a 16 pedidos simultáneos por visitante (429) y las imágenes no se reintentan. De a seis, dos
  *   personas con la misma conexión perdían imágenes; de a cuatro no, y tarda lo mismo (medido 27-dic-2026).
