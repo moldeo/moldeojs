@@ -40,10 +40,12 @@ export class Transito {
   }
   /** en el realista de día los planetas no se ven, y lo que no se ve no se señala */
   private seVe(n: string, d: number[]): boolean { const C = this.B.cielo; return !!C && C.malla.visible && C.ver > .3 && !!d && (d[1] > -.01 || ESPACIO.value > .5) && (n == "sol" || n == "luna" || this.B.num("planetas", 1) > .05 && C.aLaVista() > .3); }
+  /** desde la altura, la Tierra puede estar adelante */
+  private tapado(v: any): boolean { const A = this.B.aguila, g = A && A.k > .5 && A.grupo; if (!g) return false; const c = g.position.clone().sub(this.B.cam.position), b = c.dot(v); return b > 0 && c.lengthSq() - b * b < g.scale.x * g.scale.x; }
   private lista(): any[] { const C = this.B.cielo; if (!C || !C.ahora) return this.L = []; const k = "" + Math.round(C.ms / 60000); if (k != this.clave) { this.clave = k; this.hecha = ""; this.L = transitos(C.ms, C.ahora); } const P = C.planetas.estado(); this.L[0].dir = C.ahora.sol; this.L[1].dir = C.ahora.luna; for (const o of this.L) for (const p of P) if (p.n == o.n) o.dir = p.dir; return this.L; }
   private mundo(d: number[]): any { return new THREE.Vector3(d[0], d[1], d[2]).applyQuaternion(this.B.cielo.malla.quaternion); }
   /** ¿qué astro hay en esa dirección? */
-  apuntar(hacia: any): string { let m = .055, r = ""; for (const o of this.lista()) if (this.seVe(o.n, o.dir)) { const g = this.mundo(o.dir).angleTo(hacia); if (g < m) { m = g; r = o.n; } } return r; }
+  apuntar(hacia: any): string { let m = .055, r = ""; for (const o of this.lista()) if (this.seVe(o.n, o.dir)) { const v = this.mundo(o.dir), g = v.angleTo(hacia); if (g < m && !this.tapado(v)) { m = g; r = o.n; } } return r; }
   tocar(n: string) { this.fijo = this.fijo == n ? "" : n; this.hecha = ""; }
   soltar() { this.fijo = this.es = ""; this.ve = 0; this.ficha.visible = this.arcos.visible = false; }
   /** cada cuadro. `n` = el que se señala ahora, o "" · `ojo` = desde dónde se mira */

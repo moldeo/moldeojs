@@ -13,6 +13,8 @@ export class Aguila {
   P: Planeta = null; private B: any; private L: any[] = []; private grupo: any = null; private nombres: any[] = []; private caja: HTMLElement = null; private claveI = ""; private hay = false; private zona = false; private ocultos: any[] = []; private listo = 0;
   /** cuánto planeta se ve debajo, de 0 a 1 */ k = 0; /** cuánto cubre al bosque, de 0 a 1 */ tapa = 0; /** a qué isla apunta cada mano */ ap = [-1, -1]; destino = -1; movido = false;
   private q = new THREE.Quaternion(); private T = new THREE.Quaternion(); private c = new THREE.Vector3(); private R = 1; private puesto = false; private rumbo = 0; private antes = 0;
+  /** EL RELIEVE ES EL PLANETA (FCA 28-dic, #223): el bosque está apoyado en un punto de la esfera y ahí se queda; quien vuela se mueve sobre los dos a la vez. `base` = dónde se apoya, en el bosque · `su` = a cuántos radios está el suelo ahí */
+  private base = new THREE.Vector3(); private su = SUELO; private lee = 0;
   constructor(B: any) { this.B = B; }
   get puede(): boolean { return this.B.num("aguila", 0) > .5; }
   /** el planeta tapa todo: el bosque no hace falta dibujarlo */
@@ -61,16 +63,17 @@ export class Aguila {
   /** el árbol `o` del bosque, si tiene isla */
   irA(o: any) { this.ir(this.L.indexOf(o)); }
   /** se avanzó (x, z) metros: la tierra pasa por debajo */
-  mover(x: number, z: number) { if (!this.puesto || !(x || z)) return; if (this.llena) { this.movido = true; this.destino = -1; } this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), x / RP)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -z / RP)).normalize(); }
+  mover(x: number, z: number) { if (!this.puesto || !(x || z) || !this.llena) return; if (this.llena) { this.movido = true; this.destino = -1; } this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), x / RP)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -z / RP)).normalize(); }
   /** el planeta gira sobre el punto que se tiene debajo */
   girar(a: number) { if (this.puesto && a) this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(Y, a)).normalize(); }
   /** la isla que se tiene debajo */
-  private debajo(): number { let m = -2, i = 0; const v = new THREE.Vector3(); this.P.lugares.forEach((p, j) => { const y = v.copy(p).applyQuaternion(this.q).y; if (y > m) { m = y; i = j; } }); return i; }
+  private debajo(): number { let m = -2, i = 0; const v = new THREE.Vector3(), u = this.aqui(0, 0); this.P.lugares.forEach((p, j) => { const y = v.copy(p).applyQuaternion(this.q).dot(u); if (y > m) { m = y; i = j; } }); return i; }
   /** gira para que la isla `i` quede a (x, z) metros de quien mira */
-  private poner(i: number, x: number, z: number, cuanto = 1) { const v = this.P.lugares[i].clone().applyQuaternion(this.q), d = new THREE.Vector3(x / RP, 1, z / RP).normalize(), g = new THREE.Quaternion().setFromUnitVectors(v, d); this.q.premultiply(cuanto < 1 ? new THREE.Quaternion().slerp(g, cuanto) : g).normalize(); }
+  private aqui(x: number, z: number): any { const o = this.B.cam.position; return new THREE.Vector3((o.x - this.base.x + x) / RP, this.su, (o.z - this.base.z + z) / RP).normalize(); }   // en qué dirección, desde el centro, queda lo que está a (x, z) metros de quien mira
+  private poner(i: number, x: number, z: number, cuanto = 1) { const v = this.P.lugares[i].clone().applyQuaternion(this.q), d = this.aqui(x, z), g = new THREE.Quaternion().setFromUnitVectors(v, d); this.q.premultiply(cuanto < 1 ? new THREE.Quaternion().slerp(g, cuanto) : g).normalize(); }
   /** el bosque vuelve a verse: la persona está sobre el árbol de la isla que tiene debajo */
   private aterrizar() {
-    if (!this.movido) return; const B = this.B, i = this.destino >= 0 ? this.destino : this.debajo(), o = this.L[i], v = this.P.lugares[i].clone().applyQuaternion(this.q), ojo = B.cam.position; if (!o || !o.A) return; let x = v.x * RP, z = v.z * RP; const l = Math.hypot(x, z), t = 9; if (l > t) { x *= t / l; z *= t / l; }
+    if (!this.movido) return; const B = this.B, i = this.destino >= 0 ? this.destino : this.debajo(), o = this.L[i], v = this.P.lugares[i].clone().applyQuaternion(this.q), ojo = B.cam.position; if (!o || !o.A) return; const u = this.su * RP / Math.max(.2, v.y); let x = v.x * u + this.base.x - ojo.x, z = v.z * u + this.base.z - ojo.z; const l = Math.hypot(x, z), t = 9; if (l > t) { x *= t / l; z *= t / l; }
     B.pos.x += o.x - x - ojo.x; B.pos.z += o.z - z - ojo.z; B.viaje = B.vuelo = null; this.poner(i, x, z); this.movido = false; this.destino = -1;
   }
 
@@ -79,21 +82,22 @@ export class Aguila {
     const B = this.B, al = B.vuela.alza, ojo = B.cam.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), baja = al < this.antes - 1e-4; this.antes = al; this.ap = [-1, -1];
     if (al < DESDE - 14 || !this.puede || !B.todos.length) { if (this.puesto) this.soltar(); return; }
     if (!this.puesto) {
-      this.islas(); this.mostrar(true); this.puesto = true; this.movido = false; this.destino = -1; this.listo = 0; this.P.listas = 0; let m = 1e9, i0 = 0; this.L.forEach((o, i) => { const l = Math.hypot(o.x - ojo.x, o.z - ojo.z); if (l < m) { m = l; i0 = i; } }); if (this.tierra) this.q.copy(this.norte); else this.q.set(0, 0, 0, 1); this.poner(i0, this.L[i0].x - ojo.x, this.L[i0].z - ojo.z);
+      const pi = B.escena.entorno.piso; if (pi) pi.grupo.getWorldPosition(this.base); else this.base.copy(ojo); this.su = SUELO; this.lee = 0; this.islas(); this.mostrar(true); this.puesto = true; this.movido = false; this.destino = -1; this.listo = 0; this.P.listas = 0; let m = 1e9, i0 = 0; this.L.forEach((o, i) => { const l = Math.hypot(o.x - ojo.x, o.z - ojo.z); if (l < m) { m = l; i0 = i; } }); if (this.tierra) this.q.copy(this.norte); else this.q.set(0, 0, 0, 1); this.poner(i0, this.L[i0].x - ojo.x, this.L[i0].z - ojo.z);
     }
     if (al < DESDE + 6) this.rumbo = Math.atan2(-d.x, -d.z);   // hacia dónde mira cuando el planeta empieza a verse: por ahí se corre
     if (baja && al < 232 && this.movido && this.llena) { const i = this.destino >= 0 ? this.destino : this.debajo(); this.poner(i, -Math.sin(this.rumbo) * 5, -Math.cos(this.rumbo) * 5, 1 - Math.exp(-dt * (this.destino >= 0 ? 5 : 3.5))); }   // la bajada lleva a la isla: queda adelante de quien mira
+    if (this.lee < 1 && (!this.tierra || this.costa.value > .5)) { this.lee = 1; this.P.U.uTipo.value = this.P.tipo; const h = this.P.suelo(B.RM.m_Renderer, new THREE.Vector3(0, 1, 0).applyQuaternion(this.q.clone().inverse())); if (h > .9 && h < 1.4) this.su = h; }   // una sola vez por subida, cuando el planeta todavía no se ve
     const P = this.P, antes = this.tapa; if (P.listas) this.listo = Math.min(1, this.listo + dt * 2.5); this.k = Math.min(this.listo, SU(DESDE, HASTA, al)); this.tapa = this.k < 1 ? 0 : SU(CUBRE, TAPA, al); if (antes >= 1 && this.tapa < 1 && baja) this.aterrizar();
     // dónde está: abajo y, cuanto más alto, más adelante
-    const incl = (vr ? 1.15 : .95) * SU(TAPA, 205, al), D = RP * SUELO + al, f = vr ? 1 : Math.min(1, 60 / D); this.T.setFromAxisAngle(new THREE.Vector3(Math.cos(this.rumbo), 0, -Math.sin(this.rumbo)), incl); const arriba = Y.clone().applyQuaternion(this.T), O = this.T.clone().multiply(this.q), s = this.R = RP * f, G = this.grupo;
-    this.c.copy(ojo).addScaledVector(arriba, -D * f); G.position.copy(this.c); G.quaternion.copy(O); G.scale.setScalar(s); G.updateMatrixWorld(true); const inv = O.clone().inverse(), o = ojo.clone().sub(this.c).divideScalar(s).applyQuaternion(inv);
-    P.dibujo = Math.max(0, Math.min(2, Math.round(B.num("aguila_dibujo", 0)))); P.U.uPunto.value = 3; const E = B.escena.entorno, so = E.sol.dir.value; const sol = this.tierra && B.cielo && B.cielo.ahora ? B.cielo.ahora.sol : null; if (sol) P.U.uSol.value.fromArray(sol).applyQuaternion(this.norte.clone().inverse()); else P.U.uSol.value.copy(so).applyQuaternion(inv).normalize(); P.cuadro(o, px * (vr ? 1.6 : 1), Math.max(.05, al / RP), SUELO, B.un.t.value); P.debajo(this.k, this.tapa); this.vestir(o); P.alrededor(o, 100 / s, SU(70, 190, al));
+    const incl = (vr ? 1.15 : .95) * SU(TAPA, 205, al), D = RP * this.su + al, f = vr ? 1 : Math.min(1, 60 / D); this.T.setFromAxisAngle(new THREE.Vector3(Math.cos(this.rumbo), 0, -Math.sin(this.rumbo)), incl); const arriba = Y.clone().applyQuaternion(this.T), O = this.T.clone().multiply(this.q), s = this.R = RP * f, G = this.grupo;
+    this.c.set(this.base.x - ojo.x, 0, this.base.z - ojo.z).applyQuaternion(this.T).multiplyScalar(f).add(ojo).addScaledVector(arriba, -D * f); G.position.copy(this.c); G.quaternion.copy(O); G.scale.setScalar(s); G.updateMatrixWorld(true); const inv = O.clone().inverse(), o = ojo.clone().sub(this.c).divideScalar(s).applyQuaternion(inv);
+    P.dibujo = Math.max(0, Math.min(2, Math.round(B.num("aguila_dibujo", 0)))); P.U.uPunto.value = 3; const E = B.escena.entorno, so = E.sol.dir.value; const sol = this.tierra && B.cielo && B.cielo.ahora ? B.cielo.ahora.sol : null; if (sol) P.U.uSol.value.fromArray(sol).applyQuaternion(this.norte.clone().inverse()); else P.U.uSol.value.copy(so).applyQuaternion(inv).normalize(); P.cuadro(o, px * (vr ? 1.6 : 1), Math.max(.05, al / RP), this.su, B.un.t.value); P.debajo(this.k, this.tapa); this.vestir(o); P.alrededor(o, 100 / s, SU(70, 190, al));
     if (B.cielo) { const g = B.cielo.malla.quaternion.set(0, 0, 0, 1); if (this.tierra) g.slerp(O.clone().multiply(this.norte.clone().inverse()), this.espacio); }   // el cielo gira con la Tierra: el sol que se ve es el que la ilumina
     if (vr && this.tapa > .5) vr.nota = "planeta"; this.rotular(vr, w, h, O, al);
   }
   /** con qué se dibuja el planeta: lo mismo que el piso del bosque, y sin repetir el pedazo que el bosque ya dibuja */
   private vestir(ojo: any) {
-    const B = this.B, U = this.P.U, s = B.escena.entorno.piso, G = s && s.grupo; U.uRe.value = Math.max(0, Math.min(1, B.num("realista", 0))); B.escena.entorno.funde.value = this.k; if (!s) { U.uClaro.value.w = 0; return; }
+    const B = this.B, U = this.P.U, s = B.escena.entorno.piso, G = s && s.grupo; U.uRe.value = Math.max(0, Math.min(1, B.num("realista", 0))); B.escena.entorno.funde.value = this.k; if (B.escena.entorno.comba) B.escena.entorno.comba.value = this.k / (RP * this.su); U.uVerde.value = this.llena ? 0 : 1 - this.tapa; if (!s) { U.uClaro.value.w = 0; return; }
     U.uCurva.value.set(s.U.uColor.value.r, s.U.uColor.value.g, s.U.uColor.value.b); U.uOrg.value = s.U.uOrg.value; U.uCada.value = Math.max(.35, s.U.uCada.value) / RP;
     const q = this.grupo.quaternion.clone().inverse(), v = new THREE.Vector3(); G.getWorldPosition(v); v.sub(B.cam.position).divideScalar(RP).applyQuaternion(q).add(ojo).normalize(); U.uClaro.value.set(v.x, v.y, v.z, this.llena ? 0 : s.U.uAncho.value / 2 / RP);   // en radios, desde el centro del planeta
   }
@@ -112,7 +116,7 @@ export class Aguila {
   /** cuánto cielo de espacio, de 0 a 1 */
   get espacio(): number { return this.puesto ? SU(62, 170, this.B.vuela.alza) * (this.k > 0 ? 1 : 0) : 0; }
   /** se volvió al suelo, o se fue a otro lado: no queda nada */
-  soltar() { this.B.escena.entorno.funde.value = 0; if (this.B.cielo) this.B.cielo.malla.quaternion.set(0, 0, 0, 1); this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.grupo) this.mostrar(false); }
+  soltar() { this.B.escena.entorno.funde.value = 0; if (this.B.escena.entorno.comba) this.B.escena.entorno.comba.value = 0; if (this.B.cielo) this.B.cielo.malla.quaternion.set(0, 0, 0, 1); this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.grupo) this.mostrar(false); }
   /** lo último antes de dibujar: con el planeta entero, el bosque no se dibuja; al cuadro siguiente se le devuelve lo que tenía */
   esconder(deja: any[]) { if (!this.llena) return; for (const x of this.B.Scene.children) if (x != this.grupo && x.name != "isla" && x.name != "cielo" && deja.indexOf(x) < 0 && x.visible) { x.visible = false; this.ocultos.push(x); } }
   devolver() { for (const x of this.ocultos) x.visible = true; this.ocultos.length = 0; }

@@ -276,7 +276,8 @@ export function pfMemoria(px: ArrayLike<number>, N: number): Float32Array {
 
 /* EN UNA ESCENA (param `escena`, ver mo-escena.ts): x,y de la partícula = plano del suelo; altura = textura con nombre (`altura_de`). Cada hilo madre-hija va partido celda por celda para apoyarse en el terreno */
 const SUELO = `
-uniform sampler2D tMotion, tState, tRel; uniform float uAncho, uRelOn, uRelAncho, niebla, t, uLuzE, fino, uPie; uniform vec2 uBase; uniform vec3 uColor;
+uniform sampler2D tMotion, tState, tRel; uniform float uAncho, uRelOn, uRelAncho, niebla, t, uLuzE, fino, uPie; uniform vec2 uBase; uniform vec3 uColor; uniform float uComba;
+float comba(vec2 p) { float r = length(p), k = min(0.9, r * uComba); return uComba > 0.0 ? (1.0 - sqrt(1.0 - k * k)) / uComba * smoothstep(9.0, 26.0, r) : 0.0; }   // desde la altura, el piso sigue la curva del planeta (bosque3d-aguila.ts); al lado de los árboles, nada
 float rel(vec2 u) { if (uRelOn < 0.5) return 0.0; u = (u * uAncho / uRelAncho + 0.5) * 256.0 - 0.5; vec2 i = floor(u), f = u - i; i = (i + 0.5) / 256.0; vec2 e = vec2(1.0 / 256.0, 0.0);
   return mix(mix(texture2D(tRel, i).r, texture2D(tRel, i + e.xy).r, f.x), mix(texture2D(tRel, i + e.yx).r, texture2D(tRel, i + e.xx).r, f.x), f.y); }
 `;
@@ -285,14 +286,14 @@ attribute vec2 aCell, aPad; attribute float aT, aGen; varying vec3 v;
 void main() {
   if (texture2D(tState, aCell).b < 0.5) { v = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 m = mix(texture2D(tMotion, aCell).xyz, texture2D(tMotion, aPad).xyz, aT); vec2 p = m.xy;
-  vec4 q = modelViewMatrix * (uPie > 0.5 ? vec4(m.x * uAncho, m.y * uAncho + rel(uBase / uAncho), m.z * uAncho, 1.0) : vec4(p.x * uAncho, rel(p) + 0.02, -p.y * uAncho, 1.0));
+  vec4 q = modelViewMatrix * (uPie > 0.5 ? vec4(m.x * uAncho, m.y * uAncho + rel(uBase / uAncho), m.z * uAncho, 1.0) : vec4(p.x * uAncho, rel(p) + 0.02 - comba(p * uAncho), -p.y * uAncho, 1.0));
   float r = uPie > 0.5 ? 0.0 : length(p) * 2.0, s = fract(aGen - t * 0.05), luz = mix(1.0, 0.5, aGen) + 1.2 * smoothstep(0.94, 1.0, s);   // las primeras generaciones, más claras; una luz baja por el linaje con la savia
   v = uColor * luz * uLuzE * fino * (1.0 - smoothstep(0.78, 1.0, r)) * exp(-max(0.0, -q.z * 1.3 - 6.0) * niebla);
   gl_Position = projectionMatrix * q;
 }`;
 /* el terreno, invisible: sólo escribe profundidad, para que una loma tape lo que tiene atrás */
 const TAPA_VS = SUELO + `
-void main() { vec2 p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x * uAncho, rel(p) - 0.06, -p.y * uAncho, 1.0); }`;
+void main() { vec2 p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x * uAncho, rel(p) - 0.06 - comba(p * uAncho), -p.y * uAncho, 1.0); }`;
 
 /* ESTELA: el trazo es la MEMORIA DEL RECORRIDO (FCA 26-dic: «¿es compatible lo de los trazos?»). tHist = una columna por partícula, una fila por paso.
    Una hija nace donde estaba su madre ⇒ el camino completo de una hoja es el de sus antepasados y después el propio: `aCol` ya trae qué antepasado es cada tramo. Muchos caminos juntos son un tronco; al dividirse, ramas */
@@ -376,7 +377,7 @@ void main() {
    uOrg 0 = curva de plano · 1 = orgánica: el nivel ondula, la línea engorda, afina y se corta */
 const PIEL_VS = SUELO + `
 varying vec2 w; varying float z;
-void main() { vec2 p = position.xy; w = p; vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.01, -p.y * uAncho, 1.0); z = -q.z; gl_Position = projectionMatrix * q; }`;
+void main() { vec2 p = position.xy; w = p; vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.01 - comba(p * uAncho), -p.y * uAncho, 1.0); z = -q.z; gl_Position = projectionMatrix * q; }`;
 const PIEL_FS = `precision highp float;` + SUELO + `
 uniform float uCurvas, uCada, uOrg, uFunde; varying vec2 w; varying float z;
 uniform sampler2D tRuido;
@@ -445,7 +446,7 @@ void main() {
 }`;
 const TIERRA_VS = TIERRA_COMUN + `
 varying vec2 w; varying float z;
-void main() { vec2 p = position.xy; w = p; vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.012, -p.y * uAncho, 1.0); z = -q.z; gl_Position = projectionMatrix * q; }`;
+void main() { vec2 p = position.xy; w = p; vec4 q = modelViewMatrix * vec4(p.x * uAncho, rel(p) + 0.012 - comba(p * uAncho), -p.y * uAncho, 1.0); z = -q.z; gl_Position = projectionMatrix * q; }`;
 const TIERRA_FS = `precision highp float;` + TIERRA_COMUN + `
 varying vec2 w; varying float z; uniform float uFunde;   // con el planeta debajo, el borde no va al horizonte: se vuelve transparente
 void main() {
@@ -454,7 +455,7 @@ void main() {
   vec3 pasto = verde(x) * (0.55 + 0.45 * mix(c, 0.5, lejos) + 0.5 * fi), piedra = mix(vec3(0.12, 0.125, 0.14), vec3(0.27, 0.26, 0.25), v * 0.6 + b * 0.4) * (0.65 + 0.3 * mix(c, 0.5, lejos) + 0.4 * fi) * (1.0 - 0.75 * smoothstep(0.90, 1.0, gr)) * (1.0 - 0.5 * smoothstep(0.88, 1.0, gf) * (1.0 - lejos));
   float se = senda(w, x); vec3 barro = mix(vec3(0.150, 0.105, 0.065), vec3(0.260, 0.195, 0.130), 0.55 * b + 0.45 * a) * (0.60 + 0.35 * mix(c, 0.5, lejos) + 0.4 * fi); k *= 1.0 - 0.6 * se; pasto = mix(pasto, barro, se);
   vec2 sS = aCual(sombra(vec3(x.x, rel(w), -x.y))); vec3 col = mix(pasto, piedra, k) * (uAmbiente * (0.6 + 0.4 * n.y) + uLunaCol * sS.y * max(0.0, dot(n, uLunaDir)) + uSolCol * sS.x * max(0.0, dot(n, uSolDir)));
-  float r = length(w) * 2.0; gl_FragColor = vec4(mix(uHorizonte, col, mix(exp(-max(0.0, z * 0.8 - 6.0) * niebla) * (1.0 - smoothstep(0.7, 1.0, r)), 1.0, uFunde)), uReal * (1.0 - smoothstep(0.86, 0.99, r)) * (1.0 - uFunde * smoothstep(0.45, 0.95, r + 0.16 * (a - 0.5))));
+  float r = length(w) * 2.0; gl_FragColor = vec4(mix(uHorizonte, col, mix(exp(-max(0.0, z * 0.8 - 6.0) * niebla) * (1.0 - smoothstep(0.7, 1.0, r)), 1.0, uFunde)), uReal * (1.0 - smoothstep(0.86, 0.99, r)) * (1.0 - uFunde * smoothstep(0.42, 0.80, r + 0.16 * (a - 0.5))));
 }`;
 /* las matas: cada hoja es un triángulo. Siempre las mismas en el mismo lugar del suelo; se dibujan las que caen cerca de quien mira */
 const PASTO_VS = TIERRA_COMUN + BRISA_PASTO + `
@@ -465,7 +466,7 @@ void main() {
   float alto = (0.04 + 0.10 * aHoja.z) * (0.25 + 1.3 * ru(p * 0.8 + 5.0)) * (1.0 - smoothstep(3.5, 6.4, d)) * step(k, 0.35 + 0.3 * aHoja.z) * step(0.5, uReal) * step(length(u), 0.4) * (1.0 - senda(u, p));
   if (alto < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float a = aHoja.w * 6.2832; vec2 dir = vec2(cos(a), sin(a)), q = p + dir * aLado.x * (0.004 + 0.0014 * d); float h = aLado.y; vec2 dobla = (vec2(-dir.y, dir.x) * 0.45 + sopla(p, t)) * alto * h * h;
-  vec4 e = modelViewMatrix * vec4(q.x + dobla.x, rel(u) + 0.005 + alto * h, -(q.y + dobla.y), 1.0);
+  vec4 e = modelViewMatrix * vec4(q.x + dobla.x, rel(u) + 0.005 + alto * h - comba(p), -(q.y + dobla.y), 1.0);
   vec2 sS = aCual(sombraV(vec3(p.x, rel(u) + alto * h, -p.y)));
   v = verde(p) * (uAmbiente * 0.62 + (uLunaCol * sS.y * max(0.15, uLunaDir.y) + uSolCol * sS.x * max(0.15, uSolDir.y)) * 0.80) * mix(0.95, 1.9 + 1.1 * aHoja.z, h) * mix(vec3(1.0), vec3(1.15, 1.05, 0.85), aHoja.w) * exp(-max(0.0, -e.z * 0.8 - 6.0) * niebla) * smoothstep(0.5, 1.0, uReal); gl_Position = projectionMatrix * e;
 }`;
@@ -950,7 +951,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const L = new THREE.BufferGeometry(), at = (n: string, a: number[], k: number) => L.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); at("position", new Array(T.length * 3).fill(0), 3); at("aCell", C, 2); at("aPad", D, 2); at("aT", T, 1); at("aGen", G, 1);
     const hilos = new THREE.LineSegments(L, new THREE.ShaderMaterial({ vertexShader: SUELO_VS, fragmentShader: "varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}", uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })), tapa = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 96, 96), new THREE.ShaderMaterial({ vertexShader: TAPA_VS, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: this.uE, colorWrite: false, transparent: true, side: THREE.DoubleSide }));
     if (!pie && this.has("curvas")) {
-      Object.assign(this.uE, { uCurvas: { value: 0 }, uFunde: e.funde || (e.funde = { value: 0 }), uCada: { value: .2 }, uOrg: { value: 0 }, tRuido: { value: texturaRuido() } });
+      Object.assign(this.uE, { uCurvas: { value: 0 }, uFunde: e.funde || (e.funde = { value: 0 }), uComba: e.comba || (e.comba = { value: 0 }), uCada: { value: .2 }, uOrg: { value: 0 }, tRuido: { value: texturaRuido() } });
       this.piel = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1, 128, 128), new THREE.ShaderMaterial({ vertexShader: PIEL_VS, fragmentShader: PIEL_FS, uniforms: this.uE, extensions: { derivatives: true } as any, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.piel.frustumCulled = false; this.piel.renderOrder = -11;
       Object.assign(this.uE, { uReal: { value: 0 }, uRoca: { value: .4 }, uSenda: { value: 0 }, tSenda: { value: null }, uLunaDir: e.luna.dir, uLunaCol: e.luna.col, uSolDir: e.sol.dir, uSolCol: e.sol.col, uAmbiente: e.ambiente, uHorizonte: e.horizonte }, this.enEsc.sombra.U);
       const tierra = new THREE.Mesh(this.piel.geometry, new THREE.ShaderMaterial({ vertexShader: TIERRA_VS, fragmentShader: TIERRA_FS, uniforms: this.uE, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide })); tierra.renderOrder = -19;
