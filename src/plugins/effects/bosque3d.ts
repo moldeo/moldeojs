@@ -337,7 +337,7 @@ export class moEffectBosque3d extends MO.moEffect {
       const G: any = {};
       for (const s of o.d.senales || []) {
         const pz = s.pieza !== undefined && o.A.ramas.find((x: any) => x.id == s.pieza), rz = s.raiz !== undefined && o.A.raices.find((x: any) => x.id == s.raiz), e = pz || rz, k = pz ? "p" + s.pieza : rz ? "r" + s.raiz : "x";
-        const y = e ? e.punta : [.5, o.A.brote ? .5 : 1.1, .5]; (G[k] = G[k] || { L: [], x: o.x + y[0], y: pz ? o.y + y[1] + .12 : Math.max(this.alto(o.x + y[0], o.z + y[2]) + .22, o.y + y[1]), z: o.z + y[2], tarea: !!rz }).L.push(s);
+        const y = e ? e.punta : [.5, o.A.brote ? .5 : 1.1, .5]; (G[k] = G[k] || { L: [], x: o.x + y[0], y: pz ? o.y + y[1] + .12 : Math.max(this.alto(o.x + y[0], o.z + y[2]) + .22, o.y + y[1]), z: o.z + y[2], tarea: !!rz, k: pz ? pz.k : -1, id: s.pieza }).L.push(s);
       }
       Object.keys(G).forEach((k, i) => {
         const q = G[k], L: any[] = q.L, sin = L.filter((s) => !s.atendida).length, hu = Math.min(1, L.reduce((a, s) => a + perfume(s, hoy), 0) / 4), largo = L.reduce((a, s) => a + (s.largo || 60), 0);
@@ -346,7 +346,7 @@ export class moEffectBosque3d extends MO.moEffect {
         const F: any = new THREE.LineSegments(this.geo({ position: [flor(o.d.semilla * 7 + i, q.tarea ? 4 : 5).pos, 3] }), mf), n = Math.round(6 + 34 * hu), r = azar(o.d.semilla + i * 91), P: number[] = [], K: number[] = [];
         for (let j = 0; j < n; j++) { P.push((r() - .5) * .5, (r() - .5) * .3, (r() - .5) * .5); K.push(r()); }
         const N: any = new THREE.Points(this.geo({ position: [P, 3], f: [K, 1] }), ma); F.position.set(q.x, q.y, q.z); N.position.copy(F.position); F.scale.setScalar(this.plantado ? tam * .7 : tam); F.renderOrder = N.renderOrder = 7; F.frustumCulled = N.frustumCulled = false; this.bosque.add(F); this.bosque.add(N);
-        const fl = { o, L, sin, tarea: q.tarea, F, N, hu, punta: F.position }; this.flores.push(fl);
+        const fl = { o, L, sin, k: q.k, id: q.id, tarea: q.tarea, F, N, hu, punta: F.position }; this.flores.push(fl);
         this.cartel(this.resumen(fl), sin ? "#ffb3a4" : "#ffe59a", .13, q.x, q.y - tam - .20, q.z, 11, { flor: fl }); const cu = this.carteles[this.carteles.length - 1]; cu.userData.abeja = true; if (!q.tarea) { cu.userData.o = o; cu.userData.p0 = cu.position.clone(); cu.userData.flor0 = F.position.clone(); }
       });
     }
@@ -355,7 +355,8 @@ export class moEffectBosque3d extends MO.moEffect {
   /** los nombres, las flores y las puntas de las ramas van con el viento */
   private mecer() {
     const k = this.un.viento.value = Math.max(0, Math.min(2, this.num("viento", .35) + this.oye.viento)), t = this.un.t.value, sopla = this.fractal() ? brisa : soplo;
-    for (const s of this.carteles) { const u = s.userData, o = u.o; if (!o || sopla === brisa && u.accion && u.accion.raiz) continue; sopla(s.position, u.p0.x, u.p0.y, u.p0.z, o.x, o.y, o.z, t, k); if (u.punta0) sopla(u.accion.punta, u.punta0.x, u.punta0.y, u.punta0.z, o.x, o.y, o.z, t, k); if (u.flor0) { const f = u.accion.flor; sopla(f.F.position, u.flor0.x, u.flor0.y, u.flor0.z, o.x, o.y, o.z, t, k); f.N.position.copy(f.F.position); } }
+    for (const s of this.carteles) { const u = s.userData, o = u.o; if (!o || sopla === brisa && u.accion && u.accion.raiz) continue; const fi = u.accion && (u.punta0 ? u.accion.ficha : u.accion.flor), n = fi && this.viv && this.fractal() ? this.viv.obra(o, fi.k, fi.id) : null, x = n ? n.x : 0, y = n ? n.y : 0, z = n ? n.z : 0; if (u.accion) u.accion.nace = n ? n.t : 1;
+      sopla(s.position, u.p0.x + x, u.p0.y + y, u.p0.z + z, o.x, o.y, o.z, t, k); if (u.punta0) sopla(u.accion.punta, u.punta0.x + x, u.punta0.y + y, u.punta0.z + z, o.x, o.y, o.z, t, k); if (u.flor0) { const f = u.accion.flor; f.F.visible = f.N.visible = !n || n.t > .5; sopla(f.F.position, u.flor0.x + x, u.flor0.y + y, u.flor0.z + z, o.x, o.y, o.z, t, k); f.N.position.copy(f.F.position); } }
   }
   private mirar(dt: number) {
     const q = Math.round(this.num("mirada", 0)); if (q !== this.miradaPar) { this.miradaPar = q; this.ponerMirada(q); }
@@ -487,7 +488,7 @@ export class moEffectBosque3d extends MO.moEffect {
     } else if (this.ficha3d || this.apuntado[0] || this.apuntado[1] || this.piezaAp[0] || this.piezaAp[1]) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.cerrar3D(); }
     const ver = this.num("etiquetas", 1) > .5;
     const ido = this.lleva && this.lleva.o; if (this.bosque && this.plantado) for (const l of this.bosque.children) if (l.userData.sube) l.visible = l.userData.sube != ido; for (const d of this.dib) if (d.l) d.l.visible = !(ido && d.a.de == ido.d);   // mientras se lo lleva se ve el árbol y el aro; sus nombres y obras vuelven al soltarlo
-    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && !(ido && (u.o == ido || u.accion && (u.accion.ir == ido || u.accion.de == ido.d))) && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
+    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && !(u.accion && u.accion.nace < .5) && !(ido && (u.o == ido || u.accion && (u.accion.ir == ido || u.accion.de == ido.d))) && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
     this.viv.follaje = this.num("follaje", 1); this.viv.porCiclos = Math.max(0, Math.min(1, this.num("crece_ciclos", 1))); Follaje.talla = Math.max(.3, Math.min(2.5, this.num("hojas_talla", 1))); this.viv.todos = Math.max(0, Math.min(1, this.num("follaje_todos", 0))); this.viv.tope = this.num("hojas_total", 24000); this.viv.aliviar(dt, (window as any).moSalidaVR); this.viv.cuadro(dt, this.cam); this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
     this.escena.entorno.alto = this.vuela.alza;   // volando, la sombra se calcula en el suelo y no a la altura de quien mira
     if (!this.aguila.llena) { const k = this.plantado || !this.fractal() || this.num("realista", 0) < .5 || this.viv.justo > 1 ? 0 : this.num("sombras", 0), d = Math.max(512, Math.min(4096, Math.round(this.num("sombras_detalle", 0)))); this.escena.sombra.cuadro(R, this.viv.plantas(), this.cam, this.escena.entorno, k, this.num("sombras_detalle", 0) > 0 ? d : enVR ? 1536 : 3072, enVR ? this.viv.cadaSombra() : 1, !enVR); }   // una vez por cuadro, no por ojo
@@ -556,7 +557,7 @@ export class moEffectBosque3d extends MO.moEffect {
       v.malla.frustumCulled = false; v.gen = 0;
       v.malla.position.copy(v.a.punta); v.malla.renderOrder = 5; this.bosque.add(v.malla);
     }
-    v.luz = Math.min(1, v.luz + dt * .8); v.malla.scale.setScalar(this.kd); v.malla.position.copy(v.a.punta); v.malla.quaternion.copy(this.cam.quaternion);
+    v.luz = Math.min(1, v.luz + dt * .8); v.malla.scale.setScalar(Math.max(.001, this.kd * (v.a.nace === undefined ? 1 : v.a.nace))); v.malla.position.copy(v.a.punta); v.malla.quaternion.copy(this.cam.quaternion);
     // cercanía ⇒ generaciones vivas: lejos la recuerda en grueso, cerca se subdivide
     const l = v.a.punta.distanceTo(this.pos), g = Math.max(5, Math.min(v.K, v.K - (l - 2.6) * 1.35)), flash = this.ciclar(v, g, l, dt); const U = v.malla.material.uniforms; U.gen.value = v.gen; U.luz.value = v.luz * (1 - .9 * flash); U.foco.value = this.kd * this.tam.h * this.un.px.value * 900 / Math.max(1, this.tam.h) / 2 / Math.tan((this.enVR ? 60 : this.cam.fov) * Math.PI / 360);
     if (this.ficha3d && this.ficha3d.a == v.a && this.ficha3d.obra) this.pantalla(o);
@@ -618,7 +619,7 @@ export class moEffectBosque3d extends MO.moEffect {
         fft2--; o.h = h; const [A, B] = sumar(e, h), P = o.l.geometry.attributes.position; for (let i = 0; i < e.N; i++) { P.array[i * 3] = A[i]; P.array[i * 3 + 1] = B[i]; } P.needsUpdate = true;
       }
       const obra = w && w.a == o.a && w.malla ? w.luz * Math.max(0, Math.min(1, ((w.brillo || 0) - 5) / 25)) : 0, meta = o.va ? (1 - .92 * Math.max(obra, w && w.a == o.a && w.nitida && w.nitida.visible ? w.nitida.material.uniforms.k.value : 0)) * Math.min(1, (14 - d) / 4) : 0;
-      o.luz += (Math.max(0, meta) - o.luz) * (1 - Math.exp(-dt * 2.2)); const U = o.l.material.uniforms; U.luz.value = o.luz * .8 * tint.x; U.ver.value = Math.max(0, Math.min(1, (m - .35) * 2.2)); o.l.scale.setScalar(this.kd); o.l.position.copy(o.a.punta); o.l.quaternion.copy(this.cam.quaternion);
+      o.luz += (Math.max(0, meta) - o.luz) * (1 - Math.exp(-dt * 2.2)); const U = o.l.material.uniforms; const na = o.a.nace === undefined ? 1 : o.a.nace; U.luz.value = o.luz * .8 * tint.x * na; U.ver.value = Math.max(0, Math.min(1, (m - .35) * 2.2)); o.l.scale.setScalar(Math.max(.001, this.kd * na)); o.l.position.copy(o.a.punta); o.l.quaternion.copy(this.cam.quaternion);
       if (!o.va && o.luz < .01) { this.bosque.remove(o.l); o.l.geometry.dispose(); o.l.material.dispose(); this.dib.splice(this.dib.indexOf(o), 1); }
     }
   }

@@ -888,7 +888,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     for (let i = 0; i < 12 && this.anotado < this.filas - 1; i++) { if (vi) P.speed = sp * (1 + vi * (C[Math.min(C.length - 1, Math.floor(this.pasos * P.inc))] - 1)); this.step(); this.recordarPaso(); } P.speed = sp; P.indi = 0; if (this.anotado < this.filas - 1) return;
     const n = this.N * this.N, b = new Float32Array(n * 4), a = Math.max(.01, this.num("ancho", 1)), L: number[] = [], p = new Float32Array(n * 3); this.R.readRenderTargetPixels(q.hist, 0, M - 1, n, 1, b); let alto = .01;
     for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) p[i * 3 + j] = b[i * 4 + j] * a; alto = Math.max(alto, p[i * 3 + 1]); L.push(Math.hypot(p[i * 3], p[i * 3 + (this.repite.length ? 1 : 2)])); } L.sort((x, y) => x - y);
-    q.puntas = p; q.alto = alto; q.vasto = Math.max(.01, L[Math.floor(n * .97)]); q.tronco = this.num("largo", .1) * a; q.base = this.num("lugar_y", 0); q.listo = true; this.cria = this.histRT = null; if (this.criados()) this.ver++;
+    q.puntas = p; q.alto = alto; q.vasto = Math.max(.01, L[Math.floor(n * .97)]); q.tronco = this.num("largo", .1) * a; q.base = this.num("lugar_y", 0); q.recorrido = null; q.listo = true; this.cria = this.histRT = null; if (this.criados()) this.ver++;
   }
   malla(q: any): any {
     const M = this.filas || this.memoria(); if (!this.niveles3) { const B0 = this.hilosDe(M, true), n2 = this.N * this.N, B = this.repetir(B0, B0.attributes.aEst.count / n2), T = B.attributes.aEst.count, uno = T / n2; this.niveles3 = [1, .4, .14].map((f) => { const g = new THREE.BufferGeometry(); for (const n of Object.keys(B.attributes)) g.setAttribute(n, B.attributes[n]); g.setDrawRange(0, Math.floor(this.N * this.N * f) * uno); return g; }); }

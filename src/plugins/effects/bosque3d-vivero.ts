@@ -65,7 +65,7 @@ export class Vivero {
     const s = A.alto / I.alto, c = Math.cos(q.gira), d = Math.sin(q.gira), giro = (x: number, y: number, z: number) => [(x * c - z * d) * s, y * s, (x * d + z * c) * s]; A.vasto = I.vasto * s;
     const elegir = (L: any[], P: Float32Array, k: number, dy: number, vasto: number, aire: number) => {
       const C: number[][] = []; for (let i = 0; i < P.length; i += 3) { const p = giro(P[i] * k, P[i + 1] * k + dy, P[i + 2] * k); C.push(p); } const U: number[][] = [];
-      for (const R of L) { const a = Math.atan2(R.punta[2], R.punta[0]), y = R.punta[1]; let m = -1e9, e = C[0]; for (const p of C) { const l = Math.hypot(p[0], p[2]); let v = Math.cos(Math.atan2(p[2], p[0]) - a) + .7 * l / vasto - .5 * Math.abs(p[1] - y) / A.alto; for (const u of U) { const w = Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]); if (w < aire) v -= 2 * (1 - w / aire); } if (v > m) { m = v; e = p; } } U.push(e); R.punta = e.slice(); R.L = Math.hypot(e[0], e[2]); }
+      for (const R of L) { const a = Math.atan2(R.punta[2], R.punta[0]), y = R.punta[1]; let m = -1e9, e = C[0]; for (const p of C) { const l = Math.hypot(p[0], p[2]); let v = Math.cos(Math.atan2(p[2], p[0]) - a) + .7 * l / vasto - .5 * Math.abs(p[1] - y) / A.alto; for (const u of U) { const w = Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]); if (w < aire) v -= 2 * (1 - w / aire); } if (v > m) { m = v; e = p; } } U.push(e); R.k = C.indexOf(e); R.punta = e.slice(); R.L = Math.hypot(e[0], e[2]); }
     };
     elegir(A.ramas, I.puntas, 1, 0, A.vasto, Math.max(.5, 2.6 * A.vasto / Math.sqrt(A.ramas.length + 3)));
     const Z = q.raiz && q.raiz.i; if (Z && Z.listo) { A.kr = this.kRaiz(o); elegir(A.raices, q.raiz.e.puntasDe(Z, q.copa.e.grosor() / A.kr), A.kr, Z.base * A.kr, Z.vasto * A.kr * s, .8); }
@@ -97,6 +97,18 @@ export class Vivero {
   ciclosDe(o: any): number { const e = o && o.d && o.d.pf && o.d.pf.copa.e; return e && e.num("ciclo", 0) * this.porCiclos > .01 ? e.ciclos() : 12; }
   private claveDe(o: any): string { return o && o.d && o.d.pf ? o.d.pf.n + o.d.semilla : ""; }
   puedeCrecer(o: any): boolean { const k = this.claveDe(o); return !!k && this.M.some((m) => m.clave == k); }
+  /** en qué momento del crecimiento (0–1) nace cada obra: el orden y el lugar los da su fecha. Las que se hicieron el mismo día se reparten hasta la fecha siguiente, para que no salgan todas juntas */
+  static nacen(d: any): any {
+    const P = d.piezas.map((p: any, i: number) => ({ id: p.id === undefined ? "i" + i : p.id, c: Date.parse(p.c) || 0 })).sort((a: any, b: any) => a.c - b.c), R: any = {}; if (!P.length) return R; const ini = Math.min(Date.parse(d.inicio || d.creado) || P[0].c, P[0].c), fin = Math.max(P[P.length - 1].c, Date.parse(d.fin || "") || 0, ini + 864e5), en = (x: number) => (x - ini) / (fin - ini);
+    for (let i = 0; i < P.length;) { let j = i; while (j < P.length && P[j].c - P[i].c < 432e5) j++; const a = en(P[i].c), b = j < P.length ? en(P[j].c) : 1; for (let q = i; q < j; q++) R[P[q].id] = .14 + .76 * Math.min(1, a + (b - a) * (q - i) / (j - i)); i = j; } return R;
+  }
+  /** al crecer a la vista: por dónde va cada obra. Nace en la punta que hay en su año y sube con la rama hasta su lugar. null = no está creciendo. `k` = la partícula que la lleva */
+  obra(o: any, k: number, id: any): any {
+    const b = this.brote[this.claveDe(o)]; if (!b || !(k >= 0)) return null; const q = o.d.pf.copa, Z = q.e.ciclo(b.u, this.porCiclos); if (!Z || !q.i.hist) return null; const W = q.i.hist.width, M = q.i.hist.height; if (k >= W) return null;
+    if (!q.i.recorrido) { q.i.recorrido = new Float32Array(W * M * 4); q.e.R.readRenderTargetPixels(q.i.hist, 0, 0, W, M, q.i.recorrido); q.i.quien = q.e.columnas(M); } const m = this.M.find((x) => x.clave == this.claveDe(o)); if (!m) return null; const U = m.o.material.uniforms, H = q.i.recorrido, D = o.d.nacen || (o.d.nacen = Vivero.nacen(o.d)), t = id in D ? D[id] : .5, T = Math.max(0, Math.min(1, (b.u - t) / .05));
+    const y = Math.max(0, Math.min(M - 1.001, Z.y * M - .5)), i = Math.floor(y), f = y - i, a = (i * W + q.i.quien(i, k)) * 4, c = ((i + 1) * W + q.i.quien(i + 1, k)) * 4, z = ((M - 1) * W + k) * 4, e = U.uAncho.value * U.uEsc.value, p = [0, 1, 2].map((j) => (H[a + j] + (H[c + j] - H[a + j]) * f - H[z + j]) * e), C = Math.cos(U.uGira.value), S = Math.sin(U.uGira.value);
+    return { t: T * T * (3 - 2 * T), x: p[0] * C - p[2] * S, y: p[1], z: p[0] * S + p[2] * C };
+  }
   creciendo(o: any) { return this.brote[this.claveDe(o)] || { u: 1, va: false }; }
   crecer(o: any, u: number, va: boolean) { const k = this.claveDe(o), e = k && o.d.pf.copa.e; if (k) this.brote[k] = { u: Math.max(0, Math.min(1, u)), va, dura: e.num("ciclo", 0) * this.porCiclos > .01 ? e.ciclos() * Math.max(.3, Math.min(60, e.num("ciclo_dura", 2.5))) : 14 }; }
   /** cada cuadro: crecen al aparecer, y de lejos se dibujan con menos hebras */
