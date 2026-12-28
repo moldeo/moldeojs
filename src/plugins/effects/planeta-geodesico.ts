@@ -1,6 +1,6 @@
 import * as MO from "moldeojs";
 import * as THREE from "three";
-import { COSTA, costas } from "./planeta-costas";
+import { COSTA, colores, costas } from "./planeta-costas";
 /**
  * planeta — PARTÍCULAS FRACTALES SOBRE UNA ESFERA GEODÉSICA (FCA 27-dic-2026: la mirada del águila; de lejos un planeta, y al bajar, más partículas donde se mira).
  * Cada división parte un triángulo en DOS por su base, como una célula: la partícula nueva nace en el medio de sus dos madres y va a su lugar.
@@ -79,7 +79,7 @@ vec3 forma(vec3 P, float px) { vec3 d = normalize(P); float h = altura(d, px).x;
 const VS = (T: string) => T + `uniform float uT, uPx, uPunto; uniform vec3 uOjo; attribute vec3 A, B; attribute vec2 n; varying vec3 vP, vW; varying float nace;
 void main() { float k = clamp((uT - n.x) / 0.7, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k); nace = 1.0 - k; vec3 P = position; vP = P; float px = max(1e-6, distance(uOjo, normalize(P)) * uPx); vec3 w = forma(P, px); if (k < 1.0) w = mix(0.5 * (forma(A, px) + forma(B, px)), w, k);   // nace en el medio de sus dos madres y va a su lugar
   vW = w; gl_Position = projectionMatrix * modelViewMatrix * vec4(w, 1.0); gl_PointSize = uPunto * mix(1.0, 2.6, nace) * clamp(2.6 - 0.10 * n.y, 0.7, 2.6); }`;
-const FS = (T: string, NP: number) => T + `uniform float uPx, uVer, uK, uRe, uCada, uOrg; uniform vec3 uSol, uOjo, uCurva; uniform vec4 uClaro; varying vec3 vP, vW; varying float nace;
+const FS = (T: string, NP: number) => T + `uniform sampler2D tColor; uniform float uColor; uniform float uPx, uVer, uK, uRe, uCada, uOrg; uniform vec3 uSol, uOjo, uCurva; uniform vec4 uClaro; varying vec3 vP, vW; varying float nace;
 void main() {
   vec3 d = normalize(vP), V = uOjo - vW; float l = length(V); V /= l; if (uVer > 1.5) { vec2 q = gl_PointCoord - 0.5; if (dot(q, q) > 0.25) discard; }
   vec4 h = altura(d, max(1e-7, l * uPx)); bool mar = uTipo < 1.5 && h.x < 0.0; vec3 g = h.yzw - d * dot(h.yzw, d), N0 = d; if (uRed < 0.985) { N0 = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(N0, d) < 0.0) N0 = -N0; N0 = normalize(mix(N0, d, smoothstep(0.75, 0.985, uRed))); }
@@ -88,6 +88,8 @@ void main() {
   else if (uTipo > 1.5) c = mix(vec3(0.17, 0.165, 0.16), vec3(0.47, 0.45, 0.42), smoothstep(-0.02, 0.016, a) * 0.7 + 0.3 * v);
   else if (mar) c = mix(vec3(0.010, 0.035, 0.085), vec3(0.03, 0.21, 0.26), smoothstep(-0.012, 0.0, a));
   else { c = mix(vec3(0.42, 0.37, 0.22), mix(vec3(0.075, 0.15, 0.045), vec3(0.17, 0.21, 0.07), v), smoothstep(0.0006, 0.003, a)); c = mix(c, vec3(0.25, 0.22, 0.19) * (0.7 + 0.6 * v), max(smoothstep(0.10, 0.30, pen), 0.7 * smoothstep(uTipo < 0.5 ? 0.07 : 0.03, uTipo < 0.5 ? 0.11 : 0.05, a))); c = mix(c, vec3(0.86, 0.89, 0.92), smoothstep(uTipo < 0.5 ? 0.115 : 0.055, uTipo < 0.5 ? 0.15 : 0.075, a + 0.02 * (v - 0.5)) * (1.0 - smoothstep(0.25, 0.5, pen))); }
+  if (uTipo > 0.5 && uTipo < 1.5 && uColor > 0.5 && !mar) {   // la Tierra: el color que se ve desde el satélite; el ruido sólo lo hace menos parejo, y en las pendientes asoma la piedra
+    vec3 k = pow(texture2D(tColor, vec2(atan(d.x, d.z) / 6.2831853 + 0.5, 0.5 + asin(clamp(d.y, -1.0, 1.0)) / 3.14159265)).rgb, vec3(1.75)) * 1.15 * (0.72 + 0.56 * v); c = mix(mix(k, c, 0.35 * smoothstep(0.12, 0.35, pen)), c, 0.8 * smoothstep(0.055, 0.075, a)); }
   if (uTipo < 0.5 && uCol > -0.5 && !mar) { float s = 0.0, w = 0.0; for (int i = 0; i < ${NP}; i++) { vec3 e = d - uP[i].xyz; float k = exp(-dot(e, e) / (uP[i].w * uP[i].w)); w += k; s += k * uQ[i].y; } s /= max(1e-4, w); vec3 t = mix(vec3(0.20, 0.24, 0.34), mix(vec3(0.80, 0.25, 0.32), vec3(1.0, 0.82, 0.35), smoothstep(0.4, 1.0, s)), smoothstep(0.0, 0.45, s)); c = t * (0.35 + 0.55 * dot(c, vec3(1.2)) + 0.25 * v); }
   float s = dot(N, uSol), luz = max(0.0, s) * smoothstep(-0.12, 0.10, dot(d, uSol)); vec3 col = c * (vec3(2.7, 2.5, 2.2) * luz + vec3(0.10, 0.13, 0.19));
   if (mar) col += vec3(1.0, 0.85, 0.6) * pow(max(0.0, dot(normalize(uSol + V), N0)), 420.0) * 0.6 * luz; bool aire = uTipo < 1.5 || uTipo > 2.5; vec3 ca = uTipo > 2.5 ? vec3(0.75, 0.42, 0.26) : vec3(0.28, 0.48, 0.85);
@@ -112,7 +114,7 @@ export class Planeta {
   private I: Uint32Array; private IL: Uint32Array; private n2: Float32Array; private a: any = {}; private M: any[]; private negro: any; private halo: any; private encima: any; private hace: any = null; private enPlaca = 0; private umbral = 1; private otra = false; private k = ""; private ult = V3(9, 9, 9); private ultT = 0; private ojo = V3(0, 0, 3); private medir: any = null;
   constructor(public islas: moIsla[], cabe = 260000) {
     const NP = Math.max(1, islas.length), T = TERRENO(NP), G = this.G = new Geodesica(BASES[0], cabe, cabe * 2), t = tabla();
-    const lc = { value: 0 }; this.U = { tCosta: { value: costas(lc) }, uCosta: lc, tR: { value: t }, uTipo: { value: 0 }, uRel: { value: 1 }, uRed: { value: 1 }, uCol: { value: -1 }, uP: { value: [] }, uQ: { value: [] }, uT: { value: 0 }, uPx: { value: .001 }, uSol: { value: V3(.55, .45, .7).normalize() }, uVer: { value: 0 }, uOjo: { value: this.ojo }, uPunto: { value: 2 }, uK: { value: 1 }, uRe: { value: 1 }, uCada: { value: .008 }, uOrg: { value: 1 }, uCurva: { value: V3(.3, .8, .75) }, uClaro: { value: new THREE.Vector4(0, 1, 0, 0) } };
+    const lc = { value: 0 }, lk = { value: 0 }; this.U = { tCosta: { value: costas(lc) }, uCosta: lc, tColor: { value: colores(lk) }, uColor: lk, tR: { value: t }, uTipo: { value: 0 }, uRel: { value: 1 }, uRed: { value: 1 }, uCol: { value: -1 }, uP: { value: [] }, uQ: { value: [] }, uT: { value: 0 }, uPx: { value: .001 }, uSol: { value: V3(.55, .45, .7).normalize() }, uVer: { value: 0 }, uOjo: { value: this.ojo }, uPunto: { value: 2 }, uK: { value: 1 }, uRe: { value: 1 }, uCada: { value: .008 }, uOrg: { value: 1 }, uCurva: { value: V3(.3, .8, .75) }, uClaro: { value: new THREE.Vector4(0, 1, 0, 0) } };
     this.I = new Uint32Array(G.maxT * 3); this.IL = new Uint32Array(G.maxT * 3); this.n2 = new Float32Array(G.maxV * 2);
     const din = (x: any) => { x.setUsage(THREE.DynamicDrawUsage); return x; }, AB = din(new THREE.InterleavedBuffer(G.M, 6)), A: any = this.a = { P: din(new THREE.BufferAttribute(G.P, 3)), N: din(new THREE.BufferAttribute(this.n2, 2)), AB, i: [this.I, this.IL, new Uint32Array(G.maxV)].map((x) => din(new THREE.BufferAttribute(x, 1))) };
     const con = (i: any) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", A.P); g.setAttribute("n", A.N); g.setAttribute("A", new THREE.InterleavedBufferAttribute(AB, 3, 0)); g.setAttribute("B", new THREE.InterleavedBufferAttribute(AB, 3, 3)); g.setIndex(i); g.setDrawRange(0, 0); return g; };
