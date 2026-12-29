@@ -74,6 +74,14 @@
                 <D type="NUM">0</D>
                 <D type="TXT">Y</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">morfogenesis</D>
+                <D type="TXT">morfogenesis</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">M</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />
