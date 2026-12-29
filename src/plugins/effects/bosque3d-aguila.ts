@@ -106,7 +106,7 @@ export class Aguila {
   }
   /** con qué se dibuja el planeta: lo mismo que el piso del bosque, y sin repetir el pedazo que el bosque ya dibuja */
   private vestir(ojo: any) {
-    const B = this.B, U = this.P.U, s = B.escena.entorno.piso, G = s && s.grupo; U.uRe.value = Math.max(0, Math.min(1, B.num("realista", 0))); B.escena.entorno.funde.value = this.k; if (B.escena.entorno.despeja) B.escena.entorno.despeja.value = this.sube; if (B.escena.entorno.comba) B.escena.entorno.comba.value = B.combado ? 1 / RP : this.k / (RP * this.su); { const h = B.escena.entorno.horizonte, v = h && h.value; U.uBru.value = this.unico ? B.escena.entorno.niebla.value * (1 - this.sube) : 0; if (v) { if (v.r !== undefined) U.uHori.value.set(v.r, v.g, v.b); else U.uHori.value.copy(v); } } U.uVerde.value = this.llena ? 0 : 1 - this.tapa; if (!s) { U.uClaro.value.w = 0; return; }
+    const B = this.B, U = this.P.U, s = B.escena.entorno.piso, G = s && s.grupo; U.uRe.value = Math.max(0, Math.min(1, B.num("realista", 0))); B.escena.entorno.funde.value = this.k; if (B.escena.entorno.despeja) B.escena.entorno.despeja.value = this.sube; if (B.escena.entorno.comba) B.escena.entorno.comba.value = B.combado ? 1 / RP : this.k / (RP * this.su); { const h = B.escena.entorno.horizonte, v = h && h.value; U.uBru.value = this.unico ? B.escena.entorno.niebla.value * (1 - this.sube) * U.uRe.value : 0; U.uLuces.value = this.unico ? this.sube : 1; if (v) { if (v.r !== undefined) U.uHori.value.set(v.r, v.g, v.b); else U.uHori.value.copy(v); } } U.uVerde.value = this.llena ? 0 : 1 - this.tapa; if (!s) { U.uClaro.value.w = 0; return; }
     U.uCurva.value.set(s.U.uColor.value.r, s.U.uColor.value.g, s.U.uColor.value.b); U.uOrg.value = s.U.uOrg.value; U.uCada.value = Math.max(.35, s.U.uCada.value) / RP;
     const q = this.grupo.quaternion.clone().inverse(), v = new THREE.Vector3(); G.getWorldPosition(v); v.sub(B.cam.position).divideScalar(RP).applyQuaternion(q).add(ojo).normalize(); U.uClaro.value.set(v.x, v.y, v.z, this.llena ? 0 : s.U.uAncho.value / 2 / RP);   // en radios, desde el centro del planeta
   }
@@ -124,8 +124,8 @@ export class Aguila {
   elegir(m: number): boolean { const i = this.ap[m]; if (i === undefined || i < 0) return false; this.ir(i); return true; }
   /** cuánto se inclinó el mundo */
   private eje = new THREE.Quaternion(); private sube = 0;
-  /** UN SOLO PLANETA: el suelo del bosque son los triángulos del planeta, desde el primer paso. Por ahora, en realista */
-  get unico(): boolean { const B = this.B; return B.combado && B.piso3 > .01 && B.num("realista", 0) >= .5 && !!B.escena.entorno.piso; }
+  /** UN SOLO PLANETA: el suelo del bosque son los triángulos del planeta, desde el primer paso, en realista y en líneas de nivel */
+  get unico(): boolean { const B = this.B; return B.combado && B.piso3 > .01 && !!B.escena.entorno.piso; }
   /** cuánto se curvan las nubes vistas desde acá */
   get curvaNubes(): number { return this.puesto ? this.sube / (RP * this.su) : 0; }
   /** le dice al planeta dónde está parado el bosque */
