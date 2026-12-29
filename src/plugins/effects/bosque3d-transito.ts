@@ -37,12 +37,12 @@ void main() { vec3 d = normalize(position + lado * 0.0045); c = color; s = va; x
 const ARCO_FS = `precision highp float; uniform float t, uVer; varying vec3 c; varying float s, x, arriba;
 void main() { float b = 1.0 - abs(x), luz = b * b * (0.55 + 0.75 * smoothstep(0.75, 1.0, sin(s * 26.0 - t * 2.2))) * smoothstep(0.0, 0.05, s) * smoothstep(1.0, 0.95, s); gl_FragColor = vec4(c * luz * arriba * uVer, 1.0); }`;
 
-/** LAS MARCAS: un cursor alrededor de cada astro mientras la banda está prendida (FCA #239: «donde hay un planeta, como una suerte de cursor»), así se encuentran también los que no se ven */
+/** LAS MARCAS: cuatro rayitas alrededor de cada astro mientras la banda está prendida (FCA #239: «donde hay un planeta, como una suerte de cursor»; #244: sin el círculo), así se encuentran también los que no se ven */
 const MARCA_VS = `
 attribute vec3 donde, color; attribute float fuerte; uniform float uEsp; varying vec2 u; varying vec3 c; varying float arriba;
 void main() { u = uv * 2.0 - 1.0; vec3 X = normalize(cross(donde, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0)), Y = cross(X, donde), d = normalize(donde + (X * u.x + Y * u.y) * 0.021 * (1.0 + 0.25 * fuerte)); arriba = max(uEsp, smoothstep(-0.02, 0.05, donde.y)); c = color * (0.55 + 0.45 * fuerte); vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99995, q.w); }`;
 const MARCA_FS = `precision highp float; uniform float uVer; varying vec2 u; varying vec3 c; varying float arriba;
-void main() { float r = length(u), a = atan(u.y, u.x), aro = exp(-pow((r - 0.80) * 16.0, 2.0)) * smoothstep(0.15, 0.45, abs(sin(a * 2.0))), pata = exp(-pow(min(abs(u.x), abs(u.y)) * 26.0, 2.0)) * smoothstep(0.62, 0.68, r) * smoothstep(0.99, 0.93, r); gl_FragColor = vec4(c * min(1.0, aro + pata) * arriba * uVer, 1.0); }`;
+void main() { float r = length(u), pata = exp(-pow(min(abs(u.x), abs(u.y)) * 26.0, 2.0)) * smoothstep(0.56, 0.64, r) * smoothstep(0.99, 0.93, r); gl_FragColor = vec4(c * pata * arriba * uVer, 1.0); }`;
 const TOPEM = 12;
 export class Transito {
   marcas: any;
@@ -78,27 +78,17 @@ export class Transito {
     this.mirar(n, ojo, dt); const R = this.B.astros, C = this.B.cielo; this.UM.uVer.value = this.ve; if (!R || !R.va || !C || !C.aca) return;   // en el cielo real las marcas están siempre: dicen dónde buscar
     const L = this.lista(), k = this.clave + this.es; if (this.marcas.parent != C.malla) C.malla.add(this.marcas); if (k != this.marcada) { this.marcada = k; this.marcar(L); } this.marcas.visible = true; this.UM.uVer.value = 1;
   }
-  private marcada = ""; private solEn: any = null; private solMs = -1;
-  /**
-   * DESDE EL ESPACIO, EL SIGNO DEL SOL (FCA 29-dic-2026: «el Sol en realidad no cambia de signo, es la posición del Sol con respecto a la Tierra»). Sin señalar nada, la banda queda tenue detrás de todo,
-   * encendida donde cae el Sol visto desde la Tierra. Devuelve cuánto se ve; `v` = hay un astro señalado, y entonces la banda es de él
-   */
-  private fondo(v: boolean): number {
-    const C = this.B.cielo, k = ESPACIO.value * Math.max(0, Math.min(1, this.B.num("signos", 1))) * (1 - Math.max(0, Math.min(1, this.B.num("realista", 0)))); if (k < .02 || !C || !C.aca || !C.malla.visible) return 0; if (v) return k * .45;
-    const m = Math.round(C.ms / 60000); if (m != this.solMs) { this.solMs = m; this.solEn = this.lista().filter((x) => x.n == "sol")[0] || null; } const o = this.solEn; if (!o) return 0;
-    if (this.signos.malla.parent != C.malla) C.malla.add(this.arcos, this.signos.malla, this.sena.malla, this.marcas, ...this.ejes.map((e) => e.malla)); this.traza = ""; this.signos.poner("espacio" + m, C.aca, { lon: o.lon, asp: [] }); this.signos.flecha(0, o.lon, 0, 1, o.lon); this.signos.casas([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0);
-    this.sena.poner("Visto desde la Tierra, el Sol está en " + minutos(o.lon), C.aca(o.lon, 0), .27, k); return k * .45;
-  }
+  private marcada = "";
   private mirar(n: string, ojo: any, dt: number) {
     const q = n || this.fijo, L = q || this.ve > .01 ? this.lista() : this.L, C = this.B.cielo; if (q) this.es = q; const o = L.filter((x) => x.n == this.es)[0], si = !!q && !!o && (!!this.ancla && this.fijo == o.n || this.seVe(o.n, o.dir)); if (this.fijo && q == this.fijo && !si) this.fijo = "";
     if (this.marcha && this.fijo) { this.marcha += dt; if (this.marcha > .7) { this.marcha = .01; this.B.ajuste.dias = Math.round(this.B.num("dias", 0)) + 1; } }
     if (C) { C.mirado += ((this.fijo ? 1 : 0) - C.mirado) * (1 - Math.exp(-dt * 4)); const p = C.lupa; if (this.fijo != p.n) p.soltar(); const x = p.n == this.es && p.k > .02 && this.B.num("realista", 0) > .5 ? +p.aumentos.toPrecision(2) : 0; if (x != this.dicho && Math.abs(p.quiere - p.k) < .01) { this.dicho = x; this.hecha = ""; } }
-    this.ve += ((si ? 1 : 0) - this.ve) * (1 - Math.exp(-dt * 9)); const v = this.ve > .02 && !!o && !!C && C.malla.visible; this.ficha.visible = this.arcos.visible = v; const fo = this.fondo(v); if (!v) { this.signos.cuadro(fo); this.marcas.visible = false; if (!fo) this.sena.malla.visible = false; for (const e of this.ejes) e.malla.visible = false; return; }
+    this.ve += ((si ? 1 : 0) - this.ve) * (1 - Math.exp(-dt * (si ? 6 : 2.6)));   /* la regla eclíptica aparece al señalar un astro y se va despacio (FCA #258) */ const v = this.ve > .02 && !!o && !!C && C.malla.visible; this.ficha.visible = this.arcos.visible = v; if (!v) { this.signos.cuadro(0); this.marcas.visible = this.sena.malla.visible = false; for (const e of this.ejes) e.malla.visible = false; return; }
     if (this.arcos.parent != C.malla) C.malla.add(this.arcos, this.signos.malla, this.sena.malla, this.marcas, ...this.ejes.map((e) => e.malla)); const h = o.n + this.clave + this.fijo + this.boton + (this.marcha ? 1 : 0), tr = o.n + this.clave + Math.round(C.ms / 5000); if (this.vaDe != o.n + this.clave) { this.vaDe = o.n + this.clave; this.va = rumboDe(o.n, C.ms); }
     if (h != this.hecha) { this.hecha = h; this.escribir(o); } this.marcas.visible = true; if (tr != this.traza) { this.traza = tr; this.marcar(L); this.trazar(o); this.signos.poner(tr, C.aca, o); }
     { const f = this.fijo == o.n ? this.ve : 0, V = this.va; this.signos.flecha(f, o.lon, o.lat, V.v, V.gr); this.sena.poner("mañana " + minutos(o.lon + V.v).replace(/^.*, /, "") + " · pasa a " + V.pasa + "° " + enCuanto(V.falta), C.aca(o.lon + V.v / 2, -Signos.borde), .035, f * Math.min(1, this.B.num("signos", 1))); }
     { const f = this.ve * Math.max(0, Math.min(1, this.B.num("casas", 1))) * Math.min(1, this.B.num("signos", 1)), K = this.K; this.signos.casas(K.c, f); ["Ascendente", "Fondo del cielo", "Descendente", "Medio cielo"].forEach((t, i) => { const l = K.c[i * 3], q = C.aca(l, 0), h = i == 1 ? 0 : .09, m = Math.hypot(q[0], q[1] + h, q[2]); this.ejes[i].poner(t + " · " + minutos(l), [q[0] / m, (q[1] + h) / m, q[2] / m], 0, f); }); }
-    this.U.uVer.value = this.ve; this.signos.cuadro(Math.max(fo, this.ve * Math.max(0, Math.min(1, this.B.num("signos", 1))))); this.ficha.material.opacity = this.ve; const d = this.ancla && this.fijo == o.n ? this.ancla : this.mundo(o.dir); if (d !== this.ancla) this.ultima = d; const w = 1.05 * this.cv.width / 1024, l = 2.6, der = new THREE.Vector3(-d.z, 0, d.x); if (der.lengthSq() < 1e-4) der.set(1, 0, 0); der.normalize();
+    this.U.uVer.value = this.ve; this.signos.cuadro(this.ve * Math.max(0, Math.min(1, this.B.num("signos", 1)))); this.ficha.material.opacity = this.ve; const d = this.ancla && this.fijo == o.n ? this.ancla : this.mundo(o.dir); if (d !== this.ancla) this.ultima = d; const w = 1.05 * this.cv.width / 1024, l = 2.6, der = new THREE.Vector3(-d.z, 0, d.x); if (der.lengthSq() < 1e-4) der.set(1, 0, 0); der.normalize();
     this.ficha.position.copy(d).multiplyScalar(l).addScaledVector(der, .36 + w / 2); this.ficha.position.add(ojo); this.ficha.scale.set(w, w * this.cv.height / this.cv.width, 1); this.ficha.lookAt(this.ficha.position.clone().sub(d));
     { const k = this.cajas.filter((q) => q.id == "mas")[0]; if (d !== this.ancla) this.mano = null; if (k) { const m = [((k.x + k.w / 2) / this.cv.width - .5) * w, (.5 - (k.y + k.h / 2) / this.cv.height) * this.ficha.scale.y, w / 2]; if (d !== this.ancla || !this.mano) this.mano = m; else this.ficha.position.add(new THREE.Vector3(this.mano[0] - m[0], this.mano[1] - m[1], 0).applyQuaternion(this.ficha.quaternion)).addScaledVector(der, this.mano[2] - m[2]); } }   // la ficha cambia de tamaño con lo que dice; el botón se queda bajo la mano   // de frente a la mirada: derecha aunque el astro esté alto
   }

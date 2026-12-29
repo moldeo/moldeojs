@@ -4,12 +4,15 @@
  * Se prende sólo para grabar o sacar la foto y se apaga al terminar. Nada sale del casco hasta tocar «Enviar». El permiso se pide ANTES de entrar: adentro, la pregunta puede no verse.
  */
 const RAD = Math.PI / 180;
-/** ángulo de la cámara a lo ancho y cuánto mira hacia abajo, en grados. PROVISORIOS: el navegador no los informa de forma documentada; se ajustan con el primer video real */
-export const LENTE = { ancho: 72, baja: 0 };
+/**
+ * La cámara del Quest 3: ángulo a lo ancho y cuánto mira hacia abajo, en grados; dónde está respecto de la cabeza, en metros (`x` hacia afuera, para el ojo que toque). El navegador no los informa: `baja` y `x` salen de las capturas
+ * de FCA del 29-dic (#246 y #248), comparando el control dibujado con el de la foto. Con la cámara derecha y en el centro, los muebles salían corridos unos 11° del recorte (#249, #257).
+ */
+export const LENTE = { ancho: 72, baja: 11, x: .032, y: -.017, z: -.065 };
 /** la cámara que mira a la persona (en el Quest, su avatar) no sirve de fondo */
 const esDeAdentro = (t: any): boolean => { const s = t.getSettings ? t.getSettings() : {}; return s.facingMode == "user" || /front|avatar|selfie|user/i.test(t.label || ""); };
 export class Fondo {
-  v: any = document.createElement("video"); private constructor(private s: any) { this.v.srcObject = s; this.v.muted = true; this.v.playsInline = true; }
+  v: any = document.createElement("video"); /** −1 = ojo izquierdo («camera 1»), 1 = derecho */ lado = -1; private constructor(private s: any) { this.lado = /camera 2/i.test((s.getVideoTracks()[0] || {}).label || "") ? 1 : -1; this.v.srcObject = s; this.v.muted = true; this.v.playsInline = true; }
   /**
    * La cámara que ve el cuarto, EXIGIDA. En el Quest son dos permisos: con el de «cámara» solo, la lista trae nada más que la del avatar («camera 0, facing front») y un pedido con `ideal`
    * la entrega sin avisar (le pasó a FCA el 26-dic). Con «Headset cameras» aparecen «camera 1» y «camera 2, facing back» (izquierda y derecha).
@@ -35,10 +38,12 @@ export class Fondo {
     }).catch((e: any) => { console.warn("bosque cámara:", e); avisa("camara=falla " + (e && e.name || e)); return null; });
   }
   /** el ángulo vertical más grande que la cámara llena entera, para un cuadro de proporción `asp` */
-  campo(asp: number, quiere: number): number { const a = Math.tan(LENTE.ancho * RAD / 2), b = a * this.v.videoHeight / this.v.videoWidth - Math.tan(Math.abs(LENTE.baja) * RAD); return Math.min(quiere, 2 * Math.atan(Math.min(a / asp, b)) / RAD); }
+  campo(asp: number, quiere: number): number { const a = Math.tan(LENTE.ancho * RAD / 2), b = a * this.v.videoHeight / this.v.videoWidth; return Math.min(quiere, 2 * Math.atan(Math.min(a / asp, b)) / RAD); }
+  /** pone la cámara dibujada donde está la de verdad: así coinciden también las cosas cercanas. `c` llega con la posición y el giro de la cabeza */
+  acomodar(c: any) { const q = c.quaternion; c.position.add(c.position.clone().set(LENTE.x * this.lado, LENTE.y, LENTE.z).applyQuaternion(q)); q.multiply(q.clone().set(-Math.sin(LENTE.baja * RAD / 2), 0, 0, Math.cos(LENTE.baja * RAD / 2))); c.updateMatrixWorld(true); }
   /** lo que ve la cámara, a la misma escala que una escena dibujada con ese ángulo vertical */
   pintar(x: any, W: number, H: number, campo: number) {
-    const g = H / 2 / Math.tan(campo * RAD / 2), w = 2 * g * Math.tan(LENTE.ancho * RAD / 2), h = w * this.v.videoHeight / this.v.videoWidth; x.drawImage(this.v, (W - w) / 2, (H - h) / 2 + g * Math.tan(LENTE.baja * RAD), w, h);
+    const g = H / 2 / Math.tan(campo * RAD / 2), w = 2 * g * Math.tan(LENTE.ancho * RAD / 2), h = w * this.v.videoHeight / this.v.videoWidth; x.drawImage(this.v, (W - w) / 2, (H - h) / 2, w, h);
   }
   cerrar() { if (this.s) this.s.getTracks().forEach((t: any) => t.stop()); this.s = null; this.v.srcObject = null; }
 }

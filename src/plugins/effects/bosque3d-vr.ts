@@ -365,7 +365,7 @@ export class BosqueVR {
     const F = this.camara; this.camara = null; this.sinCamara = false; const campo = this.camFoto.fov; if (F) { this.camFoto.fov = F.campo(FW / FH, campo); this.camFoto.updateProjectionMatrix(); }
     this.pedirFoto = false; const B = this.B, R: any = B.RM.m_Renderer, cam = this.camFoto, K = 1.5, w = FW * K, h = FH * K;
     const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter }), antes = R.getRenderTarget(), px = B.un.px.value, fino = B.un.fino.value, buf = new Uint8Array(w * h * 4);
-    cam.position.copy(B.cam.position); cam.quaternion.copy(B.cam.quaternion); cam.updateMatrixWorld(true); this.luz.malla.visible = false; B.un.px.value = h / 900; B.un.fino.value = 1;
+    cam.position.copy(B.cam.position); cam.quaternion.copy(B.cam.quaternion); if (F) F.acomodar(cam); cam.updateMatrixWorld(true); this.luz.malla.visible = false; B.un.px.value = h / 900; B.un.fino.value = 1;
     try { R.setRenderTarget(rt); R.setClearColor(0x000000, F ? (window as any).moSalidaVR.penumbra : 1); R.clear(); R.render(B.Scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, buf); }
     finally { R.setRenderTarget(antes); R.setClearColor(0x000000, 0); B.un.px.value = px; B.un.fino.value = fino; rt.dispose(); }
     const cv = document.createElement("canvas"), t = document.createElement("canvas"); cv.width = w; cv.height = h; t.width = FW; t.height = FH; const x = cv.getContext("2d"), im = x.createImageData(w, h);
@@ -375,7 +375,7 @@ export class BosqueVR {
     }
     for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; x.putImageData(im, 0, 0);
     const tex = new THREE.CanvasTexture(t); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), p = cam.position; this.poner(tex, .93, p, d);
+    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), p = B.cam.position.clone(); this.poner(tex, .93, p, d);
     this.com = { fondo: cv, t, tex, trazos: [], mano: [null, null], sucio: true, voz: new Voz(), envia: false, error: "", ...this.ancla(p, d) }; B.cerrar3D();
   }
   /** la foto o el video, colgado adelante con su marco y sus botones */
