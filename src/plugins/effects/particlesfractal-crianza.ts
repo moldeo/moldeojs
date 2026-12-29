@@ -32,8 +32,9 @@ export class Crianza {
     for (const k of Object.keys(CUERPO)) cuerpo[k] = (r() < .5 ? a : b).cuerpo[k]; const A = a.dejo, B = b.dejo; return { codigo: c, cuerpo, dejo: A && B ? A.map((x, i) => (x + B[i]) / 2) : A || B };
   }
   private criar(n: number, cambio: number) { const m = this.G[this.madre], o = this.padre >= 0 ? this.G[this.padre] : null; this.G = Array.from({ length: n }, (_, i) => { const q = this.generacion * 64 + i + 1; return i == this.madre ? m : i == this.padre ? o : o ? this.hijo(this.mezcla(m, o, q), cambio * .35, q) : this.hijo(m, cambio, q); }); }
-  /** lo que vivió hasta ahora queda para su cría */
-  private recuerda(i: number) { const t = this.T[i]; this.G[i].dejo = t && t.vivio() || this.G[i].vivido || null; }
+  /** cuánto pesa lo que recibió de sus abuelas frente a lo que vivió ella (0 = sólo lo que vivió) */ private linaje = 0;
+  /** lo que vivió hasta ahora, mezclado con lo que recibió, queda para su cría */
+  private recuerda(i: number) { const t = this.T[i], v = t && t.vivio(), m = this.G[i].vivido, L = this.linaje; this.G[i].dejo = v && m && L ? v.map((x, k) => x * (1 - L) + m[k] * L) : v || m || null; }
   private guarda() { this.antes.push({ G: this.G, madre: this.madre, padre: this.padre }); }
   /** el elegido y `i` tienen cría: los dos siguen en su lugar */
   cruzar(i: number) { this.cruza = false; if (this.G[i] && i != this.madre) { this.guarda(); this.recuerda(this.madre); this.recuerda(i); this.padre = i; this.generacion++; this.criar(this.G.length, this.cambio); } this.rotular(); }
@@ -44,7 +45,7 @@ export class Crianza {
   codigo(i: number): string { return frases(this.G[i].codigo); }
   /** `p` = los mismos parámetros que un tejido solo */
   cuadro(p: any, n: number, cambio: number, dt: number) {
-    const crece = `si vecinas menos de ${p.lugar}, dividir 1; si ciclo mas de 4, frenar 0.09 por vecinas; siempre, alargar ${p.alarga}`, k = [n, p.semilla, p.codigo, p.lugar, p.alarga].concat(Object.keys(CUERPO).map((x) => p[x])).join("|"); this.visto = performance.now(); this.cambio = cambio;
+    const crece = `si vecinas menos de ${p.lugar}, dividir 1; si ciclo mas de 4, frenar 0.09 por vecinas; siempre, alargar ${p.alarga}`, k = [n, p.semilla, p.codigo, p.lugar, p.alarga].concat(Object.keys(CUERPO).map((x) => p[x])).join("|"); this.visto = performance.now(); this.cambio = cambio; this.linaje = p.linaje || 0;
     if (k != this.clave && this.sigue) { this.clave = k; this.sigue = false; }   // lo que cambió lo escribió «Dejarlo en la escena»: la familia sigue como está
     if (k != this.clave) { this.clave = k; this.semilla = p.semilla; this.generacion = 0; this.madre = 0; this.padre = -1; this.cruza = false; this.antes = []; const cuerpo: any = {}; for (const x of Object.keys(CUERPO)) cuerpo[x] = p[x]; this.G = [{ codigo: leerCodigo(p.codigo || crece).datos, cuerpo }]; this.criar(n, cambio); while (this.T.length > n) this.T.pop().soltar(); while (this.T.length < n) this.T.push(new Tejido(this.R)); this.rotular(); }
     this.T.forEach((t, i) => t.cuadro(Object.assign({}, p, this.G[i].cuerpo, { genes: this.G[i].codigo, vivido: this.G[i].vivido, repite: false }), dt)); if (this.caja) { this.caja.style.display = ""; (this.caja.children[2] as HTMLElement).style.display = this.guardar && this.editando() ? "" : "none"; if (this.avisa && performance.now() > this.avisa) { this.avisa = 0; this.rotular(); } }
