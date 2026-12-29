@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Capa } from "./bosque3d-capa";
+import { Capa } from "./bosque3d-capa"; import { Campo } from "./bosque3d-campo";
 import { rotulo } from "./bosque3d-rotulo";
 import { Planeta } from "./planeta-geodesico"; import { alrededorDe, costas, lugarDe } from "./planeta-costas";
 /**
@@ -72,7 +72,7 @@ export class Aguila {
   /** cómo está puesto el planeta, para volver a la misma vista (bosque3d-vistas.ts) */
   foto(): any { return this.puesto ? { q: this.q.toArray(), r: this.rumbo, su: this.su, m: this.movido } : null; }
   nombre(): string { const o = this.llena && this.P ? this.L[this.debajo()] : null; return o ? o.d.nombre : ""; }
-  trae: any = null; private capa: Capa = null;
+  trae: any = null; private capa: Capa = null; private iman: Campo = null;
   /** a cuántos metros sobre el bosque se atraviesan las nubes */
   get nubesAlto(): number { return Math.max(42, Math.min(60, this.B.num("nubes_alto", 46))); }
   /** gira para que la isla `i` quede a (x, z) metros de quien mira */
@@ -98,7 +98,7 @@ export class Aguila {
     // dónde está: abajo y, cuanto más alto, más adelante
     const incl = (vr ? 1.15 : .95) * SU(TAPA, 205, al), D = RP * this.su + al, f = vr ? 1 : Math.min(1, 60 / D); this.T.setFromAxisAngle(new THREE.Vector3(Math.cos(this.rumbo), 0, -Math.sin(this.rumbo)), incl); const arriba = Y.clone().applyQuaternion(this.T), O = this.T.clone().multiply(this.q), s = this.R = RP * f, G = this.grupo;
     this.c.set(this.base.x - ojo.x, 0, this.base.z - ojo.z).applyQuaternion(this.T).multiplyScalar(f).add(ojo).addScaledVector(arriba, -D * f); G.position.copy(this.c); G.quaternion.copy(O); G.scale.setScalar(s); G.updateMatrixWorld(true); const inv = O.clone().inverse(), o = ojo.clone().sub(this.c).divideScalar(s).applyQuaternion(inv);
-    P.dibujo = Math.max(0, Math.min(2, Math.round(B.num("aguila_dibujo", 0)))); P.U.uPunto.value = 3; const E = B.escena.entorno, so = E.sol.dir.value; const sol = this.tierra && B.cielo && B.cielo.ahora ? B.cielo.ahora.sol : null; if (sol) P.U.uSol.value.fromArray(sol).applyQuaternion(this.norte.clone().inverse()); else P.U.uSol.value.copy(so).applyQuaternion(inv).normalize(); P.cuadro(o, px * (vr ? 1.6 : 1), Math.max(.05, al / RP), this.su, B.un.t.value); P.debajo(this.k, this.tapa); this.vestir(o); if (B.cielo) { if (!this.capa) this.capa = new Capa(); this.capa.cuadro(B.Scene, G, this.k > .01 ? al : 0, this.nubesAlto, RP, this.su, o, P.U.uSol.value, B.cielo.uniformes); }
+    P.dibujo = Math.max(0, Math.min(2, Math.round(B.num("aguila_dibujo", 0)))); P.U.uPunto.value = 3; const E = B.escena.entorno, so = E.sol.dir.value; const sol = this.tierra && B.cielo && B.cielo.ahora ? B.cielo.ahora.sol : null; if (sol) P.U.uSol.value.fromArray(sol).applyQuaternion(this.norte.clone().inverse()); else P.U.uSol.value.copy(so).applyQuaternion(inv).normalize(); P.cuadro(o, px * (vr ? 1.6 : 1), Math.max(.05, al / RP), this.su, B.un.t.value); P.debajo(this.k, this.tapa); this.vestir(o); { const ca = this.tierra ? Math.max(0, Math.min(1.5, B.num("campo", .8))) * SU(TAPA, 200, al) * this.k : 0; if (ca > 0 || this.iman) (this.iman = this.iman || new Campo()).cuadro(G, P.U.uSol.value, ca, B.un.t.value); } if (B.cielo) { if (!this.capa) this.capa = new Capa(); this.capa.cuadro(B.Scene, G, this.k > .01 ? al : 0, this.nubesAlto, RP, this.su, o, P.U.uSol.value, B.cielo.uniformes); }
     if (B.cielo) { const g = B.cielo.malla.quaternion.set(0, 0, 0, 1); if (this.tierra) g.slerp(O.clone().multiply(this.norte.clone().inverse()), this.espacio); }   // el cielo gira con la Tierra: el sol que se ve es el que la ilumina
     if (vr && this.tapa > .5) vr.nota = "planeta"; this.rotular(vr, w, h, O, al);
   }
