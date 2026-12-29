@@ -163,8 +163,9 @@ export class Planeta {
   /** adentro sólo se ve el bosque; en el borde, los dos; afuera, sólo el planeta */
   private rangos(si: boolean) { const c = this.corte, d = si && this.dibujo == 0 ? c[0] : 0; this.ultSi = si; this.M[0].geometry.setDrawRange(d, c[2] - d); this.todo.setDrawRange(0, c[2]); if (this.cerca) this.cerca.setDrawRange(0, c[1]); }
   /** el planeta DEBAJO de lo que ya hay (`k` = cuánto se ve) y, más arriba, también por encima (`tapa` = cuánto lo cubre). Con tapa 1 es el único cuerpo */
-  debajo(k: number, tapa: number) {
-    if (tapa >= 1) { this.fundir(1); this.encima.visible = false; return; } this.fundir(k); for (const m of this.M.concat(this.negro)) { m.renderOrder = -58 - (m == this.negro ? 1 : 0) * .1; m.onBeforeRender = () => {}; m.userData.f = 0; m.onAfterRender = (R: any) => { if (this.bajo) limpia(R); }; m.material.transparent = true; } this.bajo = true; this.halo.renderOrder = -59;   // el aire, detrás: el cuerpo lo tapa
+  /** `mismo` = el planeta y el bosque están en el mismo mundo y a la misma escala: su profundidad vale, y tapa las nubes que están detrás de una loma */
+  debajo(k: number, tapa: number, mismo = false) {
+    if (tapa >= 1) { this.fundir(1); this.encima.visible = false; return; } this.fundir(k); for (const m of this.M.concat(this.negro)) { m.renderOrder = -58 - (m == this.negro ? 1 : 0) * .1; m.onBeforeRender = () => {}; m.userData.f = 0; m.onAfterRender = (R: any) => { if (this.bajo) limpia(R); }; m.material.transparent = true; m.material.polygonOffset = mismo; m.material.polygonOffsetFactor = 1.5; m.material.polygonOffsetUnits = 4; } this.bajo = !mismo; this.halo.renderOrder = -59;   // el aire, detrás: el cuerpo lo tapa
     this.encima.visible = tapa > .001; this.encima.material.uniforms.uK.value = tapa;
   }
   private bajo = false;
