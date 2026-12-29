@@ -58,6 +58,14 @@
                 <D type="NUM">0</D>
                 <D type="TXT">R</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">insecto_musculo</D>
+                <D type="TXT">insecto_musculo</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">T</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />
