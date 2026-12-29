@@ -326,11 +326,14 @@ export class moEffectBosque3d extends MO.moEffect {
   /** ¿la persona eligió la hora? En el cuarto, recién ahí la luz de los árboles y la penumbra la siguen */
   private eligeHora(): boolean { return this.num("hora", -1) >= 0; }
   private alambre(): number { return this.plantado ? 1 : 1 - Math.max(0, Math.min(1, this.num("realista", 0))); }
+  /** los senderos ya trazados: al volver al bosque desde el cuarto o entrar a la nave son los mismos, y recalcularlos era la cuarta parte del tirón de entrada (#241) */
+  private trazas: any = {}; private sueloDe = "";
   private sembrarSenderos() {
     this.sen = this.plantado ? [] : red(this.T, this.datos.vinculos);
+    const suelo = this.relieve + JSON.stringify(this.E) + this.T.map((o) => [o.x, o.z, o.y, o.d.semilla, o.A ? o.A.alto : 0].join()).join(";"); if (this.sen.length && suelo != this.sueloDe) { this.sueloDe = suelo; this.trazas = {}; }
     for (const e of this.sen) {
-      const A = this.T[e.a], B = this.T[e.b], z = rizoma(A, B, A.d.semilla * 131 + B.d.semilla * 17 + 5, e.principal ? 44 : 16); e.eje = z.eje; e.largo = z.largo; e.caja = [Math.min(A.x, B.x) - 3, Math.max(A.x, B.x) + 3, Math.min(A.z, B.z) - 3, Math.max(A.z, B.z) + 3];
-      for (let i = 0; i < z.pos.length; i += 3) z.pos[i + 1] += this.alto(z.pos[i], z.pos[i + 2]);
+      const A = this.T[e.a], B = this.T[e.b], cl = e.a + "-" + e.b + (e.principal ? "p" : ""), ya = this.trazas[cl], z = ya || rizoma(A, B, A.d.semilla * 131 + B.d.semilla * 17 + 5, e.principal ? 44 : 16); this.trazas[cl] = z; e.eje = z.eje; e.largo = z.largo; e.caja = [Math.min(A.x, B.x) - 3, Math.max(A.x, B.x) + 3, Math.min(A.z, B.z) - 3, Math.max(A.z, B.z) + 3];
+      if (!ya) for (let i = 0; i < z.pos.length; i += 3) z.pos[i + 1] += this.alto(z.pos[i], z.pos[i + 2]);
       const mt = this.mat(VS, FH, 1); mt.uniforms.m = { value: 0 }; mt.uniforms.c = { value: new THREE.Vector3(COLOR_SENDERO[0], COLOR_SENDERO[1], COLOR_SENDERO[2]) };
       e.malla = new THREE.LineSegments(this.geo({ position: [z.pos, 3], u: [z.u, 1], f: [z.f, 1] }), mt); this.bosque.add(e.malla);
     }
