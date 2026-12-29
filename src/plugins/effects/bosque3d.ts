@@ -153,7 +153,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private oyeVuelta = false;
   /** lo que llegó se pone cuando no hay nada abierto: a nadie se le cambia lo que está leyendo */
   private renovar() {
-    if (!this.oyeVuelta) { this.oyeVuelta = true; document.addEventListener("visibilitychange", () => { if (!document.hidden) this.refrescar(); }); }   // lo comentado en otra pestaña llega al volver
+    if (!this.oyeVuelta) { this.oyeVuelta = true; document.addEventListener("visibilitychange", () => { if (!document.hidden) this.refrescar(); }); const BC = (window as any).BroadcastChannel; if (BC) new BC("mo-comentario").onmessage = () => this.refrescar(true); }   // lo comentado en otra pestaña llega al volver
     const j = this.nuevas; if (!j || !this.bosque || this.panel || this.ficha3d || this.adentro.ocupado()) return; this.nuevas = null;
     const D = this.datos, S: any = {}, firma = (d: any) => JSON.stringify([d.sueltas, d.arboles.map((a: any) => [a.proyecto, a.senales])]); if (firma(j) == firma(D)) return;
     const ids = (d: any) => [].concat(d.sueltas || [], ...d.arboles.map((a: any) => a.senales || [])).filter((s: any) => s.t == "comentario"), antes = new Set(ids(D).map((s: any) => s.id)); this.burbujas.soltarTodo();
