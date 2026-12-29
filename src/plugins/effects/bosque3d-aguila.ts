@@ -125,8 +125,9 @@ export class Aguila {
   /** cuánto cielo de espacio, de 0 a 1 */
   get espacio(): number { return this.puesto ? SU(62, 170, this.B.vuela.alza) * (this.k > 0 ? 1 : 0) : 0; }
   /** se volvió al suelo, o se fue a otro lado: no queda nada */
-  soltar() { this.B.escena.entorno.funde.value = 0; if (this.B.escena.entorno.comba) this.B.escena.entorno.comba.value = 0; if (this.B.cielo) this.B.cielo.malla.quaternion.set(0, 0, 0, 1); this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.capa) this.capa.apagar(); if (this.grupo) this.mostrar(false); }
+  soltar() { this.B.escena.entorno.funde.value = 0; if (this.B.escena.entorno.comba) this.B.escena.entorno.comba.value = 0; if (this.B.cielo && !(this.B.astros && this.B.astros.va)) this.B.cielo.malla.quaternion.set(0, 0, 0, 1); this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.capa) this.capa.apagar(); if (this.grupo) this.mostrar(false); }
   /** lo último antes de dibujar: con el planeta entero, el bosque no se dibuja; al cuadro siguiente se le devuelve lo que tenía */
-  esconder(deja: any[]) { if (!this.llena) return; for (const x of this.B.Scene.children) if (x != this.grupo && x.name != "isla" && x.name != "cielo" && x.name != "fondo" && x.name != "tunel" && deja.indexOf(x) < 0 && x.visible) { x.visible = false; this.ocultos.push(x); } }
+  esconder(deja: any[]) { const re = this.B.astros && this.B.astros.va; if (!this.llena && !re) return;   // con el cielo real tampoco: el árbol del cuarto taparía lo que se sale a mirar
+    for (const x of this.B.Scene.children) if (x != this.grupo && x.name != "isla" && x.name != "estrellas-reales" && x.name != "cielo" && (re || x.name != "fondo") && x.name != "tunel" && deja.indexOf(x) < 0 && x.visible) { x.visible = false; this.ocultos.push(x); } }
   devolver() { for (const x of this.ocultos) x.visible = true; this.ocultos.length = 0; }
 }
