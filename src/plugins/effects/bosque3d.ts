@@ -232,7 +232,9 @@ export class moEffectBosque3d extends MO.moEffect {
   private todos: any[] = []; private plantado: any = null; private vez = 0; private corre = 0; private kd = 1;
   /** en realidad mixta: un árbol por cuarto (FCA 26-dic). Sin escaneo, uno solo a 1,6 m adelante. Devuelve si el bosque está plantado en los cuartos; al salir vuelve el bosque entero */
   private enCuarto(): boolean {
-    const vr = (window as any).moSalidaVR, real = !!vr && vr.real && vr.presente(); if (!real) this.nave.va = false; const nv = this.nave.va, C = real && !nv ? vr.cuartos : null; if (vr) vr.penumbra = nv ? 1 : this.astros && this.astros.va ? .1 : this.ajuste.penumbra === undefined && this.eligeHora() && this.cielo ? .7 - .6 * this.cielo.dia : this.num("penumbra", .35);   // en la nave lo de atrás es cielo: sólo el piso y los muebles lo abren
+    const vr = (window as any).moSalidaVR, real = !!vr && vr.real && vr.presente(); if (!real) this.nave.va = this.eligio = false;
+    if (real && !this.eligio && vr.cuartos && this.todos.length) { this.eligio = true; if (vr.cuartos.length && this.num("cuarto_nave", 1) > .5) { this.ponerNave(true); this.adentro.decir("Tu casa, en medio del bosque · con la palanca se mueve", 5000, true); } }   // al cuarto se entra en la nave; los árboles adentro de la casa quedan a un botón (FCA 29-dic, #264)
+    const nv = this.nave.va, C = real && !nv ? vr.cuartos : null; if (vr) vr.penumbra = nv ? 1 : this.astros && this.astros.va ? .1 : this.ajuste.penumbra === undefined && this.eligeHora() && this.cielo ? .7 - .6 * this.cielo.dia : this.num("penumbra", .35);   // en la nave lo de atrás es cielo: sólo el piso y los muebles lo abren
     if (!C) { if (this.plantado && (nv || !(vr && vr.real))) { this.plantado = null; this.T = this.todos; this.kd = 1; this.lleva = null; this.aviseMover = false; if (this.aroPiso) this.aroPiso.visible = false; } return !!this.plantado; }
     if (this.plantado && this.plantado.C == C && this.plantado.n == this.corre) { const a = this.num("cuarto_alto", 5.5); if (a != this.plantado.alto) { this.plantado.alto = a; this.kd = a > 0 ? .7 : .42; this.vez++; } return true; } if (!this.todos.length) return false;
     const e = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion), l = Math.hypot(e.x, e.z) || 1, Q = C.length ? C : [{ x: this.cam.position.x + e.x / l * 1.6, z: this.cam.position.z + e.z / l * 1.6, techo: 2.4, libre: .9 }], N = this.todos.length, V = this.todos.slice().sort((a, b) => b.d.piezas.length - a.d.piezas.length), g = Vivero.gomero(this.todos.map((o) => o.d)); V.sort((a, b) => (b.d === g ? 1 : 0) - (a.d === g ? 1 : 0));   // el gomero, al cuarto más grande (FCA #219)
@@ -259,7 +261,7 @@ export class moEffectBosque3d extends MO.moEffect {
     this.aroPiso.visible = true; this.aroPiso.position.set(o.x, .02, o.z);
   }
   /** el cuarto como nave de vidrio (bosque3d-nave.ts) */
-  nave = new Nave();
+  nave = new Nave(); private eligio = false;
   ponerNave(si: boolean) {
     const vr = (window as any).moSalidaVR; if (!vr || !vr.real || !vr.cuartos || !vr.cuartos.length || si == this.nave.va) return; this.cerrar3D(); this.nave.va = si; if (!si) { this.vuela.posar(); this.volver = { x: this.pos.x, z: this.pos.z, yaw: this.yaw }; return; }
     const v = this.volver || { x: this.pos.x, z: this.pos.z, yaw: this.yaw }, q = this.nave.posar(vr.cuartos, this.todos, v.x, v.z, v.yaw); this.volver = null; this.pos.x = q[0]; this.pos.z = q[1]; this.yaw = v.yaw; this.piso = null; this.vuelo = null;
@@ -494,7 +496,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (this.RM == undefined) { this.EndDraw(); return; }
     if (this.viva && this.viva.abierta) try { const o = this.viva.f.contentWindow.moSalidaBosque; if (o && o.ritmo != 60) o.ritmo = 60; } catch (e) {}   // si se abrió antes de cargar, recién ahora se le puede pedir el ritmo pleno
     if (this.viva && this.viva.abierta && performance.now() > this.viva.t) { this.lastT = 0; this.EndDraw(); return; }   // la obra ya tapa todo: el bosque descansa
-    const R: any = this.RM.m_Renderer, now = performance.now(), dt = this.lastT ? Math.min(.05, (now - this.lastT) / 1000) : 0; this.lastT = now; this.drawT = now;
+    const R: any = this.RM.m_Renderer, now = performance.now(); this.retener(R); const dt = this.lastT ? Math.min(.05, (now - this.lastT) / 1000) : 0; this.lastT = now; this.drawT = now;
     if (!this.Scene) { this.Scene = new MO.moSceneNode(); this.fondo(); }
     const url = this.urlDatos(); if (url !== this.datosUrl) this.cargar(url);
     // los parámetros de FORMA rehacen el bosque (como mucho 4 veces por segundo, por si vienen animados)
@@ -578,11 +580,11 @@ export class moEffectBosque3d extends MO.moEffect {
   private ancho(): number { return this.enVR ? 1024 : 512; }
   private chica(v: any) { v.f.style.width = v.w + "px"; v.f.style.height = v.h + "px"; }
   private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.memo && v.memo.dispose(); if (v.nitida) { v.nitida.parent && v.nitida.parent.remove(v.nitida); v.nitida.geometry.dispose(); v.nitida.material.dispose(); } v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); }
-  /** qué obra vive: la de la pieza más cercana que se está mirando (una sola a la vez, para no fundir la máquina) */
+  /** qué obra vive: la de la pieza más cercana que se está mirando (una sola a la vez, para no fundir la máquina). Con el casco, sólo la de la ficha abierta: encenderla es cargar un Moldeo entero, y hacerlo por mirar dejaba la imagen clavada al girar (#264) */
   private injertar(dt: number, now: number) {
     if (now - this.elegidaT > 400 && !(this.viva && this.viva.abierta)) {
       this.elegidaT = now; let m: any = null, md = 30; const di = new THREE.Vector3(), v = new THREE.Vector3(); this.cam.getWorldDirection(di);
-      if (this.num("obras_vivas", 1) > .5 && !this.soySalida) for (const s of this.carteles) { const a = s.userData.accion; if (!a || !a.punta || !a.ficha.mol) continue; v.copy(a.punta).sub(this.pos); const l = v.length(), q = this.viva && this.viva.a == a; if (v.dot(di) / l < (q ? .3 : .6)) continue; const p = l * (1 + 14 * (1 - v.dot(di) / l)) * (q ? .8 : 1); if (p < md && l < 9) { md = p; m = a; } }
+      if (this.num("obras_vivas", 1) > .5 && (!this.enVR || this.num("obras_vivas_casco", 0) > .5) && !this.soySalida) for (const s of this.carteles) { const a = s.userData.accion; if (!a || !a.punta || !a.ficha.mol) continue; v.copy(a.punta).sub(this.pos); const l = v.length(), q = this.viva && this.viva.a == a; if (v.dot(di) / l < (q ? .3 : .6)) continue; const p = l * (1 + 14 * (1 - v.dot(di) / l)) * (q ? .8 : 1); if (p < md && l < 9) { md = p; m = a; } }
       if (this.ficha3d && this.ficha3d.obra) m = this.ficha3d.a;   // la de la ficha abierta en el casco
       if (this.viva && this.viva.a != m) this.apagar(); if (m && !this.viva && !this.viaje) this.prender(m);
     }
@@ -645,7 +647,12 @@ export class moEffectBosque3d extends MO.moEffect {
     });
   }
   /** la viñeta de cada pieza cercana, dibujada en la punta de su rama: lejos pocos armónicos (un gesto), cerca todos. Con la obra viva encendida se apaga según la LUZ de la obra: si es oscura o casi vacía, el dibujo queda */
+  /** los sombreadores no se sueltan: three borra el que se queda sin uso y, al girar y volver a ver los dibujos, se compilaba otra vez; en el casco eso deja la imagen clavada (#264) */
+  private retener(R: any) { const P: any[] = R.info.programs || []; for (const p of P) if (!p.queda) { p.queda = true; p.usedTimes++; } }
+  private deDibujo() { return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { t: this.un.t, luz: { value: 0 }, ver: { value: 0 } }, vertexShader: VD, fragmentShader: FH }); }
+  private tibio: any = null;
   private dibujar(dt: number, now: number) {
+    if (!this.tibio) { const g = this.geo({ position: [new Float32Array(6), 3], c: [new Float32Array(6), 3], salto: [new Float32Array(2), 1] }); this.tibio = new THREE.LineLoop(g, this.deDibujo()); this.tibio.frustumCulled = false; this.Scene.add(this.tibio); }   // se compila al entrar, no la primera vez que se mira una obra
     if (now - this.dibT > 400) {
       this.dibT = now; const di = new THREE.Vector3(), v = new THREE.Vector3(), L: any[] = []; this.cam.getWorldDirection(di);
       if (this.num("dibujos", 1) > .5) for (const s of this.carteles) { const a = s.userData.accion; if (!a || !a.punta) continue; v.copy(a.punta).sub(this.pos); const l = v.length(); if (l < 14 && v.dot(di) > -.5) L.push({ a, l }); }
@@ -656,7 +663,7 @@ export class moEffectBosque3d extends MO.moEffect {
     for (const o of this.dib.slice()) {
       const e = o.e || (o.e = this.espectroDe(o.a.ficha)); if (!e) { if (!o.va) this.dib.splice(this.dib.indexOf(o), 1); continue; }
       const d = o.a.punta.distanceTo(this.pos), m = Math.max(.12, Math.min(1, 1 - (d - 2.8) / 11)), h = Math.pow(e.N / 2 - 1, m);
-      if (!o.l) { const g = this.geo({ position: [new Float32Array(e.N * 3), 3], c: [e.C, 3], salto: [e.S, 1] }); o.l = new THREE.LineLoop(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { t: this.un.t, luz: { value: 0 }, ver: { value: 0 } }, vertexShader: VD, fragmentShader: FH })); o.l.frustumCulled = false; o.l.renderOrder = 6; o.l.position.copy(o.a.punta); this.bosque.add(o.l); }
+      if (!o.l) { const g = this.geo({ position: [new Float32Array(e.N * 3), 3], c: [e.C, 3], salto: [e.S, 1] }); o.l = new THREE.LineLoop(g, this.deDibujo()); o.l.frustumCulled = false; o.l.renderOrder = 6; o.l.position.copy(o.a.punta); this.bosque.add(o.l); }
       if (fft2 > 0 && Math.abs(Math.log(h / (o.h || 1e-6))) > .03) {
         fft2--; o.h = h; const [A, B] = sumar(e, h), P = o.l.geometry.attributes.position; for (let i = 0; i < e.N; i++) { P.array[i * 3] = A[i]; P.array[i * 3 + 1] = B[i]; } P.needsUpdate = true;
       }
@@ -872,7 +879,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["aguila", "0"], ["tunel", "1"], ["crece_ciclos", "1"], ["aguila_dibujo", "0"], ["malla", "0"], ["un_planeta", "1"], ["tierra", "0"], ["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["estrellas_cuadradas", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["espiral", "1"], ["signos", "1"], ["casas", "1"], ["campo", "0.8"], ["cuarto_alto", "5.5"], ["condor", "0"], ["condor_alto", "60"], ["condor_ancho", "110"], ["condor_ocho", "0"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["nubes_sombra", "1"], ["nubes_alto", "46"], ["follaje", "1"], ["follaje_todos", "0"], ["hojas_total", "24000"], ["sombras", "0"], ["sombras_detalle", "0"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.28"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["aguila", "0"], ["tunel", "1"], ["crece_ciclos", "1"], ["aguila_dibujo", "0"], ["malla", "0"], ["un_planeta", "1"], ["tierra", "0"], ["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["estrellas_cuadradas", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["espiral", "1"], ["signos", "1"], ["casas", "1"], ["campo", "0.8"], ["cuarto_nave", "1"], ["obras_vivas_casco", "0"], ["cuarto_alto", "5.5"], ["condor", "0"], ["condor_alto", "60"], ["condor_ancho", "110"], ["condor_ocho", "0"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["nubes_sombra", "1"], ["nubes_alto", "46"], ["follaje", "1"], ["follaje_todos", "0"], ["hojas_total", "24000"], ["sombras", "0"], ["sombras_detalle", "0"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.28"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();

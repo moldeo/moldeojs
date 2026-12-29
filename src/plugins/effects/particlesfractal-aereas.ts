@@ -4,14 +4,14 @@ import * as THREE from "three";
  * Nacen de la memoria del recorrido, como todo el árbol: cada una sale de un punto real de una rama y se mueve con ella. `aereas` = cuántas (0 = ninguna).
  */
 const VS = `
-uniform float uFilas, uHaz, uGira, uEsc, uRas, uReal; attribute vec3 aDe; attribute vec4 aQue, aCual; varying vec3 n, p, wP, epo; varying vec2 k; varying float z, sube;
+uniform float uFilas, uHaz, uGira, uEsc, uRas, uReal; attribute vec3 aDe; attribute vec4 aQue, aCual; varying vec3 n, p, wP, epo, vB, vT; varying vec2 k; varying float z, sube, vA;
 void main() {   // aQue = cuánto bajó, ángulo, grosor, fila de la rama · aCual = hasta dónde llega (1 = al suelo), azar, corrimiento x, z
   float h = aQue.x, a = aQue.y, crece = smoothstep(0.80, 1.0, uFilas), c = cos(uGira), d = sin(uGira), llega = step(0.99, aCual.x); vec3 m = aDe * uEsc; m = vec3(m.x * c - m.z * d, m.y, m.x * d + m.z * c);
   vec2 x = m.xz + aCual.zw * uEsc; float piso = uRas > 0.5 ? 0.0 : rel((uBase + vec2(x.x, -x.y)) / uAncho) - rel(uBase / uAncho), largo = (m.y - piso) * aCual.x * crece + 0.12 * uEsc * llega * crece;
   vec3 b = uRas > 0.5 ? vec3(0.0) : brisa(m, t, aQue.w); float baja = h * crece * aCual.x, suelta = 1.0 - llega * h;
   vec3 o = m + b * suelta; o.y -= h * largo; o.xz += aCual.zw * uEsc * baja * baja; float l = h * largo / uEsc * 3.0 + aCual.y * 40.0; o.xz += (0.035 * vec2(sin(l), cos(l * 0.83)) * sin(min(1.0, h * 1.02) * 3.1416) + (1.0 - llega) * h * 0.05 * vec2(sin(t * 0.9 + aCual.y * 30.0), cos(t * 0.7 + aCual.y * 50.0))) * uEsc;
   float r = uHaz * uAncho * uEsc * aQue.z * crece * mix(1.0 - 0.96 * h * h, 0.80 + 0.35 * (1.0 - h) * (1.0 - h) + 1.6 * pow(h, 7.0), llega); vec3 e = vec3(cos(a), 0.0, sin(a)); r *= 1.0 + 0.14 * sin(a * 3.0 + l);
-  o += e * r; p = o; n = normalize(e + vec3(0.0, 0.25 * llega * pow(h, 6.0), 0.0)); epo = vec3(1.0); wP = (modelMatrix * vec4(o, 1.0)).xyz; vec4 q = modelViewMatrix * vec4(o, 1.0); z = -q.z; k = vec2(0.5 + 0.5 * sin(a * 3.0 + l), 0.35); sube = 0.9 + 0.6 * h * (1.0 - llega); gl_Position = projectionMatrix * q;
+  vB = e * r + o * 0.24; vT = vec3(0.0, 1.0, 0.0); vA = 0.0; o += e * r; p = o; n = normalize(e + vec3(0.0, 0.25 * llega * pow(h, 6.0), 0.0)); epo = vec3(1.0); wP = (modelMatrix * vec4(o, 1.0)).xyz; vec4 q = modelViewMatrix * vec4(o, 1.0); z = -q.z; k = vec2(0.5 + 0.5 * sin(a * 3.0 + l), 0.35); sube = 0.9 + 0.6 * h * (1.0 - llega); gl_Position = projectionMatrix * q;
 }`;
 const FS_L = `precision highp float; uniform vec3 uMadera, uColor, tinte; uniform float uLuzE, fino, niebla; varying float z; void main() { gl_FragColor = vec4(mix(uMadera, uColor, 0.35) * tinte * 0.22 * uLuzE * fino * exp(-max(0.0, z - 6.0) * niebla), 1.0); }`;
 

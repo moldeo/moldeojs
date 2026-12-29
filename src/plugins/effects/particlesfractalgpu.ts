@@ -415,8 +415,8 @@ const BRISA_PASTO = `vec2 sopla(vec2 p, float t) { float f = dot(p, vec2(0.8, -0
 /** CORTEZA (FCA 27-dic: «los árboles en formato realista, corteza, después puede cambiar el color»). La misma planta que ARBOL_VS, pero maciza: un tubo por rama, sobre la misma memoria del recorrido,
    con el mismo grosor (Leonardo) y el mismo viento. `uFin` = hasta qué generación se dibuja: ahí la rama se afina hasta cerrar (FCA #206: «como que se cortan, muy corte a cuchillo»). aNudo = columna, fila, generación, ángulo · aVec = la fila de antes y la de después: de ahí sale hacia dónde va la rama. `corteza_tono`: 0 gris, 1 rojiza */
 const TUBO_VS = SUELO + SOPLO + BRISA + RAIZ + EPOCA + `
-uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas, uFin, uUnion, uTabla, uRug; attribute vec4 aNudo, aVec; attribute vec4 aHer; varying vec3 n, p, wP, epo; varying vec2 k; varying float z, sube;` + FRENTE + `
-/* ruido en el espacio, con su pendiente (xyz) y su valor (w). Depende sólo del lugar: dos ramas que se tocan reciben lo mismo y no se abre una grieta */
+uniform sampler2D tHist; uniform float uFilas, uHaz, uGira, uEsc, uSube, uApoya, uRas, uCorteza, uCostillas, uFin, uUnion, uTabla, uRug; attribute vec4 aNudo, aVec; attribute vec4 aHer; varying vec3 n, p, wP, epo, vB, vT; varying vec2 k; varying float z, sube, vA;` + FRENTE + `
+/* ruido con su pendiente (xyz) y su valor (w) */
 vec4 bulto(vec3 q) { vec3 a = sin(q), b = cos(q); return vec4(b.x * b.z - a.y * a.x, b.y * b.x - a.z * a.y, b.z * b.y - a.x * a.z, a.x * b.z + a.y * b.x + a.z * b.y); }
 const mat3 GA = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.0, 0.48, 0.64, 0.60), GB = mat3(0.60, 0.0, 0.80, 0.64, 0.60, -0.48, -0.48, 0.80, 0.36);
 void main() {
@@ -433,10 +433,12 @@ void main() {
   if (uApoya > 0.5 && uTabla > 0.001) {   // CONTRAFUERTES: cerca del tronco la raíz es una tabla de canto: alta, fina y cerrada hasta el suelo
     float ra = length(eje.xz) / uTronco, B = uTabla * pow(0.7, max(0.0, g - 1.0)) * (1.0 - smoothstep(1.8, 4.6, ra)), B1 = min(1.0, 1.5 * B); vec3 L = normalize(vec3(-T.z, 0.0, T.x) + vec3(1e-4, 0.0, 0.0)), D = m - eje; float ab = clamp(-D.y / max(1e-5, r), 0.0, 1.0);
     D -= L * dot(D, L) * 0.5 * B1; D.y *= 1.0 + 0.5 * B; eje.y += 0.75 * uTronco * B * exp(-(ra - 1.5) * (ra - 1.5) / 1.1); m = eje + D; m.y = mix(m.y, min(m.y, -0.15 * uTronco), B1 * smoothstep(0.05, 0.75, ab)); N = normalize(vec3(N.x, N.y * (1.0 - 0.8 * B1 * step(D.y, 0.0)), N.z) + 1e-5); }
+  vA = 0.0; { vec3 q = ((m - eje) + eje * 0.24) * uEsc; vB = vec3(q.x * c - q.z * d, q.y, q.x * d + q.z * c); vT = vec3(T.x * c - T.z * d, T.y, T.x * d + T.z * c); }
   if (uRug > 0.001 && r > 1e-6) {   // RUGOSIDAD (FCA 29-dic: «que no sea tan recta… una especie de noise displacement»): el eje serpentea un poco y la superficie sube y baja, en proporción a lo gruesa que es ahí la rama
-    float f = 1.0 / (uHaz * uAncho), nace = smoothstep(0.0, 0.08, y); vec3 qe = GA * eje * f * 0.75, q1 = GA * m * f * 0.9, q2 = GB * m * f * 2.3 + 4.0, q3 = GA * m * f * 5.3 + 9.0; vec4 a = bulto(q1), b = bulto(q2), e3 = bulto(q3);
-    vec3 pen = ((a.xyz * 0.9 * 0.19) * GA + (b.xyz * 2.3 * 0.085) * GB + (e3.xyz * 5.3 * 0.026) * GA) * r * f * uRug; float alza = (a.w * 0.19 + b.w * 0.085 + e3.w * 0.026) * uRug;
-    m += N * alza * r + vec3(bulto(qe + 2.0).w, 0.0, bulto(qe.zxy + 5.0).w) * 0.42 * uRug * r * nace; N = normalize(N - (pen - N * dot(N, pen))); }
+    // LA COORDENADA ES LA DE LA RAMA (FCA #263: «que tenga que ver con la coordenada de donde se va a aplicar, o de la rotación»): la vuelta alrededor del eje, y el largo comprimido cuatro veces. Los bultos salen alargados en el sentido de la fibra, no como grumos
+    float f = 1.0 / (uHaz * uAncho), nace = smoothstep(0.0, 0.08, y); vec3 w = (m - eje) + eje * 0.24, qe = GA * eje * f * 0.75, q1 = GA * w * f * 1.1, q2 = GB * w * f * 2.7 + 4.0, q3 = GA * w * f * 5.3 + 9.0; vec4 a = bulto(q1), b = bulto(q2), e3 = bulto(q3);
+    vec3 pen = ((a.xyz * 1.1 * 0.095) * GA + (b.xyz * 2.7 * 0.050) * GB + (e3.xyz * 5.3 * 0.020) * GA) * r * f * uRug; pen -= T * dot(pen, T) * 0.76; vA = a.w * 0.5 + b.w * 0.35 + e3.w * 0.15;
+    m += N * (a.w * 0.095 + b.w * 0.050 + e3.w * 0.020) * uRug * r + vec3(bulto(qe + 2.0).w, 0.0, bulto(qe.zxy + 5.0).w) * 0.26 * uRug * r * nace; N = normalize(N - (pen - N * dot(N, pen))); }
   m *= uEsc; n = N; m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); p = m; n = vec3(n.x * c - n.z * d, n.y, n.x * d + n.z * c);
   if (uApoya > 0.5) { float en = smoothstep(uFin - 2.4, uFin - 0.2, g); m.y = mix(m.y, -0.22 * uTronco * uEsc, en); m.y += rel((uBase + vec2(m.x, -m.z)) / uAncho) - rel(uBase / uAncho); }   // LA RAÍZ TERMINA ADENTRO (FCA #205: «que salgan y entren… las puntas es importante que se vayan hacia dentro»)
   if (uRas > 0.5) m.y = 0.015 + 0.25 * max(0.0, m.y); else if (uApoya < 0.5) m += brisa(m, t, y);
@@ -444,16 +446,17 @@ void main() {
   wP = (modelMatrix * vec4(m, 1.0)).xyz; vec4 w = modelViewMatrix * vec4(m, 1.0); z = -w.z; k = vec2(0.5 + 0.5 * cos(l), uApoya > 0.5 ? 0.6 : pie + 0.25 * exp(-y * 7.0)); gl_Position = projectionMatrix * w;
 }`;
 const TUBO_FS = `precision highp float;` + TIERRA_COMUN + `
-uniform float uTono, uMusgo, uRug; uniform vec3 tinte; varying vec3 n, p, wP, epo; varying vec2 k; varying float z, sube;
+uniform float uTono, uMusgo, uRug; uniform vec3 tinte; varying vec3 n, p, wP, epo, vB, vT; varying vec2 k; varying float z, sube, vA;
 vec4 bulto(vec3 q) { vec3 a = sin(q), b = cos(q); return vec4(b.x * b.z - a.y * a.x, b.y * b.x - a.z * a.y, b.z * b.y - a.x * a.z, a.x * b.z + a.y * b.x + a.z * b.y); }
 const mat3 GA = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.0, 0.48, 0.64, 0.60), GB = mat3(0.60, 0.0, 0.80, 0.64, 0.60, -0.48, -0.48, 0.80, 0.36);
 float tres(vec3 q, vec3 b) { return ru(q.zy) * b.x + ru(q.xz + 17.0) * b.y + ru(q.xy + 31.0) * b.z; }
 void main() {
   vec3 N = normalize(n), b = N * N; b /= b.x + b.y + b.z;
-  float cerca = 1.0 - smoothstep(5.0, 14.0, z), mancha = tres(p * 0.9 + 40.0, b), veta = tres(p * vec3(8.0, 2.6, 8.0) + 1.5 * mancha, b), lente = tres(p * vec3(21.0, 30.0, 21.0) + 5.0, b), alto = veta * 0.65 + 0.35 * lente * cerca;
+  float cerca = 1.0 - smoothstep(5.0, 14.0, z), mancha = tres(p * 0.9 + 40.0, b), veta = tres(vB * 8.0 + 1.5 * mancha, b), lente = tres(p * vec3(21.0, 30.0, 21.0) + 5.0, b), alto = veta * 0.65 + 0.35 * lente * cerca;
   // relieve de la corteza: la luz lo toca sin agregar triángulos. SURCOS a lo largo, con la pendiente exacta: por diferencia entre píxeles (dFdx) salía de a bloques y la corteza parecía hecha de rayas cruzadas (FCA 29-dic)
-  float ru2 = 0.35 + 0.65 * uRug, su = 0.0; vec3 es = vec3(1.0, 0.24, 1.0), pe = vec3(0.0); if (cerca > 0.003) { vec4 s1 = bulto(GA * (p * es * 34.0) + 2.2 * mancha + 1.3 * veta), s2 = bulto(GB * (p * es * 83.0) + 2.0 * veta); float c1 = s1.w / sqrt(s1.w * s1.w + 0.05), c2 = s2.w / sqrt(s2.w * s2.w + 0.05);
-    pe = ((s1.xyz * c1) * GA * es * 0.55 + (s2.xyz * c2) * GB * es * 0.30) * cerca * ru2; su = cerca * (0.65 * abs(c1) + 0.35 * abs(c2) - 0.72); alto = clamp(alto + 0.55 * ru2 * su, 0.0, 1.3); }
+  float ru2 = 0.35 + 0.65 * uRug, su = 0.0; vec3 pe = vec3(0.0); /* vB: la misma coordenada que mueve la superficie. Antes los surcos corrían siempre verticales, también en las ramas acostadas */ if (cerca > 0.003) { vec4 s1 = bulto(GA * (vB * 34.0) + 2.2 * mancha + 1.3 * veta), s2 = bulto(GB * (vB * 83.0) + 2.0 * veta); float c1 = s1.w / sqrt(s1.w * s1.w + 0.05), c2 = s2.w / sqrt(s2.w * s2.w + 0.05);
+    pe = ((s1.xyz * c1) * GA * 0.55 + (s2.xyz * c2) * GB * 0.30) * cerca * ru2; pe -= vT * dot(pe, vT) * 0.76; su = cerca * (0.65 * abs(c1) + 0.35 * abs(c2) - 0.72); alto = clamp(alto + 0.55 * ru2 * su, 0.0, 1.3); }
+  alto = clamp(alto + 0.30 * uRug * vA, 0.0, 1.4);   // lo que sobresale, claro; lo hundido, oscuro: el bulto y el dibujo son una sola cosa
   N = normalize(N - 0.55 * (pe - N * dot(N, pe)));
   vec3 col = mix(vec3(0.420, 0.385, 0.335), vec3(0.440, 0.240, 0.145), uTono) * epo * (0.55 + 0.75 * alto) * mix(0.82, 1.18, mancha) * mix(1.0, 0.45 + 0.65 * k.x, min(1.0, k.y + 0.35));
   col = mix(col, verde(p.xz + p.y) * 1.7, 0.65 * min(1.0, k.y) * smoothstep(0.45, 0.75, mancha + 0.25 * veta));   // musgo, abajo
