@@ -7,6 +7,8 @@ import * as THREE from "three";
  *  tCampo            el CAMPO: la tela vista desde arriba. Cada célula estampa un disco con el empuje que le haría a otra puesta ahí, y cuenta 1. Los discos se suman al dibujarse:
  *                    leer un punto es sentir a todas las vecinas a la vez. Cada una le resta lo suyo. Es una imagen: otra capa u otro organismo la puede leer (`vecino`).
  *  tDiv + pirámide   quién se divide en este ciclo, sumado de a cuatro hasta un solo punto. Arriba está cuántas son; la hija número k baja y encuentra a su madre.
+ *  tCod  (4N×4N)     el CÓDIGO GENÉTICO: 4×4 puntos por célula, como en el plugin original de FCA. Ocho reglas de dos puntos. La hija lo copia de la madre y puede cambiar un poco.
+ *  tDec  (N×N)       lo que cada célula decide al leer su código en este ciclo: ¿se divide? · hacia dónde.
  *  tFila             el ancho de la tela en cada altura: cada célula se dibuja en una tira y queda el extremo de cada lado.
  *
  * Reglas (las mismas del ejercicio `tejido.js`): dividirse si hay lugar · empujarse · meterse entre las de al lado (alarga) · tomar espesor · plegarse · brotar por la punta.
@@ -32,16 +34,43 @@ const ACOMODA_FS = `precision highp float; uniform sampler2D tCel, tCima, tOtro;
 void main() { vec4 c = texture2D(tCel, gl_FragCoord.xy / uN); if (c.z < 0.0) { gl_FragColor = c; return; }
   vec4 m = texture2D(tCima, vec2(0.5)); vec2 e = siente(c.xy).xy; if (uOtro != 0.0) e += uOtro * texture2D(tOtro, c.xy / uVent + 0.5).xy;
   c.xy += clamp(e, -0.3, 0.3) * uPaso - (m.y > 0.5 ? m.zw / m.y : vec2(0.0)) * 0.01 * uPaso; gl_FragColor = c; }`;
-/** ¿se divide? · ¿existe? · x · y */
-const DIVIDE_FS = `precision highp float; uniform sampler2D tCel; uniform float uN, uCiclo, uSem, uLugar, uCrece; ` + AZAR + SIENTE + `
+/**
+ * EL LENGUAJE. Cada regla es una frase del .cfg (parámetro `codigo`), separadas por punto y coma. Sin `codigo`, las tres de siempre, con `lugar` y `alarga`:
+ *   si vecinas menos de 7, dividir 1 ; si ciclo mas de 4, frenar 0.09 por vecinas ; siempre, alargar 0.72 varia 0.2
+ * `por` = la fuerza se multiplica por eso · `varia` = cuánto puede cambiar (en proporción) al heredarse, si toca (`muta` = probabilidad por regla y por nacimiento).
+ * En la textura: (qué percibe, umbral, qué hace, fuerza) (1 más que / −1 menos que / 0 siempre, por qué se multiplica, cuánto varía, —).
+ */
+const PERCIBE = ["", "edad", "vecinas", "ciclo"], HACE = ["", "dividir", "frenar", "alargar"], REGLAS = 8;
+export function leerCodigo(txt: string): { datos: Float32Array, mal: string[] } {
+  const d = new Float32Array(REGLAS * 8), mal: string[] = []; let i = 0;
+  for (const f of txt.toLowerCase().replace(/á/g, "a").replace(/í/g, "i").split(/[;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+    const m = /^(?:siempre|si (\w+) (menos|mas) de (-?[\d.]+))[, ]+(\w+) (-?[\d.]+)(?: por (\w+))?(?: varia ([\d.]+))?$/.exec(f), q = m ? PERCIBE.indexOf(m[1] || "") : -1, h = m ? HACE.indexOf(m[4]) : -1, por = m ? PERCIBE.indexOf(m[6] || "") : -1;
+    if (q < 0 || h < 1 || por < 0 || i >= REGLAS) { mal.push(f); continue; } d.set([q, Number(m[3] || 0), h, Number(m[5]), m[2] ? (m[2] == "mas" ? 1 : -1) : 0, por, Number(m[7] || 0), 0], i++ * 8);
+  } return { datos: d, mal };
+}
+/** cada célula lee su código · x = se divide · y = cuánto tiende a dividirse a lo largo */
+const DECIDE_FS = `precision highp float; uniform sampler2D tCel, tCod; uniform float uN, uCiclo, uSem; ` + AZAR + SIENTE + `
+float edad, vecinas; float percibo(float q) { return q < 0.5 ? 1.0 : q < 1.5 ? edad : q < 2.5 ? vecinas : uCiclo; }
 void main() { vec4 c = texture2D(tCel, gl_FragCoord.xy / uN); if (c.z < 0.0) { gl_FragColor = vec4(0.0); return; }
-  float k = floor(siente(c.xy).z + 0.5), h = azar(vec3(gl_FragCoord.xy, uCiclo + uSem)).x; bool no = k >= uLugar || (uCiclo > 4.0 && h < k * 0.09) || uCrece < 0.5; gl_FragColor = vec4(no ? 0.0 : 1.0, 1.0, c.xy); }`;
+  edad = uCiclo - c.z; vecinas = floor(siente(c.xy).z + 0.5); float si = 0.0, no = 0.0, al = 0.0, h = azar(vec3(gl_FragCoord.xy, uCiclo + uSem)).x; vec2 o = floor(gl_FragCoord.xy) * 4.0 + 0.5;
+  for (int i = 0; i < ${REGLAS}; i++) { float k = float(i) * 2.0; vec2 e = o + vec2(mod(k, 4.0), floor(k / 4.0)); vec4 a = texture2D(tCod, e / (uN * 4.0)), b = texture2D(tCod, (e + vec2(1.0, 0.0)) / (uN * 4.0));
+    if (a.z < 0.5 || b.x != 0.0 && (percibo(a.x) - a.y) * b.x <= 0.0) continue; float f = a.w * percibo(b.y); if (a.z < 1.5) si += f; else if (a.z < 2.5) no += f; else al += f; }
+  gl_FragColor = vec4(si > 0.0 && h >= no ? 1.0 : 0.0, al, 0.0, 1.0); }`;
+/** ¿se divide? · ¿existe? · x · y */
+const OBEDECE_FS = `precision highp float; uniform sampler2D tCel, tDec; uniform float uN; void main() { vec4 c = texture2D(tCel, gl_FragCoord.xy / uN); gl_FragColor = c.z < 0.0 ? vec4(0.0) : vec4(texture2D(tDec, gl_FragCoord.xy / uN).x, 1.0, c.xy); }`;
+/** la recién nacida copia el código de su madre; las demás conservan el suyo. `uFunda` = la primera célula recibe el del .cfg */
+const HEREDA_FS = `precision highp float; uniform sampler2D tCel, tCod, tProg; uniform float uN, uCiclo, uSem, uMuta, uFunda; ` + AZAR + `
+void main() { vec2 f = floor(gl_FragCoord.xy), yo = floor(f / 4.0), e = f - yo * 4.0; if (uFunda > 0.5) { gl_FragColor = yo.x + yo.y < 0.5 ? texture2D(tProg, (e + 0.5) / 4.0) : vec4(0.0); return; }
+  vec4 c = texture2D(tCel, (yo + 0.5) / uN); if (c.z < 0.0 || c.w < 0.0 || c.z != uCiclo - 1.0) { gl_FragColor = texture2D(tCod, gl_FragCoord.xy / (uN * 4.0)); return; }
+  float my = floor((c.w + 0.5) / uN); vec2 o = vec2(c.w - my * uN, my) * 4.0 + 0.5; vec4 g = texture2D(tCod, (o + e) / (uN * 4.0));
+  if (uMuta > 0.0 && mod(e.x, 2.0) < 0.5) { float v = texture2D(tCod, (o + e + vec2(1.0, 0.0)) / (uN * 4.0)).z; vec3 h = azar(vec3(f + 0.5, uCiclo + uSem + 211.0)); if (h.x < uMuta) g.yw *= 1.0 + (h.yz * 2.0 - 1.0) * v; }
+  gl_FragColor = g; }`;
 const SUMA_FS = (max: boolean) => `precision highp float; uniform sampler2D tDe; uniform float uDe;
 void main() { vec2 b = floor(gl_FragCoord.xy) * 2.0 + 0.5; vec4 p = texture2D(tDe, b / uDe), q = texture2D(tDe, (b + vec2(1.0, 0.0)) / uDe), r = texture2D(tDe, (b + vec2(0.0, 1.0)) / uDe), s = texture2D(tDe, (b + 1.0) / uDe); gl_FragColor = ${max ? "max(max(p, q), max(r, s))" : "p + q + r + s"}; }`;
 const CAJA_FS = `precision highp float; uniform sampler2D tCel; uniform float uN; void main() { vec4 c = texture2D(tCel, gl_FragCoord.xy / uN); gl_FragColor = c.z < 0.0 ? vec4(-1e4) : vec4(-c.x, c.x, -c.y, c.y); }`;
 /** nace la hija. `L` = pisos de la pirámide */
-const NACE_FS = (L: number) => `precision highp float; uniform sampler2D tCel, tDiv, tCima; uniform float uN, uCiclo, uSem, uAlarga, uTope; ` + Array.from({ length: L - 1 }, (_, i) => `uniform sampler2D tS${i + 1};`).join(" ") + AZAR + `
-vec2 rumbo(vec2 q) { vec3 h = azar(vec3(q + 0.5, uCiclo + uSem + 101.0)); float a = h.x < uAlarga ? (h.y - 0.5) * 0.7 + 1.5707963 : h.z * 6.2831853; return vec2(cos(a), sin(a)) * 0.3; }
+const NACE_FS = (L: number) => `precision highp float; uniform sampler2D tCel, tDiv, tCima, tDec; uniform float uN, uCiclo, uSem, uTope; ` + Array.from({ length: L - 1 }, (_, i) => `uniform sampler2D tS${i + 1};`).join(" ") + AZAR + `
+vec2 rumbo(vec2 q) { vec3 h = azar(vec3(q + 0.5, uCiclo + uSem + 101.0)); float a = h.x < texture2D(tDec, (q + 0.5) / uN).y ? (h.y - 0.5) * 0.7 + 1.5707963 : h.z * 6.2831853; return vec2(cos(a), sin(a)) * 0.3; }
 void main() { vec2 yo = floor(gl_FragCoord.xy); vec4 c = texture2D(tCel, gl_FragCoord.xy / uN), m = texture2D(tCima, vec2(0.5)); float k = yo.y * uN + yo.x, r = k - m.y;
   if (r < -0.5) { float hay = texture2D(tDiv, gl_FragCoord.xy / uN).x; if (hay > 0.5) c.xy -= rumbo(yo); gl_FragColor = c; return; }
   if (r > m.x - 0.5 || k > uTope - 0.5) { gl_FragColor = vec4(0.0, 0.0, -1.0, -1.0); return; }
@@ -96,20 +125,20 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float r = length(p) / 0.97; if
 
 export class Tejido {
   /** en qué ciclo va (con decimales) */ t = 0; /** cuántas células hay; se lee de la placa dos veces por segundo */ n = 1; caja = [-1, 1, -1, 1]; N = 0; Scene: any = null; cam: any = null; giro: any = null; pasadas = 0;
-  private cel: any[] = []; private ic = 0; private campo: any = null; private pir: any[] = []; private div: any = null; private pirM: any[] = []; private cajaRT: any = null; private fila: any[] = []; private fi = 0; private E = new THREE.Scene(); private camQ = new THREE.Camera(); private quad: any; private M: any = {}; private pts: any = null; private piel: any = null; private brotes: any = null;
+  private cel: any[] = []; private ic = 0; private campo: any = null; private pir: any[] = []; private div: any = null; private pirM: any[] = []; private cajaRT: any = null; private fila: any[] = []; private cod: any[] = []; private ico = 0; private dec: any = null; private prog: any = null; private fi = 0; private E = new THREE.Scene(); private camQ = new THREE.Camera(); private quad: any; private M: any = {}; private pts: any = null; private piel: any = null; private brotes: any = null;
   private U: any = {}; private hechas = 0; private ciclo = 0; private clave = ""; private claveB = ""; private escala = 0; private leido = 0; private p: any = null;
   constructor(private R: any) { for (const x of ["EXT_color_buffer_half_float", "EXT_color_buffer_float", "WEBGL_color_buffer_float", "EXT_float_blend", "EXT_blend_minmax"]) try { R.extensions.get(x); } catch (e) {} }
   private rt(x: number, y: number, medio = false) { return new THREE.WebGLRenderTarget(x, y, { type: medio ? THREE.HalfFloatType : THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false } as any); }
   private mat(vs: string, fs: string, u: string[], mas: any = {}) { const w: any = {}; for (const k of u) w[k] = this.U[k] || (this.U[k] = { value: null }); return new THREE.ShaderMaterial(Object.assign({ vertexShader: vs, fragmentShader: fs, uniforms: w, depthTest: false, depthWrite: false, blending: THREE.NoBlending }, mas)); }
-  soltar() { for (const x of this.cel.concat(this.campo || [], this.pir, this.pirM, this.fila, this.div || [], this.cajaRT || [])) x.dispose(); for (const k of Object.keys(this.M)) this.M[k].dispose(); for (const o of [this.pts, this.piel, this.brotes]) if (o) { o.geometry.dispose(); o.material.dispose(); } this.cel = []; this.pir = []; this.pirM = []; this.fila = []; this.M = {}; this.U = {}; this.brotes = null; this.claveB = ""; }
+  soltar() { for (const x of this.cel.concat(this.campo || [], this.pir, this.pirM, this.fila, this.cod, this.dec || [], this.prog || [], this.div || [], this.cajaRT || [])) x.dispose(); for (const k of Object.keys(this.M)) this.M[k].dispose(); for (const o of [this.pts, this.piel, this.brotes]) if (o) { o.geometry.dispose(); o.material.dispose(); } this.cel = []; this.pir = []; this.pirM = []; this.fila = []; this.cod = []; this.M = {}; this.U = {}; this.brotes = null; this.claveB = ""; }
   private armar(p: any) {
     this.soltar(); let N = 8; while (N * N < p.maximo && N < 256) N *= 2; this.N = N; const L = Math.round(Math.log2(N)), U = this.U, r = Math.sqrt(p.maximo);
     const ven = new THREE.Vector2(2.4 * r + 14, 3.6 * r + 16), f = Math.min(5.5, 2040 / ven.y), lado = new THREE.Vector2(Math.ceil(ven.x * f), Math.ceil(ven.y * f)); U.uVent = { value: ven }; U.uLado = { value: lado }; U.uPunto = { value: 2.9 * f + 2 }; U.uN = { value: N };
-    this.cel = [this.rt(N, N), this.rt(N, N)]; this.campo = this.rt(lado.x, lado.y, true); this.div = this.rt(N, N); this.cajaRT = this.rt(N, N); for (let i = 1; i <= L; i++) { this.pir.push(this.rt(N >> i, N >> i)); this.pirM.push(this.rt(N >> i, N >> i)); } this.fila = [this.rt(TIRA, 1), this.rt(TIRA, 1), this.rt(TIRA, 1, true)];
+    this.cel = [this.rt(N, N), this.rt(N, N)]; this.campo = this.rt(lado.x, lado.y, true); this.div = this.rt(N, N); this.dec = this.rt(N, N); this.cod = [this.rt(4 * N, 4 * N), this.rt(4 * N, 4 * N)]; this.prog = new THREE.DataTexture(new Float32Array(64), 4, 4, THREE.RGBAFormat, THREE.FloatType); U.tDec = { value: this.dec.texture }; U.tProg = { value: this.prog }; this.cajaRT = this.rt(N, N); for (let i = 1; i <= L; i++) { this.pir.push(this.rt(N >> i, N >> i)); this.pirM.push(this.rt(N >> i, N >> i)); } this.fila = [this.rt(TIRA, 1), this.rt(TIRA, 1), this.rt(TIRA, 1, true)];
     U.tCampo = { value: this.campo.texture }; U.tDiv = { value: this.div.texture }; U.tCima = { value: this.pir[L - 1].texture }; U.tCaja = { value: this.pirM[L - 1].texture }; for (let i = 1; i < L; i++) U["tS" + i] = { value: this.pir[i - 1].texture };
     const F = ["tCel", "uN", "uTira", "tCampo", "uVent", "uLado"], suma = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, transparent: true }, tS = Array.from({ length: L - 1 }, (_, i) => "tS" + (i + 1));
-    this.M = { campo: this.mat(CAMPO_VS, CAMPO_FS, ["tCel", "uVent", "uLado", "uPunto", "uTira"], Object.assign({ blendEquation: THREE.AddEquation }, suma)), acomoda: this.mat(QUAD_VS, ACOMODA_FS, F.concat("tCima", "uPaso", "tOtro", "uOtro")), divide: this.mat(QUAD_VS, DIVIDE_FS, F.concat("uCiclo", "uSem", "uLugar", "uCrece")), suma: this.mat(QUAD_VS, SUMA_FS(false), ["tDe", "uDe"]), max: this.mat(QUAD_VS, SUMA_FS(true), ["tDe", "uDe"]), caja: this.mat(QUAD_VS, CAJA_FS, ["tCel", "uN"]),
-      nace: this.mat(QUAD_VS, NACE_FS(L), ["tCel", "tDiv", "tCima", "uN", "uCiclo", "uSem", "uAlarga", "uTope"].concat(tS)), fila: this.mat(FILA_VS, `precision highp float; varying vec2 vU; void main() { gl_FragColor = vec4(vU, 0.0, 0.0); }`, ["tCel", "tCaja"], Object.assign({ blendEquation: THREE.MinEquation /* three r110 confunde MaxEquation con el mínimo: se guarda (x, −x) y queda el mínimo */ }, suma)), lisa: this.mat(QUAD_VS, LISA_FS, ["tCaja", "tFila", "uTapa"]), plano: this.mat(QUAD_VS, PLANO_FS, ["uPone"]), semilla: this.mat(QUAD_VS, SEMILLA_FS, []) };
+    this.M = { campo: this.mat(CAMPO_VS, CAMPO_FS, ["tCel", "uVent", "uLado", "uPunto", "uTira"], Object.assign({ blendEquation: THREE.AddEquation }, suma)), acomoda: this.mat(QUAD_VS, ACOMODA_FS, F.concat("tCima", "uPaso", "tOtro", "uOtro")), suma: this.mat(QUAD_VS, SUMA_FS(false), ["tDe", "uDe"]), max: this.mat(QUAD_VS, SUMA_FS(true), ["tDe", "uDe"]), caja: this.mat(QUAD_VS, CAJA_FS, ["tCel", "uN"]),
+      nace: this.mat(QUAD_VS, NACE_FS(L), ["tCel", "tDiv", "tCima", "tDec", "uN", "uCiclo", "uSem", "uTope"].concat(tS)), decide: this.mat(QUAD_VS, DECIDE_FS, F.concat("tCod", "uCiclo", "uSem")), obedece: this.mat(QUAD_VS, OBEDECE_FS, ["tCel", "tDec", "uN"]), hereda: this.mat(QUAD_VS, HEREDA_FS, ["tCel", "tCod", "tProg", "uN", "uCiclo", "uSem", "uMuta", "uFunda"]), fila: this.mat(FILA_VS, `precision highp float; varying vec2 vU; void main() { gl_FragColor = vec4(vU, 0.0, 0.0); }`, ["tCel", "tCaja"], Object.assign({ blendEquation: THREE.MinEquation /* three r110 confunde MaxEquation con el mínimo: se guarda (x, −x) y queda el mínimo */ }, suma)), lisa: this.mat(QUAD_VS, LISA_FS, ["tCaja", "tFila", "uTapa"]), plano: this.mat(QUAD_VS, PLANO_FS, ["uPone"]), semilla: this.mat(QUAD_VS, SEMILLA_FS, []) };
     U.uPone.value = new THREE.Vector4(1e4, 1e4, 0, 0); U.uOtro.value = 0; if (!this.quad) { this.quad = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2)); this.quad.frustumCulled = false; }
     const n = N * N, I = new Float32Array(n * 2), J = new Float32Array(n * 9); for (let i = 0; i < n; i++) { const x = (i % N + .5) / N, y = (Math.floor(i / N) + .5) / N; I[i * 2] = x; I[i * 2 + 1] = y; for (let c = 0; c < 3; c++) J.set([x, y, c], (i * 3 + c) * 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("aI", new THREE.BufferAttribute(I, 2)); g.setDrawRange(0, Math.min(n, p.maximo)); this.pts = new THREE.Points(g, this.M.campo); this.pts.frustumCulled = false;
@@ -132,10 +161,12 @@ export class Tejido {
     const U = this.U; U.tCel.value = this.cel[this.ic].texture; this.pinta(this.M.caja, this.cajaRT); this.piramide(this.cajaRT, this.pirM, this.M.max); const F = this.fila; this.pinta(this.M.plano, F[2]); this.pinta(this.M.fila, F[2], this.pts);
     U.tFila.value = F[2].texture; U.uTapa.value = 1; this.pinta(this.M.lisa, F[1 - this.fi]); U.uTapa.value = 0; for (let i = 0; i < 3; i++) { this.fi = 1 - this.fi; U.tFila.value = F[this.fi].texture; this.pinta(this.M.lisa, F[1 - this.fi]); } this.fi = 1 - this.fi; U.tFila.value = F[this.fi].texture;
   }
-  private empezar() { this.t = 0; this.hechas = 0; this.ciclo = 0; this.n = 1; this.caja = [-1, 1, -1, 1]; this.ic = 0; for (const c of this.cel) this.pinta(this.M.semilla, c); this.medir(); }
+  private empezar() { this.t = 0; this.hechas = 0; this.ciclo = 0; this.n = 1; this.caja = [-1, 1, -1, 1]; this.ic = 0; for (const c of this.cel) this.pinta(this.M.semilla, c); this.U.uFunda.value = 1; this.heredar(); this.U.uFunda.value = 0; this.medir(); }
+  private heredar() { this.U.tCod.value = this.cod[this.ico].texture; this.pinta(this.M.hereda, this.cod[1 - this.ico]); this.ico = 1 - this.ico; }
   /** empieza el ciclo `c`: se dividen las que tienen lugar */
   private dividir(c: number) {
-    const U = this.U; U.uCiclo.value = c; U.uCrece.value = 1; this.estampa(); this.pinta(this.M.divide, this.div); this.piramide(this.div, this.pir, this.M.suma); this.pinta(this.M.nace, this.cel[1 - this.ic]); this.ic = 1 - this.ic; this.ciclo = c;
+    const U = this.U; U.uCiclo.value = c; this.estampa(); U.tCod.value = this.cod[this.ico].texture; this.pinta(this.M.decide, this.dec); this.pinta(this.M.obedece, this.div);
+    this.piramide(this.div, this.pir, this.M.suma); this.pinta(this.M.nace, this.cel[1 - this.ic]); this.ic = 1 - this.ic; this.ciclo = c; U.tCel.value = this.cel[this.ic].texture; this.heredar();
   }
   /** lleva la tela hasta el momento `t`. La cuenta de pasadas depende del momento, no de la velocidad de la máquina: la misma semilla da siempre el mismo organismo */
   private hasta(t: number, tope: number) {
@@ -148,10 +179,10 @@ export class Tejido {
   }
   /** cada cuadro. `p` = los parámetros del .cfg · `dt` = segundos (0 = quieto) */
   cuadro(p: any, dt: number) {
-    const R = this.R, ka = [p.maximo, p.semilla, p.ciclos, p.alarga, p.lugar, p.pasadas].join(), kb = [p.pares, p.largo, p.grueso].join(";"), antes = R.getRenderTarget(), ac = R.autoClear, col = R.getClearColor().clone(), al = R.getClearAlpha(); R.autoClear = false; R.setClearColor(0, 0);
+    const R = this.R, ka = [p.maximo, p.semilla, p.ciclos, p.alarga, p.lugar, p.pasadas, p.muta, p.codigo].join(), kb = [p.pares, p.largo, p.grueso].join(";"), antes = R.getRenderTarget(), ac = R.autoClear, col = R.getClearColor().clone(), al = R.getClearAlpha(); R.autoClear = false; R.setClearColor(0, 0);
     try {
-      this.p = p; let nuevo = false; if (ka != this.clave) { if (!this.cel.length || this.clave.split(",")[0] != "" + p.maximo) this.armar(p); this.clave = ka; nuevo = true; } if (kb != this.claveB) { this.armarBrotes(p); this.claveB = kb; }
-      const U = this.U; U.uSem.value = p.semilla % 997 * 1.37; U.uAlarga.value = p.alarga; U.uLugar.value = p.lugar; U.uTope.value = Math.min(p.maximo, this.N * this.N); if (nuevo || p.momento >= 0 && p.momento < this.t - 1e-4 && p.momento < p.ciclos || p.momento < 0 && p.repite && this.t > p.ciclos + 26) this.empezar();
+      this.p = p; let nuevo = false; if (ka != this.clave) { if (!this.cel.length || this.clave.split(",")[0] != "" + p.maximo) this.armar(p); this.clave = ka; nuevo = true; const q = leerCodigo(p.codigo || `si vecinas menos de ${p.lugar}, dividir 1; si ciclo mas de 4, frenar 0.09 por vecinas; siempre, alargar ${p.alarga}`); this.mal = q.mal; if (q.mal.length) console.warn("Tejido: no entiendo «" + q.mal.join("» ni «") + "»"); this.prog.image.data.set(q.datos); this.prog.needsUpdate = true; this.U.uMuta.value = p.muta; } if (kb != this.claveB) { this.armarBrotes(p); this.claveB = kb; }
+      const U = this.U; U.uSem.value = p.semilla % 997 * 1.37; U.uTope.value = Math.min(p.maximo, this.N * this.N); if (nuevo || p.momento >= 0 && p.momento < this.t - 1e-4 && p.momento < p.ciclos || p.momento < 0 && p.repite && this.t > p.ciclos + 26) this.empezar();
       const q = p.momento >= 0 ? p.momento : this.t + dt / Math.max(.05, p.dura); this.t = this.hasta(q, p.momento >= 0 ? 400 : 16);
     } finally { R.setRenderTarget(antes); R.autoClear = ac; R.setClearColor(col, al); }
   }
@@ -159,6 +190,9 @@ export class Tejido {
   leer() { const b = new Float32Array(4), L = this.pir.length, R = this.R; R.readRenderTargetPixels(this.pirM[L - 1], 0, 0, 1, 1, b); this.caja = [-b[0], b[1], -b[2], b[3]]; const c = new Float32Array(4); if (this.ciclo) { R.readRenderTargetPixels(this.pir[L - 1], 0, 0, 1, 1, c); this.n = Math.min(this.p.maximo, this.N * this.N, Math.round(c[0] + c[1])); } }
   /** todas las células: x, y, ciclo en que nació, madre. Para medir y para exportar */
   celulas(): Float32Array { const b = new Float32Array(this.N * this.N * 4); this.R.readRenderTargetPixels(this.cel[this.ic], 0, 0, this.N, this.N, b); return b; }
+  /** frases del código que no se entendieron */ mal: string[] = [];
+  /** el código de todas: 4×4 puntos por célula, en una imagen de 4N×4N */
+  genes(): Float32Array { const l = this.N * 4, b = new Float32Array(l * l * 4); this.R.readRenderTargetPixels(this.cod[this.ico], 0, 0, l, l, b); return b; }
   /** la imagen del campo, para que la lea otra capa */
   get textura(): any { return this.campo && this.campo.texture; }
   etapa(): string { const t = this.t, C = this.p.ciclos; return t < 4 ? "Una bacteria se multiplica" : t < C ? "La colonia se vuelve tela" : t < C + 3 ? "La tela toma espesor" : t < C + 9 ? "Se repliega" : t < C + 10.5 ? "El tubo es el organismo" : t < C + 17 ? "Brotan las extremidades" : "Un animal, con su frecuencia"; }
