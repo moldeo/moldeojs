@@ -7,7 +7,7 @@ import { Condor } from "./bosque3d-condor";
 import { Follaje } from "./particlesfractal-follaje";
 import { adentro as enPiso, lugarDe, anotarLugar } from "../../app/mo-cuarto";
 import { Relieve } from "./bosque3d-relieve";
-import { Aguila } from "./bosque3d-aguila"; import { Vuelo } from "./bosque3d-vuelo";
+import { Aguila, comba } from "./bosque3d-aguila"; import { Vuelo } from "./bosque3d-vuelo";
 import * as MO from "moldeojs";
 import * as THREE from "three";
 import { rotulo } from "./bosque3d-rotulo"; import { Nave } from "./bosque3d-nave";
@@ -284,11 +284,13 @@ export class moEffectBosque3d extends MO.moEffect {
   }
 
   // ---------------------------------------------------------------- relieve
+  /** el bosque está parado sobre un planeta de 110 m de radio: el suelo ya nace curvo (FCA 29-dic-2026: «que ese relieve sea el planeta… no otra capa») */
+  get combado(): boolean { return !this.plantado && !!this.datos && this.num("un_planeta", 1) > .5 && this.aguila.puede && this.num("piso_fractal", 0) > .01; }
   private lomas: number[][] = []; private relieve = 0; private suelo: any = null;
   /** altura del terreno, en metros (FCA 26-dic: «un poquito de colinas», los árboles más altos en lo más elevado). `relieve` = desnivel máximo; 0 = plano */
   public alto(x: number, z: number): number {
-    if (!this.relieve) return 0; let s = 0, w = .12; for (const l of this.lomas) { const dx = x - l[0], dz = z - l[1], g = Math.exp(-(dx * dx + dz * dz) / 26); s += g * l[2]; w += g; }
-    return this.relieve * (s / w * .92 + .04 * (Math.sin(x * .31 + 1.3) * Math.cos(z * .27) + 1));
+    const cae = this.combado ? comba(Math.hypot(x, z)) : 0; if (!this.relieve) return -cae; let s = 0, w = .12; for (const l of this.lomas) { const dx = x - l[0], dz = z - l[1], g = Math.exp(-(dx * dx + dz * dz) / 26); s += g * l[2]; w += g; }
+    return this.relieve * (s / w * .92 + .04 * (Math.sin(x * .31 + 1.3) * Math.cos(z * .27) + 1)) - cae;
   }
   /** pone cada árbol a su altura, acuesta sus raíces sobre la ladera y dibuja el suelo con sus curvas de nivel */
   private levantar() {
@@ -511,7 +513,7 @@ export class moEffectBosque3d extends MO.moEffect {
     this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
     const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (this.volver && !(vr && vr.real && enVR)) { this.pos.x = this.volver.x; this.pos.z = this.volver.z; this.yaw = this.volver.yaw; this.volver = null; this.piso = null; } this.aguila.devolver(); if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; this.caminar(dt); }
     if (enVR && !vr.presente()) { this.EndDraw(); return; }   // «Salir» puede cerrar la sesión en este mismo cuadro
-    this.camara(w / h); this.triangulos(); if (this.aguila.mira()) this.botones(); if (!enVR) this.aguila.cuadro(dt, 2 * Math.tan(this.cam.fov * Math.PI / 360) / (h * R.getPixelRatio()), null, w, h); if (this.cielo) { this.cielo.espacio = this.aguila.espacio; this.cielo.subir(this.aguila.puede ? this.vuela.alza : 0, this.aguila.nubesAlto, this.RM.m_Renderer, this.escena.entorno.comba ? this.escena.entorno.comba.value : 0, this.aguila.cenit, this.cam); }
+    this.camara(w / h); this.triangulos(); if (this.aguila.mira()) this.botones(); if (!enVR) this.aguila.cuadro(dt, 2 * Math.tan(this.cam.fov * Math.PI / 360) / (h * R.getPixelRatio()), null, w, h); if (this.cielo) { this.cielo.espacio = this.aguila.espacio; this.cielo.subir(this.aguila.puede ? this.vuela.alza : 0, this.aguila.nubesAlto, this.RM.m_Renderer, this.aguila.curvaNubes, this.aguila.cenit, this.cam); }
     if (this.datos && this.huella) this.andar(dt, now); this.mecer(); this.mirar(dt); this.condor.cuadro(this, this.escena.entorno, dt);
     if (this.mi > 0) this.un.tinte.value.multiplyScalar(1 - .72 * this.mi); if (this.oye.luz) this.un.tinte.value.multiplyScalar(1 + this.oye.luz);
     // en el casco (?salida=vr): `pos` y `yaw` son dónde está parado; la cabeza la pone el casco. Mientras se arma el cuadro, `pos` y `cam` son los de la cabeza
@@ -869,7 +871,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["aguila", "0"], ["tunel", "1"], ["crece_ciclos", "1"], ["aguila_dibujo", "0"], ["malla", "0"], ["tierra", "0"], ["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["estrellas_cuadradas", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["espiral", "1"], ["signos", "1"], ["casas", "1"], ["campo", "0.8"], ["cuarto_alto", "5.5"], ["condor", "0"], ["condor_alto", "60"], ["condor_ancho", "110"], ["condor_ocho", "0"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["nubes_sombra", "1"], ["nubes_alto", "46"], ["follaje", "1"], ["follaje_todos", "0"], ["hojas_total", "24000"], ["sombras", "0"], ["sombras_detalle", "0"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.28"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["aguila", "0"], ["tunel", "1"], ["crece_ciclos", "1"], ["aguila_dibujo", "0"], ["malla", "0"], ["un_planeta", "1"], ["tierra", "0"], ["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["estrellas_cuadradas", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["espiral", "1"], ["signos", "1"], ["casas", "1"], ["campo", "0.8"], ["cuarto_alto", "5.5"], ["condor", "0"], ["condor_alto", "60"], ["condor_ancho", "110"], ["condor_ocho", "0"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["nubes_sombra", "1"], ["nubes_alto", "46"], ["follaje", "1"], ["follaje_todos", "0"], ["hojas_total", "24000"], ["sombras", "0"], ["sombras_detalle", "0"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.28"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
