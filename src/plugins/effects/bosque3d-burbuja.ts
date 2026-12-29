@@ -19,6 +19,12 @@ export function gajo(n: number, unT: any): any {
 export class Burbujas {
   private L: any[] = [];
   constructor(private B: any) {}
+  private listo: any = null; private vistos = 0;
+  /** los tres dibujos se arman al empezar y quedan: si no, la placa compila justo cuando se manda el comentario, y otra vez en el siguiente (medido en el casco: 476 ms) */
+  private preparar() {
+    const g: any = new THREE.Group(), u = { g: { value: 0 }, c: { value: new THREE.Vector3() }, px: this.B.un.px, tam: { value: 0 } }, h = gajo(1, this.B.un.t); h.material.uniforms.v.value = 0;
+    g.add(new THREE.Points(this.B.geo({ position: [[0, 0, 0], 3], k: [[0], 1] }), this.mat(PV, PF, u)), new THREE.LineSegments(this.B.geo({ position: [[0, 0, 0, 0, 0, 0], 3] }), this.mat(CV, CF, u)), h); for (const x of g.children) x.frustumCulled = false; g.name = "burbuja-lista"; this.listo = g; this.B.Scene.add(g);
+  }
   get volando(): number { return this.L.length; }
   private mat(vs: string, fs: string, u: any): any { return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, vertexShader: vs, fragmentShader: fs, uniforms: u }); }
   /** `f` = la flor adonde va (o null). `orden` = si llegan varias, salen de a una */
@@ -31,6 +37,7 @@ export class Burbujas {
     this.L.push({ f, o, z, E, A, u, t: -.35 * orden, dura: Math.max(1.8, Math.min(5.5, d / 5)) / vel, alto: Math.min(4, .5 + d * .22), tam: f ? (this.L.filter((b) => b.f == f).map((b) => b.tam)[0] || f.F.scale.x) : 0, flor: !!f && f.L.length <= nuevas }); if (f) { if (f.L.length <= nuevas) f.F.scale.setScalar(1e-4); if (f.H) f.H.material.uniforms.v.value = Math.max(0, f.H.userData.n - nuevas); }
   }
   cuadro(dt: number) {
+    if (!this.listo) this.preparar(); else if (this.listo.visible && ++this.vistos > 8) this.listo.visible = false;   // con el material vivo, el programa no se descarta
     for (const b of this.L.slice()) {
       b.t += dt; if (b.t < 0) continue; const x = Math.min(1, b.t / b.dura), k = suave(x), q = b.f ? b.f.F.position : b.z, V = b.A.position, a = b.E.geometry.attributes.position, tira = Math.sin(Math.PI * k);
       V.set(b.o.x + (q.x - b.o.x) * k + .12 * tira * Math.sin(b.t * 3.1), b.o.y + (q.y - b.o.y) * k + b.alto * tira, b.o.z + (q.z - b.o.z) * k + .12 * tira * Math.cos(b.t * 2.6));
