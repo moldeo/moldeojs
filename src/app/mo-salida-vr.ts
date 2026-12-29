@@ -124,8 +124,10 @@ export class moSalidaVR {
 
   entrar(real = false) {
     if (this.sesion) return; dejarDeMedir(); this.error = ""; this.boton.disabled = true; if (this.boton2) this.boton2.disabled = true; this.cuartos = null; this.firma = "";
+    const sonda = real && this.faltaSonda();
     // con piso (local-floor) la altura es la real de quien mira; si el casco no lo da, "local" (la cabeza es el origen) y la altura la pone el efecto
-    (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", { optionalFeatures: real ? ["local-floor", "hand-tracking", "plane-detection", "mesh-detection"] : ["local-floor", "hand-tracking"] }).then((s: any) => {
+    (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", Object.assign({ optionalFeatures: real ? ["local-floor", "hand-tracking", "plane-detection", "mesh-detection"].concat(sonda ? ["depth-sensing"] : []) : ["local-floor", "hand-tracking"] }, sonda ? { depthSensing: { usagePreference: ["cpu-optimized", "gpu-optimized"], dataFormatPreference: ["luminance-alpha", "float32", "unsigned-short"], formatPreference: ["luminance-alpha", "float32", "unsigned-short"] } } : {})).then((s: any) => {
+      if (sonda) this.sondear(s);
       this.sesion = s; this.real = real; this.centrar = true; this.cerrar(this.donde); this.boton.style.display = "none"; this.avisar(real ? "entro cuarto" : "entro"); this.avisar("palabras=" + ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition ? "si" : "no")); if (this.boton2) this.boton2.style.display = "none"; const c0 = this.cuadros, t0 = Date.now(); setTimeout(() => { if (this.sesion == s) this.avisar("cps=" + ((this.cuadros - c0) / (Date.now() - t0) * 1000).toFixed(1) + " de " + (s.frameRate || "?") + " largos " + this.largos + " " + this.nota); }, 15000); { let c1 = 0, t1 = 0, l1 = 0; const cada30 = setInterval(() => { if (this.sesion != s) { clearInterval(cada30); return; } const t = Date.now(); if (t1) this.avisar("ritmo=" + ((this.cuadros - c1) / (t - t1) * 1000).toFixed(1) + " de " + (s.frameRate || "?") + " largos " + (this.largos - l1) + " " + this.nota); c1 = this.cuadros; l1 = this.largos; t1 = t; }, 30000); } this.boton.style.display = "none";
       s.addEventListener("select", (e: any) => { this.centrar = true; this.gatillo = e.inputSource.handedness == "left" ? 1 : 0; });
       for (const [n, v] of [["selectstart", true], ["selectend", false]] as any[]) s.addEventListener(n, (e: any) => { this.apretado[e.inputSource.handedness == "left" ? 1 : 0] = v; });
@@ -138,6 +140,14 @@ export class moSalidaVR {
     }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); if (this.boton2 && this.hayCuarto) { this.boton2.disabled = false; this.boton2.style.display = ""; } this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
   }
 
+  /** ¿este casco le da al navegador la profundidad en vivo? Hace falta para que una persona que se mueve no quede cortada (FCA #262): el escaneo sólo tiene muebles.
+   * Se pregunta una vez por navegador, porque tenerla prendida cuesta cuadros. Al server va sólo qué contestó (modo, formato y tamaño), ninguna imagen ni medida del cuarto */
+  private faltaSonda(): boolean { try { return localStorage.getItem("moProfundidad") !== "1"; } catch (e) { return false; } }
+  private sondear(s: any) {
+    const lee = (n: string) => { try { return String(s[n] || "-"); } catch (e) { return "no"; } }, fin = (t: string) => { if (listo) return; listo = true; try { localStorage.setItem("moProfundidad", "1"); } catch (e) { /* se vuelve a preguntar */ } this.avisar("profundidad=" + lee("depthUsage") + " " + lee("depthDataFormat") + " " + t); }; let listo = false, n = 0;
+    const mira = (_t: number, f: any) => { if (this.sesion != s || listo) return; let t = ""; try { const p = this.ref && f.getViewerPose(this.ref), v = p && p.views[0]; if (!f.getDepthInformation) t = "sin funcion"; else if (v && lee("depthUsage") == "cpu-optimized") { const d = f.getDepthInformation(v); if (d) t = d.width + "x" + d.height + " escala " + d.rawValueToMeters; } else if (v) t = "sin cpu"; } catch (e) { t = "error " + String(e && e.name || e); } if (t || ++n > 300) { fin(t || "sin datos"); try { if (s.pauseDepthSensing) s.pauseDepthSensing(); } catch (e) { /* queda prendida hasta salir */ } } else s.requestAnimationFrame(mira); };
+    s.requestAnimationFrame(mira);
+  }
   /** en el cuarto de verdad un salto se nota mucho, porque las paredes no saltan (FCA 27-dic, #197). Mejor 72 cuadros parejos que 90 a medias, y menos detalle donde el ojo no mira */
   private parejo(s: any, real: boolean) {
     const L = s.supportedFrameRates ? Array.from(s.supportedFrameRates as any[]) : [], nada = () => 0; if (s.updateTargetFrameRate && L.indexOf(72) >= 0) { const k = s.updateTargetFrameRate(72); if (k && k.catch) k.catch(nada); }
