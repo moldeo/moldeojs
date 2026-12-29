@@ -30,7 +30,7 @@ const ARCO_FS = `precision highp float; uniform float t, uVer; varying vec3 c; v
 void main() { float b = 1.0 - abs(x), luz = b * b * (0.55 + 0.75 * smoothstep(0.75, 1.0, sin(s * 26.0 - t * 2.2))) * smoothstep(0.0, 0.05, s) * smoothstep(1.0, 0.95, s); gl_FragColor = vec4(c * luz * arriba * uVer, 1.0); }`;
 
 export class Transito {
-  ficha: any; arcos: any; signos: Signos; fijo = ""; es = ""; L: any[] = []; private cv = document.createElement("canvas"); private tx: any; private clave = ""; private hecha = ""; private ve = 0; private U: any;
+  ficha: any; arcos: any; signos: Signos; fijo = ""; es = ""; L: any[] = []; private cv = document.createElement("canvas"); private tx: any; private clave = ""; private hecha = ""; private dicho = 0; private ve = 0; private U: any;
   constructor(private B: any) {
     this.cv.width = 1024; this.cv.height = 512; this.tx = rotulo(this.cv);
     this.ficha = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), deRotulo(new THREE.MeshBasicMaterial({ map: this.tx, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }))); this.ficha.renderOrder = 45; this.ficha.visible = false; this.ficha.name = "transito";
@@ -45,12 +45,15 @@ export class Transito {
   private lista(): any[] { const C = this.B.cielo; if (!C || !C.ahora) return this.L = []; const k = "" + Math.round(C.ms / 60000); if (k != this.clave) { this.clave = k; this.hecha = ""; this.L = transitos(C.ms, C.ahora); } const P = C.planetas.estado(); this.L[0].dir = C.ahora.sol; this.L[1].dir = C.ahora.luna; for (const o of this.L) for (const p of P) if (p.n == o.n) o.dir = p.dir; return this.L; }
   private mundo(d: number[]): any { return new THREE.Vector3(d[0], d[1], d[2]).applyQuaternion(this.B.cielo.malla.quaternion); }
   /** ¿qué astro hay en esa dirección? */
-  apuntar(hacia: any): string { let m = .055, r = ""; for (const o of this.lista()) if (this.seVe(o.n, o.dir)) { const v = this.mundo(o.dir), g = v.angleTo(hacia); if (g < m && !this.tapado(v)) { m = g; r = o.n; } } return r; }
+  apuntar(hacia: any): string { const C = this.B.cielo; let m = .055, r = ""; for (const o of this.lista()) if (this.seVe(o.n, o.dir)) { const v = this.mundo(o.dir), g = Math.max(0, v.angleTo(hacia) - C.lupa.borde(o.n)); if (g < m && !this.tapado(v)) { m = g; r = o.n; } } return r; }
   tocar(n: string) { this.fijo = this.fijo == n ? "" : n; this.hecha = ""; }
-  soltar() { this.fijo = this.es = ""; this.ve = 0; this.ficha.visible = this.arcos.visible = this.signos.malla.visible = false; }
+  /** la palanca, con un planeta fijo y señalado: lo acerca o lo aleja (#233). true = era para esto */
+  acercar(n: string, v: number): boolean { const C = this.B.cielo; if (!n || n != this.fijo || !C || !C.lupa.sirve(n)) return false; if (v) C.lupa.mover(n, v); return true; }
+  soltar() { this.fijo = this.es = ""; if (this.B.cielo) this.B.cielo.lupa.soltar(); this.ve = 0; this.ficha.visible = this.arcos.visible = this.signos.malla.visible = false; }
   /** cada cuadro. `n` = el que se señala ahora, o "" · `ojo` = desde dónde se mira */
   cuadro(n: string, ojo: any, dt: number) {
     const q = n || this.fijo, L = q || this.ve > .01 ? this.lista() : this.L, C = this.B.cielo; if (q) this.es = q; const o = L.filter((x) => x.n == this.es)[0], si = !!q && !!o && this.seVe(o.n, o.dir); if (this.fijo && q == this.fijo && !si) this.fijo = "";
+    if (C) { const p = C.lupa; if (this.fijo != p.n) p.soltar(); const x = p.n == this.es && p.k > .02 && this.B.num("realista", 0) > .5 ? +p.aumentos.toPrecision(2) : 0; if (x != this.dicho && Math.abs(p.quiere - p.k) < .01) { this.dicho = x; this.hecha = ""; } }
     this.ve += ((si ? 1 : 0) - this.ve) * (1 - Math.exp(-dt * 9)); const v = this.ve > .02 && !!o && !!C && C.malla.visible; this.ficha.visible = this.arcos.visible = v; if (!v) { this.signos.cuadro(0); return; }
     if (this.arcos.parent != C.malla) C.malla.add(this.arcos, this.signos.malla); const h = o.n + this.clave + this.fijo; if (h != this.hecha) { this.hecha = h; this.escribir(o); this.trazar(o); this.signos.poner(h, C.aca, o); }
     this.U.uVer.value = this.ve; this.signos.cuadro(this.ve * Math.max(0, Math.min(1, this.B.num("signos", 1)))); this.ficha.material.opacity = this.ve; const d = this.mundo(o.dir), w = 1.05, l = 2.6, der = new THREE.Vector3(-d.z, 0, d.x); if (der.lengthSq() < 1e-4) der.set(1, 0, 0); der.normalize();
@@ -65,7 +68,7 @@ export class Transito {
     pon(ya ? "Tránsitos de ahora" : "Tránsitos del " + dd(D.getUTCDate()) + "/" + dd(D.getUTCMonth() + 1) + ", " + dd(D.getUTCHours()) + ":" + dd(D.getUTCMinutes()), 44, 200, "600 34", "#dff5b0"); let y = 262;
     for (const x of R) { c.fillStyle = x.a[3]; c.beginPath(); c.arc(60, y, 14, 0, 7); c.fill(); pon(x.a[0] + " con " + (x.con.n == "luna" ? "la Luna" : x.con.n == "sol" ? "el Sol" : x.con.t) + ", " + grado(x.con.lon), 96, y, "42", "#f2ead6"); y += 66; } if (!R.length) { pon("Sin aspectos mayores", 44, y, "42", "#b9cfd0"); y += 66; }
     if (une) { pon("Visto desde el Sol", 44, y + 4, "600 34", "#dff5b0"); pon(une, 44, y + 60, "38", "#f2ead6"); y += 112; }
-    pon(this.fijo == o.n ? "gatillo: soltar" : "gatillo: dejar fija", 44, y + 4, "30", "#8fa9aa"); this.tx.needsUpdate = true;
+    pon(this.fijo == o.n ? "gatillo: soltar" + (this.B.cielo.lupa.sirve(o.n) ? " · palanca: acercar" + (this.dicho > 1 ? " · ahora × " + this.dicho : "") : "") : "gatillo: dejar fija", 44, y + 4, "30", "#8fa9aa"); this.tx.needsUpdate = true;
   }
   /** un arco por aspecto: va por la eclíptica y se levanta un poco, cada uno a su altura, para que no se tapen */
   private trazar(o: any) {

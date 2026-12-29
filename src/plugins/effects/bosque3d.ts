@@ -718,7 +718,7 @@ export class moEffectBosque3d extends MO.moEffect {
   /** palancas (FCA #192 y #193): la izquierda es para ajustes finos, a la mitad; la derecha gira de corrido y arranca suave. `giro_vr` = grados por segundo a fondo; 0 = de a pasos */
   private caminarVR(vr: any, dt: number) {
     if (!this.nave.va && (this.plantado || vr.real)) return this.quedarse(vr, dt);
-    const m = vr.mando(.5), p = this.pos, gv = Math.max(0, Math.min(180, this.num("giro_vr", 40)));
+    const m = vr.mando(.5); if (this.adentro.acercar(m.avanza * dt)) m.avanza = m.sube = 0; const p = this.pos, gv = Math.max(0, Math.min(180, this.num("giro_vr", 40)));
     if (gv > 0) { const x = Math.min(1, Math.max(0, Math.abs(m.gira) - .15) / .8); this.girando += (-Math.sign(m.gira) * x * x * gv * Math.PI / 180 - this.girando) * (1 - Math.exp(-dt * (x ? 6 : 14))); if (!x && Math.abs(this.girando) < .01) this.girando = 0; m.giro = this.girando * dt; }
     const r = (a: number) => [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)];
     this.viaje = null; this.vuela.altura(dt, m.sube); this.pisar(dt); const alto = this.vuela.va; if (alto) m.avanza -= m.sube; if (this.aguila.llena) { this.aguila.girar(this.girando * dt); m.giro = 0; }   // volando, la palanca derecha sube y baja

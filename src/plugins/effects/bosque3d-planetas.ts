@@ -109,9 +109,9 @@ export class Planetas {
     const S = new THREE.Vector3().fromArray(sol); for (const o of this.L) { const p = planeta(o.n, ms); o.dir = donde(p.lon, p.lat); o.U.uD.value.fromArray(o.dir); const D = o.U.uD.value, A = o.U.uCola.value.copy(S).addScaledVector(D, -S.dot(D)).negate(); if (A.length() < 1e-4) A.set(0, 1, 0).addScaledVector(D, -D.y); A.normalize(); }
     for (const o of this.L) { let c = -2, x: any = null; for (const z of this.L) if (z !== o) { const k = o.U.uD.value.dot(z.U.uD.value); if (k > c) { c = k; x = z; } } o.U.uVec.value.copy(x.U.uD.value); o.U.uVecCol.value.fromArray(x.q.luz); const k = Math.max(0, Math.min(1, (25 - Math.acos(Math.min(1, c)) / G) / 17)); o.U.uJunto.value = k * k * (3 - 2 * k); o.junto = k > 0 ? x.n : ""; }
   }
-  cuadro(fuerza: number, tam: number, real: number, dia: number) {
+  cuadro(fuerza: number, tam: number, real: number, dia: number, lupa: any) {
     let uno = false; for (const o of this.L) { const U = o.U; o.m.visible = fuerza > .001 && !!o.dir && (o.dir[1] > -.5 || ESPACIO.value > .001); if (fuerza <= .001) continue;   /* en el espacio no hay horizonte: se ven todos (FCA #226) */ if (!U.tDibujo.value) { if (uno) { o.m.visible = false; continue; } uno = true; U.tDibujo.value = dibujar(o.q, o.q.tam < .7 ? 256 : 512); }   // un dibujo por cuadro: sin tirón
-      if (!o.m.visible) continue; U.uFuerza.value = fuerza; U.uTam.value = Math.tan(Math.max(2, Math.min(45, tam)) * G) * o.q.tam; U.uReal.value = real; U.uDia.value = dia; }
+      if (!o.m.visible) continue; U.uFuerza.value = fuerza * (1 - real * (1 - lupa.punto(o.n))); U.uTam.value = Math.tan(Math.max(2, Math.min(45, tam)) * G) * o.q.tam * lupa.crece(o.n); U.uReal.value = real; U.uDia.value = dia; }
   }
   /** el que está conectado con otro se enciende aunque no se lo mire (bosque3d-espiral.ts) */
   unir(k: (n: string) => number) { for (const o of this.L) o.U.uUne.value = k(o.n); }

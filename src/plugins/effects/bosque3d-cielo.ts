@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Lupa } from "./bosque3d-lupa";
 import { texturaRuido } from "./particlesfractalgpu";
 import { NUBES, texturaNubes } from "./bosque3d-nubes";
 import { techo } from "./bosque3d-capa";
@@ -61,11 +62,11 @@ void main() {
 }`;
 const pasa = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 export class Cielo {
-  malla: any; planetas: Planetas; espiral: Espiral; sol: Sol; private nombres: Nombre[] = []; ahora: any = null; ver = 0; private antes = 0; private U: any; private clave = "";
+  malla: any; planetas: Planetas; lupa: Lupa; private antesL = 0; espiral: Espiral; sol: Sol; private nombres: Nombre[] = []; ahora: any = null; ver = 0; private antes = 0; private U: any; private clave = "";
   constructor(E: any) {
     this.U = { uSol: { value: new THREE.Vector3(0, -1, 0) }, uLuna: { value: new THREE.Vector3(0, 1, 0) }, uReal: { value: 0 }, uVer: { value: 0 }, uDia: { value: 0 }, uOcaso: { value: 0 }, uGrande: { value: 3 }, uEsp: ESPACIO, uAbre: { value: 1 }, uTecho: { value: 1 }, t: E.t, uHorizonte: { value: new THREE.Color(0, 0, 0) }, tRuido: { value: texturaRuido() }, tNubes: { value: null }, uNubes: { value: 0 }, uSopla: { value: 0 }, tCupA: { value: null }, tCupB: { value: null }, uVol: { value: 0 }, uCupK: { value: 0 } };
     this.malla = new THREE.Mesh(new THREE.SphereBufferGeometry(1, 48, 32), new THREE.ShaderMaterial({ vertexShader: CIELO_VS, fragmentShader: CIELO_FS, uniforms: this.U, side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
-    this.malla.frustumCulled = false; this.malla.renderOrder = -60; this.malla.name = "cielo"; this.planetas = new Planetas(E); this.malla.add(this.planetas.grupo); this.espiral = new Espiral(E); this.malla.add(this.espiral.malla); this.sol = new Sol(E); this.malla.add(this.sol.malla); this.nombres = [0, 1].concat(this.planetas.estado().map(() => 2)).map(() => new Nombre()); for (const n of this.nombres) this.malla.add(n.malla);
+    this.malla.frustumCulled = false; this.malla.renderOrder = -60; this.malla.name = "cielo"; this.planetas = new Planetas(E); this.malla.add(this.planetas.grupo); this.lupa = new Lupa(E); this.malla.add(this.lupa.malla); this.espiral = new Espiral(E); this.malla.add(this.espiral.malla); this.sol = new Sol(E); this.malla.add(this.sol.malla); this.nombres = [0, 1].concat(this.planetas.estado().map(() => 2)).map(() => new Nombre()); for (const n of this.nombres) this.malla.add(n.malla);
   }
   /** el momento que se muestra: ahora, o el que eligió la persona */
   momento(num: (n: string, d: number) => number): number {
@@ -88,10 +89,11 @@ export class Cielo {
     { const n = Math.max(0, Math.min(1, num("nubes", .45))), q = this.U, t = q.t.value; if (!q.tNubes.value) { if (n > 0) q.tNubes.value = texturaNubes(); } else q.uNubes.value += (n - q.uNubes.value) * Math.min(1, Math.max(0, t - this.antes) * 1.5); q.uSopla.value += Math.max(0, Math.min(.1, t - this.antes)) * (.006 + .02 * num("viento", .35)); this.antes = t; }
     const U = this.U, v = this.ver = muestra ? pasa(0, 1, num("cielo", 0)) : 0, re = Math.max(0, Math.min(1, num("realista", 0))); this.malla.visible = v > .001; U.uVer.value = v; U.uReal.value = re; U.uGrande.value = Math.max(1, Math.min(12, num("luna_tamano", 3)));
     const m = this.momento(num), la = num("latitud", -34.6), lo = num("longitud", -58.4), k = [Math.round(m / 5000), la, lo].join(); if (k != this.clave) { this.clave = k; const A = this.ahora = astros(m, la, lo); U.uSol.value.fromArray(A.sol); U.uLuna.value.fromArray(A.luna); const aca = (a: number, b: number) => haciaAca(a, b, m / 86400000 + 2440587.5 - 2451545, la, lo), S = sistema(m); this.ms = m; this.aca = aca; this.planetas.poner(m, A.sol, aca); this.espiral.poner(S.L, (p) => { const q = S.desde(p); return aca(q[0], q[1]); }); this.sol.poner(A.sol, aca(A.lonSol + 5, 0), S.L.slice(1).map((o) => { const q = S.desde(o.p); return [aca(q[0], q[1]), Math.hypot(o.p[0], o.p[1], o.p[2])]; })); U.uDia.value = pasa(-.12, .22, A.sol[1]); U.uOcaso.value = Math.exp(-Math.pow((A.sol[1] - .02) / .13, 2)); }
-    this.planetas.cuadro(v * Math.max(0, Math.min(2, num("planetas", 1))), num("planetas_tamano", 20), re, U.uDia.value * (1 - U.uEsp.value));
+    this.lupa.cuadro(U.t.value - this.antesL, this.ms, this.clave, this.aca, this.ahora.sol, re, v * Math.min(1, num("planetas", 1)) * (1 - U.uDia.value * (1 - U.uEsp.value))); this.antesL = U.t.value;
+    this.planetas.cuadro(v * Math.max(0, Math.min(2, num("planetas", 1))), num("planetas_tamano", 20), re, U.uDia.value * (1 - U.uEsp.value), this.lupa);
     const es = Math.max(0, Math.min(2, num("espiral", 1))); this.espiral.cuadro(v * es * (1 - re)); this.sol.cuadro(v * (1 - re), U.uGrande.value * .0047); this.planetas.unir((n) => es > 0 ? this.espiral.con(n).k * Math.min(1, es) : 0);
     { const A = this.ahora, e = v * (num("etiquetas", 1) > .5 ? 1 : 0), g = U.uGrande.value * .0047, P = this.planetas.estado(), real = re > .5, f = nombreFase(A.edad), fp = Math.max(0, Math.min(1, num("planetas", 1)));
-      this.nombres[0].poner("Sol", A.sol, g * (real ? 1 : SIMBOLO) + .035, e); this.nombres[1].poner(/^Luna/.test(f) ? f : "Luna · " + f.toLowerCase(), A.luna, g + .03, e); P.forEach((o, i) => { if (o.dir) this.nombres[i + 2].poner(o.t, o.dir, (real ? .03 : o.baja + .035) + (o.dir[0] * A.sol[0] + o.dir[1] * A.sol[1] + o.dir[2] * A.sol[2] > .994 ? g + .055 : 0), e * fp * (real ? 1 - U.uDia.value * (1 - U.uEsp.value) : 1)); }); }
+      this.nombres[0].poner("Sol", A.sol, g * (real ? 1 : SIMBOLO) + .035, e); this.nombres[1].poner(/^Luna/.test(f) ? f : "Luna · " + f.toLowerCase(), A.luna, g + .03, e); P.forEach((o, i) => { if (o.dir) this.nombres[i + 2].poner(o.t, o.dir, (real ? .03 + this.lupa.borde(o.n) : o.baja + .035) + (o.dir[0] * A.sol[0] + o.dir[1] * A.sol[1] + o.dir[2] * A.sol[2] > .994 ? g + .055 : 0), e * fp * (real ? 1 - U.uDia.value * (1 - U.uEsp.value) : 1)); }); }
     const A = this.ahora, d = U.uDia.value, oc = U.uOcaso.value, hay = pasa(-.03, .12, A.luna[1]), cl = A.fase * hay, di = E.luna.dir.value, x = (de: any, a: number[], q: number) => de.value.setRGB(de.base[0] + (a[0] - de.base[0]) * q, de.base[1] + (a[1] - de.base[1]) * q, de.base[2] + (a[2] - de.base[2]) * q);
     const v0 = v; { const v = cuarto ? 1 : v0;
     di.set(-.46, .66, .59).lerp(new THREE.Vector3(A.luna[0] * hay, A.luna[1] * hay + (1 - hay), A.luna[2] * hay).normalize(), v).normalize(); const nk = (.22 + 1.0 * cl) * (1 - d), su = pasa(-.02, .12, A.sol[1]);

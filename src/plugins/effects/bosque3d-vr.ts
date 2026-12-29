@@ -229,11 +229,14 @@ export class BosqueVR {
     if (this.com) { vr.largo(i, 3, false); return true; }
     const co = toca(this.codigo.malla), ci = co && this.codigo.en(co.uv); if (co && this.codigo.cajas.length) { this.sobre[i] = { panel: true, parte: ci }; vr.largo(i, co.distance, !!ci); return true; }
     const bf = toca(this.brota.fila.malla), bi = bf && this.brota.fila.en(bf.uv), bd = bi ? null : this.brota.rayo(this.rayo3); if (bi || bd) { this.sobre[i] = bi ? { id: bi } : { brota: true, u: bd.u }; vr.largo(i, bi ? bf.distance : bd.l, true); return true; }
+    if (this.transito.fijo && !this.codigo.prendido && this.transito.apuntar(q.hacia) == this.transito.fijo) { this.sobre[i] = { astro: this.transito.fijo }; vr.largo(i, 12, true); return true; }   // con un planeta fijo, un animal que cruza no se lo roba
     let m = .10, k: any = null; for (const b of this.abejas) { const v = b.o.position.clone().sub(q.de), g = v.length() > LEJOS ? 9 : v.angleTo(q.hacia); if (g < Math.max(m, .16 / v.length())) { m = Math.min(m, g); k = b; } }
     if (k) { this.sobre[i] = { abeja: k }; vr.largo(i, k.o.position.distanceTo(q.de), true); return true; }
     const cd = this.B.condor.malla; if (cd && cd.visible && !this.codigo.prendido && this.B.num("aguila", 0) > .5) { const v = cd.position.clone().sub(q.de); if (v.angleTo(q.hacia) < .07) { this.sobre[i] = { condor: true }; vr.largo(i, v.length(), true); return true; } }
     const as = this.codigo.prendido ? "" : this.transito.apuntar(q.hacia); if (as) { this.sobre[i] = { astro: as }; vr.largo(i, 12, true); return true; } return false;
   }
+  /** la palanca acerca el planeta fijo mientras se lo señala; si no, se camina como siempre */
+  acercar(v: number): boolean { return !this.com && !this.edita && this.sobre.some((s: any) => s && s.astro && this.transito.acercar(s.astro, v)); }
   /** gatillo de la mano `i`; true = era para esta interfaz (no se salta ni se abre nada más) */
   tocar(i: number): boolean {
     if (this.dedo[i]) return true;   // esa mano ya está tocando un botón
