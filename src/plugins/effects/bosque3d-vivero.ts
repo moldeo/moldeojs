@@ -21,7 +21,7 @@ export class Vivero {
     const piso = this.calidad < .36 && (!placa || vr.nitidez < .61); this.falta = piso && vr.ritmo < .8 ? this.falta + dt : 0; const tope = this.pideSombra > 0 ? 1 : 2; if (this.pideSombra != this.pidio) { this.pidio = this.pideSombra; this.falta = 0; } this.justo = Math.min(this.justo, tope); if (this.falta > 4 && this.justo < tope) { this.justo++; this.falta = this.sobra = 0; }
     this.sobra = this.justo && vr.ritmo > .96 && this.calidad > .9 ? this.sobra + dt : 0; if (this.sobra > this.aguante) { this.justo--; this.sobra = 0; this.aguante *= 2; }
     if ((hay || so > 0) && this.reloj > 4 && (!mal || !placa || vr.nitidez < .8)) this.calidad = Math.max(.35, Math.min(1, this.calidad + (vr.ritmo < .85 ? -.10 : vr.ritmo > .97 ? .012 : 0) * dt));
-    const R: any = this.especies(), n = Object.keys(R)[0]; vr.nota = "real " + (n ? R[n].realista || 0 : 0) + " hojas " + (hay ? (this.follaje * this.calidad).toFixed(2) : 0) + " sombra " + (so ? so.toFixed(2) + "/" + this.cadaSombra() : 0) + " nitidez " + (vr.puedeNitidez ? vr.nitidez.toFixed(2) : "no") + " calculo " + (vr.calculo || 0).toFixed(1) + " justo " + this.justo;
+    const R: any = this.especies(), n = Object.keys(R)[0]; vr.nota = "real " + (n ? R[n].realista || 0 : 0) + " hojas " + (hay ? (this.follaje * this.calidad).toFixed(2) : 0) + " sombra " + (so ? so.toFixed(2) + "/" + this.cadaSombra() : 0) + " nitidez " + (vr.puedeNitidez ? vr.nitidez.toFixed(2) : "no") + " calculo " + (vr.calculo || 0).toFixed(1) + " justo " + this.justo + (vr.que || "");
   }
   /** en el casco, cada cuántos cuadros se rehace el mapa de sombras: más espaciado si no llega */
   cadaSombra(): number { return this.justo ? 9 : this.calidad < .7 ? 4 : 2; }

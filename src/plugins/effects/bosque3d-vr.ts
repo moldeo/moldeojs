@@ -430,6 +430,7 @@ export class BosqueVR {
     if (!this.hubo) { this.decir("Girá una mano hacia vos y mirala: ahí está el menú", 8000); this.guia = this.aviso; }
     this.hubo = true; if (this.G.parent != B.Scene) { B.Scene.add(this.G); B.Scene.add(this.enj); }
     if (this.pedirFoto) try { this.tomar(); } catch (e) { console.error("bosque VR:", e); this.decir("No se pudo tomar la foto", 3500); }
+    vr.que = (B.nave.va ? " nave" : B.plantado ? " cuarto" : " bosque") + (this.com ? " comentario" : "") + (this.cine ? " video" : "") + (B.astros && B.astros.va ? " cielo-real" : "") + (this.transito.fijo ? " astro" : "");   // para saber qué se veía cuando bajó el ritmo (#241)
     if (vr.tecla) { if (this.com && this.com.video) { /* ya terminó: decide con Enviar o Descartar */ } else { if (this.com && this.com.lee) this.cerrarComentario(); this.grabar(); } } if (this.cine) this.cine.cuadro(B, vr, B.num("video_interfaz", 1) > .5, [this.luz.malla], [this.G, vr.rig], dt, now);
     const c = this.com, ids = this.sobre.map((s) => s && s.id).filter((s) => s);
     // la fila acompaña a la cabeza, también al mirar arriba (FCA 26-dic, desde el Quest: «solidaria con la cabeza»). Tolera un giro chico, para poder mirarla y tocarla
