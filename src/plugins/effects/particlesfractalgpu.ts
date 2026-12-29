@@ -1787,6 +1787,14 @@ export class moEffectParticlesFractal extends MO.moEffect {
   // ---------------------------------------------------------------- TEJIDO (particlesfractal-tejido.ts): una célula que se vuelve tela, tubo y animal
   public tejido: Tejido = null; /** varios a la vez, y se elige (`criar`) */ public crianza: Crianza = null;
   private numeros(n: string): number[] { return this.texto(n).split(/[ ,;]+/).map(Number).filter((x) => isFinite(x) && x !== 0); }
+  private nuevaCrianza(R: any): Crianza {
+    const C = new Crianza(R), N: { [k: string]: string } = { largo: "brote_largo", grueso: "brote_grueso" }; C.editando = () => { const w = window as any; return !!((w.moNotes && w.moNotes.editMode) || (w.moTouchEdit && w.moTouchEdit.enabled)); };
+    C.guardar = (codigo, cuerpo) => { const q: { [k: string]: string } = { codigo }; for (const k of Object.keys(cuerpo)) q[N[k] || k] = "" + +cuerpo[k].toFixed(4); return this.dejar(q, "dejar el elegido"); }; return C;
+  }
+  /** escribe parámetros como lo hace el editor: se deshace, no toca otros presets y va al borrador */
+  private dejar(q: { [k: string]: string }, que: string): boolean {
+    const H = (window as any).moHistory, cfg: any = this.m_Config; try { if (H) H.record(this, que); for (const k of Object.keys(q)) { const P = cfg.GetParam(cfg.GetParamIndex(k)); if (!P) return false; const a = Math.max(0, P.GetIndexValue()), i = cfg.ForkForEdit ? cfg.ForkForEdit(P) : a; P.m_Values[i].m_List[0].SetVal(q[k]); (this as any).ResolveValue(P, i); } return true; } catch (e) { console.warn("crianza:", e); return false; }
+  }
   private tejer(R: any) {
     const n = (k: string, d: number) => this.num(k, d), c: any = this.m_Config.EvalColor("color"), tr = (window as any).moTransport || "play", now = performance.now(), dt = this.lastT ? Math.min(.1, (now - this.lastT) / 1000) : 1 / 60; this.lastT = now;
     try { const d = Number((this as any).m_EffectState.tempo.Duration()); if (d < this.lastDur - 200) this.needReset = true; this.lastDur = d; } catch (e) {}
@@ -1795,7 +1803,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const criar = Math.max(0, Math.min(16, Math.round(n("criar", 0)))), rs = new THREE.Vector2(), v = () => ({ gx: n("inclina", .45) - this.pitch, gy: n("gira", .5) + this.yaw, zoom: this.zoom * n("escala", 1), x: n("pos_x", 0) + this.panX, y: n("pos_y", 0) + this.panY });
     this.drawT = now; R.getDrawingBufferSize(rs); if (this.P.orbita) this.bindOrbit(R); if (!this.drag && (this.vYaw || this.vPitch)) { this.yaw += this.vYaw * dt; this.pitch += this.vPitch * dt; const f = Math.pow(.04, dt); this.vYaw *= f; this.vPitch *= f; if (Math.abs(this.vYaw) + Math.abs(this.vPitch) < .01) this.vYaw = this.vPitch = 0; }
     if (criar > 1) {   // cada uno en su pedazo del lienzo
-      const C = this.crianza || (this.crianza = new Crianza(R)), rt = (this.RM as any).m_RendererTarget; if (rt) rs.set(rt.width, rt.height); this.needReset = false; C.cuadro(p, criar, Math.max(0, n("cambio", 1)), tr == "play" ? dt : 0); try { R.setRenderTarget(rt); R.clearDepth(); } catch (e) {}
+      const C = this.crianza || (this.crianza = this.nuevaCrianza(R)), rt = (this.RM as any).m_RendererTarget; if (rt) rs.set(rt.width, rt.height); this.needReset = false; C.cuadro(p, criar, Math.max(0, n("cambio", 1)), tr == "play" ? dt : 0); try { R.setRenderTarget(rt); R.clearDepth(); } catch (e) {}
       const o = rt ? [rt.viewport.clone(), rt.scissor.clone(), rt.scissorTest] : null; C.dibujar(rs.x, rs.y, dt, v(), (T, x, y, w, h) => { if (rt) { rt.viewport.set(x, y, w, h); rt.scissor.set(x, y, w, h); rt.scissorTest = true; } else { const k = R.getPixelRatio(); R.setViewport(x / k, y / k, w / k, h / k); } this.RM.Render(T.Scene, T.cam); });
       if (rt) { rt.viewport.copy(o[0]); rt.scissor.copy(o[1]); rt.scissorTest = o[2]; } else { const k = R.getPixelRatio(); R.setViewport(0, 0, rs.x / k, rs.y / k); } return;
     }
