@@ -116,7 +116,7 @@ export class Vivero {
     return { t: T * T * (3 - 2 * T), x: p[0] * C - p[2] * S, y: p[1], z: p[0] * S + p[2] * C };
   }
   creciendo(o: any) { return this.brote[this.claveDe(o)] || { u: 1, va: false }; }
-  crecer(o: any, u: number, va: boolean) { const k = this.claveDe(o), e = k && o.d.pf.copa.e; if (k) this.brote[k] = { u: Math.max(0, Math.min(1, u)), va, dura: e.num("ciclo", 0) * this.porCiclos > .01 ? e.ciclos() * Math.max(.3, Math.min(60, e.num("ciclo_dura", 2.5))) : 14 }; }
+  crecer(o: any, u: number, va: boolean) { const k = this.claveDe(o), e = k && o.d.pf.copa.e; if (k) this.brote[k] = { u: Math.max(0, Math.min(1, u)), va, dura: e.num("ciclo", 0) * this.porCiclos > .01 ? e.ciclos() * Math.max(.3, Math.min(60, e.num("ciclo_dura", 2.5) * (1 + .6 * Math.max(0, Math.min(1, e.num("ciclo_suave", 1)))))) : 14 }; }
   /** la historia del bosque: todos crecen, y cada árbol empieza cuando empezó su proyecto. De la primera semilla a la última pasan `segundos` */
   crecerTodos(T: any[], segundos = 24) {
     const L = T.filter((o) => this.puedeCrecer(o)).map((o) => ({ o, c: Date.parse(o.d.inicio || o.d.creado) || 0 })).sort((a, b) => a.c - b.c); if (!L.length) return; const a = L[0].c, b = L[L.length - 1].c;

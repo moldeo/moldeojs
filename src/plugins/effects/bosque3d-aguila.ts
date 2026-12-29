@@ -120,6 +120,8 @@ export class Aguila {
   }
   /** el gatillo de esa mano, arriba: elige la isla. Devuelve si había una */
   elegir(m: number): boolean { const i = this.ap[m]; if (i === undefined || i < 0) return false; this.ir(i); return true; }
+  /** cuánto se inclinó el mundo */
+  get incl(): any { return this.puesto ? this.T : new THREE.Quaternion(); }
   /** cuánto cielo de espacio, de 0 a 1 */
   get espacio(): number { return this.puesto ? SU(62, 170, this.B.vuela.alza) * (this.k > 0 ? 1 : 0) : 0; }
   /** se volvió al suelo, o se fue a otro lado: no queda nada */

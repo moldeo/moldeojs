@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { Lupa } from "./bosque3d-lupa";
 import { texturaRuido } from "./particlesfractalgpu";
 import { NUBES, texturaNubes } from "./bosque3d-nubes";
-import { techo } from "./bosque3d-capa";
+import { Manto, techo } from "./bosque3d-capa";
 import { NubesVolumen } from "./particlesfractal-volumen";
-import { Planetas, Nombre, sistema, ESPACIO } from "./bosque3d-planetas";
+import { PLANETAS, Planetas, Nombre, sistema, ESPACIO } from "./bosque3d-planetas";
 import { Espiral } from "./bosque3d-espiral"; import { Sol, SIMBOLO } from "./bosque3d-sol";
 /**
  * EL CIELO del Forest (FCA 27-dic-2026: «el cielo representa los ciclos más largos… primero noche, día, sol, luna»).
@@ -69,11 +69,16 @@ export class Cielo {
     this.malla.frustumCulled = false; this.malla.renderOrder = -60; this.malla.name = "cielo"; this.planetas = new Planetas(E); this.malla.add(this.planetas.grupo); this.lupa = new Lupa(E); this.malla.add(this.lupa.malla); this.espiral = new Espiral(E); this.malla.add(this.espiral.malla); this.sol = new Sol(E); this.malla.add(this.sol.malla); this.nombres = [0, 1].concat(this.planetas.estado().map(() => 2)).map(() => new Nombre()); for (const n of this.nombres) this.malla.add(n.malla);
   }
   /** el momento que se muestra: ahora, o el que eligió la persona */
-  momento(num: (n: string, d: number) => number): number {
+  momento(num: (n: string, d: number) => number): number { return this.momento0(num) + this.salto; }
+  /** el tiempo rápido (FCA #238: «ponerle un play»): cuánto se adelantó, en ms. Con «Tiempo rápido» en 0 se queda donde llegó; «Como estaba» o salir lo devuelven a ahora */
+  salto = 0; apura = 0; /** hay un astro fijo: las estrellas bajan para que se lo aprecie (#236) */ mirado = 0;
+  private momento0(num: (n: string, d: number) => number): number {
     const h = num("hora", -1), z = num("huso", -3) * 3600000, ya = Date.now() + Math.round(num("dias", 0)) * 86400000; if (h < 0) return ya; return Math.floor((ya + z) / 86400000) * 86400000 + Math.min(24, h) * 3600000 - z;
   }
   /** a qué altura se está, y a cuál están las nubes */
-  subir(al: number, hc: number) { techo(this.U, al, hc); }
+  subir(al: number, hc: number, R: any, comba: number, T: any, cam: any) { techo(this.U, al, hc); this.manto.cuadro(R, this.malla.parent, this.volumen, this.U, this.malla.visible, al, hc, comba, T, cam); }
+  /** se avanzó volando (x, z) metros */
+  avanza(x: number, z: number, hc: number) { const h = this.manto.hc || hc; this.volumen.avanza(x / h, z / h); }
   get uniformes(): any { return this.U; }
   /** cuánto se salió del aire, de 0 a 1 (bosque3d-aguila.ts) */
   set espacio(e: number) { this.U.uEsp.value = e; }
@@ -86,9 +91,9 @@ export class Cielo {
   get dia(): number { return this.U.uDia.value; }
   /** `cuarto`: en la habitación real no se dibuja el cielo, pero la hora elegida igual da su luz (FCA 28-dic, #225) */
   cuadro(num: (n: string, d: number) => number, E: any, muestra: boolean, cuarto = false) {
-    { const n = Math.max(0, Math.min(1, num("nubes", .45))), q = this.U, t = q.t.value; if (!q.tNubes.value) { if (n > 0) q.tNubes.value = texturaNubes(); } else q.uNubes.value += (n - q.uNubes.value) * Math.min(1, Math.max(0, t - this.antes) * 1.5); q.uSopla.value += Math.max(0, Math.min(.1, t - this.antes)) * (.006 + .02 * num("viento", .35)); this.antes = t; }
+    { const n = Math.max(0, Math.min(1, num("nubes", .45))), q = this.U, t = q.t.value; if (!q.tNubes.value) { if (n > 0) q.tNubes.value = texturaNubes(); } else q.uNubes.value += (n - q.uNubes.value) * Math.min(1, Math.max(0, t - this.antes) * 1.5); const dt = Math.max(0, Math.min(.1, t - this.antes)), ap = num("tiempo", -1); this.apura = Math.max(0, ap); if (ap < 0) this.salto = 0; else this.salto += ap * 3600000 * dt; q.uSopla.value += dt * (.006 + .02 * num("viento", .35)) * (1 + 6 * this.apura); this.antes = t; }
     const U = this.U, v = this.ver = muestra ? pasa(0, 1, num("cielo", 0)) : 0, re = Math.max(0, Math.min(1, num("realista", 0))); this.malla.visible = v > .001; U.uVer.value = v; U.uReal.value = re; U.uGrande.value = Math.max(1, Math.min(12, num("luna_tamano", 3)));
-    const m = this.momento(num), la = num("latitud", -34.6), lo = num("longitud", -58.4), k = [Math.round(m / 5000), la, lo].join(); if (k != this.clave) { this.clave = k; const A = this.ahora = astros(m, la, lo); U.uSol.value.fromArray(A.sol); U.uLuna.value.fromArray(A.luna); const aca = (a: number, b: number) => haciaAca(a, b, m / 86400000 + 2440587.5 - 2451545, la, lo), S = sistema(m); this.ms = m; this.aca = aca; this.planetas.poner(m, A.sol, aca); this.espiral.poner(S.L, (p) => { const q = S.desde(p); return aca(q[0], q[1]); }); this.sol.poner(A.sol, aca(A.lonSol + 5, 0), S.L.slice(1).map((o) => { const q = S.desde(o.p); return [aca(q[0], q[1]), Math.hypot(o.p[0], o.p[1], o.p[2])]; })); U.uDia.value = pasa(-.12, .22, A.sol[1]); U.uOcaso.value = Math.exp(-Math.pow((A.sol[1] - .02) / .13, 2)); }
+    const m = this.momento(num), la = num("latitud", -34.6), lo = num("longitud", -58.4), k = [Math.round(m / 5000), la, lo].join(); if (k != this.clave) { this.clave = k; const A = this.ahora = astros(m, la, lo); U.uSol.value.fromArray(A.sol); U.uLuna.value.fromArray(A.luna); const aca = (a: number, b: number) => haciaAca(a, b, m / 86400000 + 2440587.5 - 2451545, la, lo), S0 = sistema(m), S = { L: S0.L.filter((o) => !(PLANETAS[o.n] && PLANETAS[o.n].lejano)), desde: S0.desde }; this.ms = m; this.aca = aca; this.planetas.poner(m, A.sol, aca); this.espiral.poner(S.L, (p) => { const q = S.desde(p); return aca(q[0], q[1]); }); this.sol.poner(A.sol, aca(A.lonSol + 5, 0), S.L.slice(1).map((o) => { const q = S.desde(o.p); return [aca(q[0], q[1]), Math.hypot(o.p[0], o.p[1], o.p[2])]; })); U.uDia.value = pasa(-.12, .22, A.sol[1]); U.uOcaso.value = Math.exp(-Math.pow((A.sol[1] - .02) / .13, 2)); }
     { const de = 1 - U.uDia.value * (1 - U.uEsp.value), L = this.lupa.n == "luna"; this.lupa.cuadro(U.t.value - this.antesL, this.ms, this.clave, this.aca, this.ahora.sol, re, L ? v : v * Math.min(1, num("planetas", 1)) * de, this.ahora.luna, U.uGrande.value, 1 - de); const kl = this.lupa.n == "luna" ? this.lupa.k : 0; U.uCerca.value = (1 + (this.lupa.crece("luna") - 1) * 2) * (1 - re) + re * Math.max(.02, 1 - Math.max(0, kl - .08) * 12);   /* en el realista, la chica se va cuando la grande ya la tapó: de día se transparenta */ } this.antesL = U.t.value;
     this.planetas.cuadro(v * Math.max(0, Math.min(2, num("planetas", 1))), num("planetas_tamano", 20), re, U.uDia.value * (1 - U.uEsp.value), this.lupa);
     const es = Math.max(0, Math.min(2, num("espiral", 1))); this.espiral.cuadro(v * es * (1 - re)); this.sol.cuadro(v * (1 - re), U.uGrande.value * .0047); this.planetas.unir((n) => es > 0 ? this.espiral.con(n).k * Math.min(1, es) : 0);
@@ -100,7 +105,7 @@ export class Cielo {
     x(E.luna.col, [1.35 * nk, 1.42 * nk, 1.5 * nk], v); E.sol.dir.value.copy(U.uSol.value); x(E.sol.col, [1.9 * su, (.95 + .8 * d) * su, (.45 + 1.0 * d) * su], v);
     U.uHorizonte.value = E.horizonte.value; x(E.ambiente, [.24 + .10 * cl + .42 * d + .30 * oc, .31 + .11 * cl + .52 * d + .16 * oc, .48 + .12 * cl + .66 * d + .16 * oc], v); x(E.horizonte, [.010 + .30 * d + .12 * oc, .015 + .39 * d + .06 * oc, .028 + .48 * d + .06 * oc], v); }
   }
-  volumen = new NubesVolumen();
+  volumen = new NubesVolumen(); manto = new Manto();
   /** las nubes hechas de vóxeles: un pedazo por cuadro, antes de dibujar la escena. `e` = la especie «nube» de Partículas Fractales */
   nublar(R: any, e: any, modo: number) {
     const U = this.U, V = this.volumen, si = modo > .5 && !!e && this.malla.visible && U.uReal.value > .001; if (si) { try { V.cuadro(R, e, U); } catch (x) { console.error("nubes:", x); } if (V.vieja && V.nueva) { U.tCupA.value = V.vieja.texture; U.tCupB.value = V.nueva.texture; U.uCupK.value = V.k; } }
@@ -109,5 +114,5 @@ export class Cielo {
   /** la cúpula de nubes, para la sombra que dan (bosque3d-sombra.ts). Sólo las hechas de vóxeles, en realista y debajo del aire */
   cupula(): any { const U = this.U; return this.malla.visible && U.tCupA.value && U.uVol.value > .004 ? { a: U.tCupA.value, b: U.tCupB.value, k: U.uCupK.value, va: U.uVol.value * U.uReal.value * this.ver * (1 - U.uEsp.value) } : null; }
   /** cuánto se ven las estrellas */
-  estrellas(): number { return 1 - this.ver * this.U.uReal.value * Math.min(1, this.U.uDia.value * 1.6 + this.U.uNubes.value * .5); }
+  estrellas(): number { return (1 - this.ver * this.U.uReal.value * Math.min(1, this.U.uDia.value * 1.6 + this.U.uNubes.value * .5)) * (1 - .92 * this.mirado); }
 }

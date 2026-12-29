@@ -18,8 +18,11 @@ attribute vec4 iA, iO, iN; attribute vec3 iL; varying vec3 luz, atras, base; var
 /** el árbol joven (uJoven = pasos de memoria): las hojas van en las puntas de ESE ciclo, tantas como puntas hay. Cada hoja sube por la rama de sus antepasados hasta llegar a su lugar */
 vec3 paso(float i) { float y = (i + 0.5) / uJoven; vec4 q = texture2D(uPadre, vec2(iA.x, y)); return texture2D(tHist, vec2((floor(q.r * 255.0 + 0.5) * 256.0 + floor(q.g * 255.0 + 0.5) + 0.5) * uCol, y)).xyz; }
 vec3 rama(out float crece) { float va = frente(iA.x), c = cos(uGira), d = sin(uGira);
-  if (uJoven > 0.5) { float h = fract(iA.z * 7.31 + iA.w * 3.17), y = min(iA.y, max(0.01, va - 0.004 - 0.10 * h * va)), i = clamp(y * uJoven - 0.5, 0.0, uJoven - 1.001), l = length(iO.xyz); vec3 m = mix(paso(floor(i)), paso(floor(i) + 1.0), fract(i)) * uAncho * uEsc; m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c);
-    crece = uBrota * uHojaC * smoothstep(-0.03, 0.03, uPobla - fract(iA.w * 5.77 + iA.z * 2.39) * 0.97) * smoothstep(0.02, 0.06, va); return m + brisa(m, t, y) + iO.xyz * uTalla * mix(min(1.0, 0.22 / max(l, 1e-3)), 1.0, smoothstep(0.0, 0.08, va - iA.y)); }
+  if (uJoven > 0.5) { float h = fract(iA.z * 7.31 + iA.w * 3.17);
+    // la hoja nace donde la punta acaba de pasar, se abre y se queda ahí mientras la rama sigue (FCA #240: «nace la rama, de la rama nacen las hojas»). Cuando ese tramo ya es madera se cae, y brota otra más adelante; la última queda
+    float D = 0.13, n = floor(va / D - h), y = max(0.01, (n + h) * D), fin = min(y + D, iA.y), abre; if (va >= iA.y) { y = iA.y; abre = smoothstep(0.0, min(0.045, max(0.004, (1.0 - iA.y) * 0.9)), va - iA.y); } else abre = n < 0.0 ? 0.0 : smoothstep(0.0, 0.30, (va - y) / max(1e-4, fin - y)) * smoothstep(1.0, 0.86, (va - y) / max(1e-4, fin - y));
+    float i = clamp(y * uJoven - 0.5, 0.0, uJoven - 1.001), l = length(iO.xyz); vec3 m = mix(paso(floor(i)), paso(floor(i) + 1.0), fract(i)) * uAncho * uEsc; m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c);
+    crece = abre * uBrota * uHojaC * smoothstep(-0.03, 0.03, uPobla - fract(iA.w * 5.77 + iA.z * 2.39) * 0.97) * smoothstep(0.02, 0.06, va); return m + brisa(m, t, y) + iO.xyz * uTalla * mix(min(1.0, 0.22 / max(l, 1e-3)), 1.0, smoothstep(0.0, 0.08, va - iA.y)); }
   vec3 m = texture2D(tHist, iA.xy).xyz * uAncho * uEsc; m = vec3(m.x * c - m.z * d, m.y + uSube, m.x * d + m.z * c); crece = smoothstep(0.0, 0.05, va - iA.y) * uBrota; return m + brisa(m, t, iA.y) + iO.xyz * uTalla * crece; }
 /** luz de adelante y luz que atraviesa */
 /** con sombras, la luz de cada hoja la decide el mapa; la de la copa como volumen queda debajo */

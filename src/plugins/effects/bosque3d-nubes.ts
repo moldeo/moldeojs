@@ -31,7 +31,7 @@ export function texturaNubes(ms = 3): any {
 }
 /** va dentro del shader del cielo: `nubes(d, col)` devuelve el cielo con las tres capas encima. Necesita uSol, uLuna, uDia, uOcaso, t */
 export const NUBES = `
-uniform sampler2D tNubes, tCupA, tCupB; uniform float uNubes, uSopla, uVol, uCupK;
+uniform sampler2D tNubes; uniform float uNubes, uSopla, uVol;
 vec3 nubes(vec3 d, vec3 col, vec3 tono, float claro) {
   float lejos = smoothstep(0.015, 0.16, d.y); if (uNubes < 0.01 || lejos <= 0.0) return col;
   vec2 w = d.xz / (d.y + 0.10), v = vec2(uSopla, uSopla * 0.35), so = normalize(uSol.xz + 1e-4), lu = normalize(uLuna.xz + 1e-4);
@@ -45,7 +45,7 @@ vec3 nubes(vec3 d, vec3 col, vec3 tono, float claro) {
   vec4 m = texture2D(tNubes, w * 0.11 + v * 0.30 + 0.37); float me = smoothstep(0.62, 0.95, m.g * 0.45 + m.r * 0.3 + texture2D(tNubes, w * 0.03 + v * 0.10 + 0.6).a * 0.45) * smoothstep(0.1, 0.7, uNubes) * 0.6;
   col = mix(col, sombra * 0.65 + luzS * 0.95 + uOcaso * vec3(0.26, 0.09, 0.07) + luzL * 0.3 + borde * 0.7, me * lejos);
   // 3 · cúmulos: la misma nube cortada a tres alturas (la de arriba, más chica) da el espesor; mirando un poco hacia el sol se sabe qué lado está en sombra
-  vec3 sinVol = col; if (uVol > 0.001) { vec2 c = d.xz / (1.0 + d.y) * 0.5 + 0.5; vec4 q = mix(texture2D(tCupA, c), texture2D(tCupB, c), uCupK); sinVol = col * (1.0 - q.a) + q.rgb * 1.6; if (uVol > 0.999) return sinVol; }   // hechos de vóxeles (particlesfractal-volumen)
+  vec3 sinVol = col; if (uVol > 0.001) { if (uVol > 0.999) return col; }   // hechos de vóxeles: los pone el manto (bosque3d-capa.ts), que además tapa las estrellas
   float zona = texture2D(tNubes, w * 0.020 + v * 0.06).a, corte = 0.92 - 0.42 * uNubes - 0.30 * (zona - 0.5), T = 0.0, B = 0.0, fino = 0.65 * texture2D(tNubes, w * 0.34 + v * 1.3, -0.5).g + 0.35 * texture2D(tNubes, w * 0.95 + v * 2.1).g;
   for (int i = 0; i < 3; i++) { float h = float(i), n = texture2D(tNubes, w * (0.075 + 0.006 * h) + v * 0.42, -0.8).r + 0.24 * (fino - 0.5), c = smoothstep(corte + 0.055 * h, corte + 0.055 * h + 0.12, n); T += c * (1.0 - T) * (0.55 + 0.15 * h); B += c / 3.0; }
   vec2 hacia = mix(lu, so, step(-0.06, uSol.y)) * 0.022; float otro = texture2D(tNubes, w * 0.081 + v * 0.42 + hacia).r, aca = texture2D(tNubes, w * 0.081 + v * 0.42).r, cara = clamp(0.55 + (aca - otro) * 3.2 + (fino - 0.5) * 0.35 - 0.38 * B, 0.0, 1.0);

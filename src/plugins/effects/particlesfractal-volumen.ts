@@ -7,7 +7,7 @@ import * as THREE from "three";
  *  3. mirar: se recorre la grilla a lo largo de la mirada y el resultado queda en una cúpula. Todo de a pedazos, uno por cuadro: en el casco cada ojo lee la cúpula una sola vez por punto.
  * WebGL1 no tiene texturas 3D: las capas van una al lado de la otra en una textura común (8 × 4).
  */
-const LADO = 256, CAPAS = 32, COL = 8, FIL = CAPAS / COL, AX = LADO * COL, AY = LADO * FIL, CUPULA = 1024, FRANJAS = 32, PARTES = 6;   // cada nube se deposita en seis cuadros
+const LADO = 256, CAPAS = 32, COL = 8, FIL = CAPAS / COL, AX = LADO * COL, AY = LADO * FIL, CUPULA = 1024, VIVA = 640, TIRAS = 5, FRANJAS = 32, PARTES = 6;   // cada nube se deposita en seis cuadros
 /** un periodo de cielo: 9 unidades de ancho; la capa va de 1 a 1,75 unidades de altura */
 const COMUN = `precision highp float;
 const float L = 9.0, H0 = 1.0, H = 0.75;
@@ -41,15 +41,27 @@ void main() {
   o = q; for (int i = 0; i < 4; i++) { o.y += 0.09; if (o.y < 1.0) a += vox(tPone, o).r; }
   gl_FragColor = vec4(vox(tPone, q).r * smoothstep(0.02, 0.09, q.y), exp(-s * 7.0), exp(-a * 0.55), 1.0);
 }`;
-const MIRA_FS = COMUN + `uniform sampler2D tVol, tNubes; uniform vec3 uSol, uLuna, uTono; uniform float uDia, uOcaso, uClaro, uNubes, uSopla;
+/** `viva` = 0: la cúpula que se ve parado en el suelo, de a franjas · 1: desde la altura en que se está, en cinco franjas, hacia todos lados y con la curva del planeta (FCA 29-dic-2026, #235: que no pierdan volumen al subir, que tapen, que no haya un salto). Es la misma cuenta sobre el mismo vapor: a ras del suelo las dos dan lo mismo.
+ *  Se dibuja en chico y una vez para los dos ojos: recorrer la nube en cada punto de la imagen del casco sería veinte veces más caro. */
+const MIRA_FS = (viva: number) => COMUN + `uniform sampler2D tVol, tNubes; uniform vec2 uCorre, uGira; uniform float uAlto, uComba; uniform vec3 uSol, uLuna, uTono; uniform float uDia, uOcaso, uClaro, uNubes, uSopla;
 void main() {
-  vec2 c = gl_FragCoord.xy / ${CUPULA}.0 * 2.0 - 1.0; float r = dot(c, c); if (r > 0.98) { gl_FragColor = vec4(0.0); return; } vec3 d = vec3(2.0 * c.x, 1.0 - r, 2.0 * c.y) / (1.0 + r);
+` + (viva ? `
+  vec2 c = gl_FragCoord.xy / ${VIVA}.0 * 2.0 - 1.0; vec3 d = vec3(c.x, 1.0 - abs(c.x) - abs(c.y), c.y); if (d.y < 0.0) d.xz = (1.0 - abs(c.yx)) * vec2(c.x < 0.0 ? -1.0 : 1.0, c.y < 0.0 ? -1.0 : 1.0); d = normalize(d);` : `
+  vec2 c = gl_FragCoord.xy / ${CUPULA}.0 * 2.0 - 1.0; float r = dot(c, c); if (r > 0.98) { gl_FragColor = vec4(0.0); return; } vec3 d = vec3(2.0 * c.x, 1.0 - r, 2.0 * c.y) / (1.0 + r);`) + `
   float noche = 1.0 - uDia, cs = max(0.0, dot(d, uSol)), cl = max(0.0, dot(d, uLuna)), junto = max(0.0, dot(normalize(d.xz + 1e-4), normalize(uSol.xz + 1e-4))), sube = smoothstep(-0.10, 0.05, uSol.y);
   vec3 dir = uTono * (0.95 * uDia + (0.40 + 0.75 * junto) * uOcaso) * sube * (0.75 + 0.9 * pow(cs, 10.0)) + vec3(0.30, 0.36, 0.46) * uClaro * noche * smoothstep(-0.03, 0.12, uLuna.y) * (0.45 + 1.6 * pow(cl, 18.0));
   vec3 cielo = mix(vec3(0.012, 0.016, 0.028), vec3(0.42, 0.50, 0.62), uDia) + uOcaso * vec3(0.17, 0.09, 0.14), lejos = mix(vec3(0.010, 0.014, 0.024), vec3(0.34, 0.44, 0.55), uDia) + uOcaso * mix(vec3(0.10, 0.05, 0.08), vec3(0.50, 0.21, 0.08), junto);
-  float t0 = H0 / d.y, t1 = min((H0 + H) / d.y, t0 + 5.0), n = 44.0, h = (t1 - t0) / n, t = t0 + h * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), T = 1.0; vec3 col = vec3(0.0);
-  for (int i = 0; i < 44; i++) {
-    vec3 p = d * t; vec2 m = p.xz + vec2(uSopla, uSopla * 0.35) * 5.0; vec4 v = vox(tVol, vec3(m.x / L, (p.y - H0) / H, m.y / L));
+` + (viva ? `
+  // por dónde entra y por dónde sale la mirada de la capa. Una esfera de radio 1 / uComba; con uComba en 0, dos planos
+  float A = max(0.5 * uComba, 1e-6), B = (1.0 + uComba * uAlto) * d.y, C0 = (uAlto - H0) * (1.0 + 0.5 * uComba * (uAlto + H0)), C1 = (uAlto - H0 - H) * (1.0 + 0.5 * uComba * (uAlto + H0 + H)), D0 = B * B - 4.0 * A * C0, D1 = B * B - 4.0 * A * C1, sB = B < 0.0 ? -1.0 : 1.0, q0 = -0.5 * (B + sB * sqrt(max(0.0, D0))), q1 = -0.5 * (B + sB * sqrt(max(0.0, D1)));
+  if (abs(q0) < 1e-6) q0 = 1e-6; if (abs(q1) < 1e-6) q1 = 1e-6; float a0 = min(q0 / A, C0 / q0), b0 = max(q0 / A, C0 / q0), a1 = min(q1 / A, C1 / q1), b1 = max(q1 / A, C1 / q1), t0, t1;
+  if (C0 < 0.0) { float suelo = B * B - 4.0 * A * uAlto * (1.0 + 0.5 * uComba * uAlto); if (d.y < 0.0 && suelo > 0.0) { gl_FragColor = vec4(0.0); return; } t0 = b0; t1 = b1; }   // desde abajo
+  else if (C1 <= 0.0) { t0 = 0.0; t1 = D0 > 0.0 && a0 > 0.0 ? a0 : b1; }   // adentro
+  else { if (D1 <= 0.0 || b1 <= 0.0) { gl_FragColor = vec4(0.0); return; } t0 = max(0.0, a1); t1 = D0 > 0.0 && a0 > 0.0 ? a0 : b1; }   // desde arriba
+  t1 = min(t1, t0 + 5.0); float n = 36.0,` : `
+  float t0 = H0 / d.y, t1 = min((H0 + H) / d.y, t0 + 5.0), n = 44.0,`) + ` h = (t1 - t0) / n, t = t0 + h * ${viva ? `(0.3 + 0.4 * ` : `(`}fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))), T = 1.0; vec3 col = vec3(0.0);
+  for (int i = 0; i < ${viva ? 36 : 44}; i++) {
+    vec3 p = d * t; ` + (viva ? `float g2 = uAlto + 0.5 * uComba * uAlto * uAlto + (1.0 + uComba * uAlto) * p.y + 0.5 * uComba * t * t, al = 2.0 * g2 / (sqrt(max(0.0, 1.0 + 2.0 * uComba * g2)) + 1.0), ba = max(0.05, 1.0 + uComba * (uAlto + p.y)), l = length(p.xz) * uComba / ba; p.xz *= (l < 0.02 ? 1.0 : atan(l) / l) / ba; p.y = al; p.xz = vec2(uGira.x * p.x - uGira.y * p.z, uGira.y * p.x + uGira.x * p.z); if (T < 0.015) break;` : ``) + ` vec2 m = p.xz + uCorre + vec2(uSopla, uSopla * 0.35) * 5.0; vec4 v = vox(tVol, vec3(m.x / L, (p.y - H0) / H, m.y / L));
     if (v.r > 0.01) {
       vec3 e = vec3(m.x, p.y, m.y); e += 0.10 * (texture2D(tNubes, e.xz * 0.13).rga - 0.5); float b = 0.5 * texture2D(tNubes, e.xz * 0.19 + e.y * vec2(0.23, 0.17)).r + 0.5 * texture2D(tNubes, e.xy * 0.37 + e.z * vec2(0.19, 0.29)).r, f = 0.6 * texture2D(tNubes, e.zy * 0.62 + e.x * vec2(0.41, 0.33)).g + 0.4 * texture2D(tNubes, e.xz * 1.3 + e.y * 0.9).g;
       float D = clamp((v.r * 1.45 - (0.22 - 0.60 * uNubes) - 0.70 * (0.55 * (1.0 - b) + 0.45 * (1.0 - f)) * (1.15 - 0.75 * v.r)) * 3.0, 0.0, 1.0), a = 1.0 - exp(-D * h * 17.0);
@@ -57,7 +69,7 @@ void main() {
     }
     t += h;
   }
-  float a = 1.0 - T, bruma = 1.0 - exp(-max(0.0, t0 - 1.0) * 0.16); col = mix(col, lejos * a, bruma) ; float ve = smoothstep(0.03, 0.13, d.y); gl_FragColor = vec4(col / 1.6, a) * ve;
+  float a = 1.0 - T, bruma = 1.0 - exp(-max(0.0, t0 - 1.0) * 0.16); col = mix(col, lejos * a, bruma) ; float ve = smoothstep(0.03, 0.13, ${viva ? `1.0 / max(t0, 0.001)` : `d.y`}); gl_FragColor = vec4(col / 1.6, a) * ve;
 }`;
 const RT = (x: number, y: number) => new THREE.WebGLRenderTarget(x, y, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
 
@@ -65,11 +77,11 @@ export class NubesVolumen {
   listo = false; a: any = null; b: any = null; k = 0; private pone: any = null; private vol: any = null; private vol2: any = null; private puesto = 0; private parte = 0; private puntos: any = null; private teja = 0; private franja = 0; private luz = new THREE.Vector3(0, 9, 0); private pidio = false;
   private E = new THREE.Scene(); private cam = new THREE.Camera(); private quad: any; private mLuz: any; private mForma: any; private dens: any = null; private molde = 0; private mMira: any; private ver = -1; private vueltas = 0;
   constructor() { this.quad = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2)); this.quad.frustumCulled = false; const m = (f: string, u: any) => new THREE.ShaderMaterial({ vertexShader: PLANO_VS, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-    this.mForma = m(FORMA_FS, { tPone: { value: null }, tNubes: { value: null } }); this.mLuz = m(LUZ_FS, { tPone: { value: null }, uLuz: { value: new THREE.Vector3() } }); this.mMira = m(MIRA_FS, { tVol: { value: null }, tNubes: { value: null }, uSol: { value: null }, uLuna: { value: null }, uTono: { value: new THREE.Vector3() }, uDia: { value: 0 }, uOcaso: { value: 0 }, uClaro: { value: 0 }, uNubes: { value: 0 }, uSopla: { value: 0 } }); }
+    this.mForma = m(FORMA_FS, { tPone: { value: null }, tNubes: { value: null } }); this.mLuz = m(LUZ_FS, { tPone: { value: null }, uLuz: { value: new THREE.Vector3() } }); const mira = () => ({ tVol: { value: null }, tNubes: { value: null }, uSol: { value: null }, uLuna: { value: null }, uTono: { value: new THREE.Vector3() }, uDia: { value: 0 }, uOcaso: { value: 0 }, uClaro: { value: 0 }, uNubes: { value: 0 }, uSopla: { value: 0 }, uCorre: { value: new THREE.Vector2() }, uGira: { value: new THREE.Vector2(1, 0) }, uAlto: { value: 0 }, uComba: { value: 0 } }); this.mMira = m(MIRA_FS(0), mira()); this.mViva = m(MIRA_FS(1), mira()); }
   /** qué nube va en cada lugar: de tres individuos, nueve nubes de distinto tamaño y giro. x, z, medio ancho (parte del periodo), alto */
   static LUGARES = [[.20, .22, .125, .80], [.55, .16, .075, .50], [.82, .26, .105, .72], [.36, .50, .085, .58], [.68, .52, .130, .86], [.14, .60, .070, .42], [.24, .84, .110, .66], [.55, .82, .080, .55], [.84, .80, .115, .74]];
-  /** con la tapa de carga puesta: compila lo suyo de a uno por cuadro, para que la primera nube no trabe el recorrido. `i` = 0 a 2 */
-  preparar(R: any, i: number) { this.quad.material = [this.mForma, this.mLuz, this.mMira][i]; this.E.children.length = 0; this.E.add(this.quad); R.compile(this.E, this.cam); }
+  /** con la tapa de carga puesta: compila lo suyo de a uno por cuadro, para que la primera nube no trabe el recorrido. `i` = 0 a 3 */
+  preparar(R: any, i: number) { this.quad.material = [this.mForma, this.mLuz, this.mMira, this.mViva][i]; this.E.children.length = 0; this.E.add(this.quad); R.compile(this.E, this.cam); }
   /** un pedazo de textura: sólo se dibuja ahí */
   private pinta(R: any, rt: any, que: any, x: number, y: number, w: number, h: number) { rt.scissor.set(x, y, w, h); rt.scissorTest = true; this.quad.material = que; this.E.children.length = 0; this.E.add(this.quad); R.setRenderTarget(rt); R.render(this.E, this.cam); }
   /** cada cuadro, antes de dibujar la escena. `e` = la especie «nube» · `U` = uniformes del cielo */
@@ -87,13 +99,32 @@ export class NubesVolumen {
       const u = this.mLuz.uniforms; u.tPone.value = this.dens.texture; u.uLuz.value.copy(this.luz); for (let i = 0; i < (this.listo ? 2 : 4) && this.teja <= CAPAS; i++, this.teja++) { const n = this.teja - 1; this.pinta(R, this.vol2, this.mLuz, (n % COL) * LADO, Math.floor(n / COL) * LADO, LADO, LADO); }
       if (this.teja > CAPAS) { const v = this.vol; this.vol = this.vol2; this.vol2 = v; this.teja = 0; this.pidio = true; } if (!this.pidio) return;
     }
-    if (!this.a) { this.a = RT(CUPULA, CUPULA); this.b = RT(CUPULA, CUPULA); }
-    const u = this.mMira.uniforms; if (this.franja == 0) { u.tVol.value = this.vol.texture; u.tNubes.value = U.tNubes.value.nitida; for (const n of ["uSol", "uLuna"]) u[n].value = U[n].value.clone(); const y = U.uSol.value.y, k = Math.max(0, Math.min(1, y / .35)), s = k * k * (3 - 2 * k); u.uTono.value.set(1, .45 + .49 * s, .16 + .66 * s); u.uDia.value = U.uDia.value; u.uOcaso.value = U.uOcaso.value; u.uClaro.value = .5 - .5 * U.uLuna.value.dot(U.uSol.value); u.uNubes.value = U.uNubes.value; u.uSopla.value = U.uSopla.value; }
+    if (this.alto && this.listo) return; if (!this.a) { this.a = RT(CUPULA, CUPULA); this.b = RT(CUPULA, CUPULA); }
+    const u = this.mMira.uniforms; if (this.franja == 0) this.alumbra(u, U);
     u.tVol.value = this.vol.texture; const n = this.listo ? 1 : 4; for (let i = 0; i < n; i++) { this.pinta(R, this.b, this.mMira, 0, this.franja * CUPULA / FRANJAS, CUPULA, CUPULA / FRANJAS); this.franja++; }
     // `a` y `b` son las dos últimas cúpulas terminadas y `c` la que se está haciendo: el fundido va de una a otra mientras se hace la próxima
     this.k = this.franja / FRANJAS; if (this.franja >= FRANJAS) { this.franja = 0; const c = this.c || (this.c = RT(CUPULA, CUPULA)), v = this.vieja; this.vieja = this.nueva; this.nueva = this.b; this.b = v || (this.nueva === c ? this.a : c); this.k = 0; this.vueltas++; this.listo = this.vueltas > 1; }
   }
   private c: any = null; vieja: any = null; nueva: any = null;
+  /** cuánto se avanzó volando, en unidades de la capa: al volver al suelo las nubes siguen donde se las dejó */
+  corre = new THREE.Vector2(); /** lo que se ve desde la altura en que se está; null hasta que hace falta */ viva: any = null; private mViva: any;
+  private alumbra(u: any, U: any) {
+    u.tVol.value = this.vol.texture; u.tNubes.value = U.tNubes.value.nitida; for (const n of ["uSol", "uLuna"]) u[n].value = U[n].value.clone(); const y = U.uSol.value.y, k = Math.max(0, Math.min(1, y / .35)), s = k * k * (3 - 2 * k); u.uTono.value.set(1, .45 + .49 * s, .16 + .66 * s);
+    u.uDia.value = U.uDia.value; u.uOcaso.value = U.uOcaso.value; u.uClaro.value = .5 - .5 * U.uLuna.value.dot(U.uSol.value); u.uNubes.value = U.uNubes.value; u.uSopla.value = U.uSopla.value; u.uCorre.value.copy(this.corre);
+  }
+  /** las dos últimas vistas terminadas desde la altura; el fundido va de una a otra mientras se hace la próxima, como en la cúpula */
+  vivaA: any = null; vivaB: any = null; vk = 0; /** con la vista de altura a pleno, la cúpula descansa */ alto = false; private vc: any = null; private vp = 0; private gira = 0;
+  /** se avanzó (x, z), en unidades de la capa, o se giró: las nubes se quedan en su lugar */
+  avanza(x: number, z: number) { const c = Math.cos(this.gira), s = Math.sin(this.gira); this.corre.x += c * x - s * z; this.corre.y += s * x + c * z; }
+  virar(a: number) { this.gira += a; }
+  posar() { this.vivaA = this.vivaB = null; this.vp = 0; this.alto = false; this.gira = 0; }
+  /** cada cuadro que se vuela, una franja. `alto` = altura del ojo, con la base de las nubes en 1 · `comba` = cuánto se curva el planeta, en esa misma medida */
+  vivir(R: any, U: any, alto: number, comba: number) {
+    if (!this.listo || !this.vol) return; if (!this.viva) this.viva = [0, 1, 2].map(() => RT(VIVA, VIVA)); if (!this.vc) this.vc = this.viva.filter((x: any) => x !== this.vivaA && x !== this.vivaB)[0];
+    const u = this.mViva.uniforms; if (!this.vp) { this.alumbra(u, U); u.uAlto.value = alto; u.uComba.value = comba; u.uGira.value.set(Math.cos(this.gira), Math.sin(this.gira)); } u.tVol.value = this.vol.texture;
+    const antes = R.getRenderTarget(), ac = R.autoClear; R.autoClear = false; try { this.pinta(R, this.vc, this.mViva, 0, this.vp * VIVA / TIRAS, VIVA, VIVA / TIRAS); } finally { R.setRenderTarget(antes); R.autoClear = ac; }
+    if (++this.vp >= TIRAS) { this.vp = 0; this.vivaA = this.vivaB; this.vivaB = this.vc; this.vc = null; } this.vk = this.vp / TIRAS;
+  }
   private depositar(R: any, e: any, q: any, z: number[], gira: number) {
     const n2 = q.hist.width, M = q.hist.height; if (!this.puntos) {
       const j0 = Math.floor(M * .42), dj = Math.max(1, Math.floor(M * .06)), P = new Float32Array(Math.ceil((M - j0) / dj) * n2 * 29 * 4); let t = 0; for (let j = j0; j < M; j += dj) for (let i = 0; i < n2; i++) { const u = (i + .5) / n2, v = (j + .5) / M, g = (j / M - .42) / .58; for (let k = -14; k <= 14; k++) { P[t++] = u; P[t++] = v; P[t++] = k; P[t++] = g; } }

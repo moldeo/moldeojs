@@ -4,7 +4,7 @@ import { texturaRuido } from "./particlesfractalgpu";
 /**
  * LA CAPA DEL SISTEMA SOLAR (FCA 27-dic-2026: «es una cúpula y lo que dibujamos son las texturas… cada planeta tiene su propio campo magnético y según donde mires se va a iluminar más uno que el otro»).
  * Cada planeta se dibuja UNA vez en una textura: rojo = líneas del campo, verde = la cola que arrastra el viento solar, azul = en qué punto de la línea está, alfa = el cuerpo. Después un shader la altera apenas y la enciende según cuánto se la mira.
- * Se suman todos sobre la misma cúpula. Los cinco que se ven a simple vista. Cuando dos quedan juntos (conjunción) sus campos se interfieren. El tamaño está exagerado a propósito: `planetas_tamano` = grados del centro al borde del dibujo.
+ * Se suman todos sobre la misma cúpula. Los cinco que se ven a simple vista y, desde el 29-dic (#239), Urano, Neptuno y Plutón. Cuando dos quedan juntos (conjunción) sus campos se interfieren. El tamaño está exagerado a propósito: `planetas_tamano` = grados del centro al borde del dibujo.
  */
 const G = Math.PI / 180;
 /** elementos orbitales (JPL, válidos 1800–2050): semieje, excentricidad, inclinación, longitud media, perihelio, nodo; y cuánto cambian por siglo */
@@ -16,6 +16,10 @@ export const PLANETAS: any = {
   venus: { e: [.72333566, .00677672, 3.39467605, 181.9790995, 131.60246718, 76.67984255, .0000039, -.00004107, -.0007889, 58517.81538729, .00268329, -.27769418], cuerpo: .085, iman: 0, luz: [1, .88, .62], cola: [.95, .55, .75], t: "Venus", tam: .62, campo: 0, bandas: .35, anillo: 0, punto: [1, .98, .90], brillo: 1.7 },
   marte: { e: [1.52371034, .0933941, 1.84969142, -4.55343205, -23.94362959, 49.55953891, .00001847, .00007882, -.00813131, 19140.30268499, .44441088, -.29257343], cuerpo: .085, iman: 0, luz: [1, .36, .20], cola: [.85, .25, .30], t: "Marte", tam: .5, campo: .4, bandas: 0, anillo: 0, punto: [1, .58, .36], brillo: .7 },
   saturno: { e: [9.53667594, .05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448, -.0012506, -.00050991, .00193609, 1222.49362201, -.41897216, -.28867794], cuerpo: .072, iman: 0, luz: [.95, .82, .50], cola: [.25, .75, .70], t: "Saturno", tam: .9, campo: 1, bandas: .7, anillo: 1, punto: [1, .90, .68], brillo: .6 },
+  // los tres que no se ven a simple vista (FCA #239). Urano tiene el eje acostado y el imán a 59° de él; Neptuno, a 47°; Plutón no tiene campo conocido
+  urano: { e: [19.18916464, .04725744, .77263783, 313.23810451, 170.9542763, 74.01692503, -.00196176, -.00004397, -.00242939, 428.48202785, .40805281, .04240589], cuerpo: .08, iman: 26, luz: [.55, .90, .95], cola: [.40, .55, .95], t: "Urano", tam: .55, campo: 1, bandas: .2, anillo: 0, punto: [.68, .94, 1], brillo: .34, lejano: 1 },
+  neptuno: { e: [30.06992276, .00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574, .00026291, .00005105, .00035372, 218.45945325, -.32241464, -.00508664], cuerpo: .08, iman: 22, luz: [.32, .52, 1], cola: [.55, .35, .95], t: "Neptuno", tam: .52, campo: 1, bandas: .4, anillo: 0, punto: [.50, .68, 1], brillo: .26, lejano: 1 },
+  pluton: { e: [39.48211675, .2488273, 17.14001206, 238.92903833, 224.06891629, 110.30393684, -.00031596, .0000517, .00004818, 145.20780515, -.04062942, -.01183482], cuerpo: .08, iman: 0, luz: [.86, .70, .56], cola: [.60, .45, .55], t: "Plutón", tam: .32, campo: 0, bandas: 0, anillo: 0, punto: [1, .86, .72], brillo: .22, lejano: 1 },
 };
 function orbita(q: number[], T: number): number[] {
   const [a, e, i, L, w, n] = [0, 1, 2, 3, 4, 5].map((k) => q[k] + q[k + 6] * T), M = (((L - w) % 360) + 540) % 360 - 180; let E = M * G; for (let k = 0; k < 6; k++) E -= (E - e * Math.sin(E) - M * G) / (1 - e * Math.cos(E));

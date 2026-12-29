@@ -13,6 +13,7 @@ const G = Math.PI / 180, UA = 149597870.7;
 const CUERPOS: any = {
   mercurio: { km: 2440, polo: [281.01, 61.414], tope: 5.5, que: 0 }, venus: { km: 6052, polo: [272.76, 67.16], tope: 6.5, que: 1 }, marte: { km: 3390, polo: [317.681, 52.887], tope: 6.5, que: 2 },
   jupiter: { km: 69911, polo: [268.057, 64.495], tope: 7, que: 3 }, saturno: { km: 58232, polo: [40.589, 83.537], tope: 3.3, que: 4 },
+  urano: { km: 25362, polo: [257.311, -15.175], tope: 5.5, que: 6 }, neptuno: { km: 24622, polo: [299.36, 43.46], tope: 5.5, que: 7 }, pluton: { km: 1188.3, polo: [132.993, -6.163], tope: 5, que: 8 },
   luna: { km: 1737.4, polo: null, tope: 7, que: 5 },
 };
 /** la cara de la Luna: longitud (este +), latitud, radio en grados, cuánto oscurece. Mares, y al final los cráteres claros con rayos (negativo = aclara) */
@@ -32,7 +33,13 @@ void main() {
   if (cuerpo > 0.0) {
     vec3 E = cross(uPolo, uX); float la = dot(n, uPolo), x = dot(n, uX), y = dot(n, E), c = cos(uGiro), s = sin(uGiro); vec3 b = vec3(c * x - s * y, s * x + c * y, la);
     float g = dot(n, uSol), borde = 0.55 + 0.45 * z;
-    if (uQue > 4.5) {   // la Luna: x = su este, y = hacia la Tierra, z = su norte
+    if (uQue > 7.5) {   // Plutón: ocre, el ecuador oscuro y el corazón claro
+      float m = r3(b * 3.4) * 0.6 + r3(b * 9.0) * 0.4; col = mix(vec3(0.80, 0.69, 0.56), vec3(0.30, 0.20, 0.15), smoothstep(0.46, 0.60, m + 0.10) * smoothstep(0.42, 0.10, abs(la + 0.12)) * 0.9) * (0.85 + 0.35 * m);
+      vec2 h = vec2(b.y, la - 0.30) / 0.46; h.y += 0.10; float co = pow(max(0.0, h.x * h.x + h.y * h.y - 0.55), 3.0) * 6.0 - h.x * h.x * h.y * h.y * h.y * 3.0; if (b.x > 0.0) col = mix(col, vec3(0.95, 0.89, 0.80), smoothstep(0.06, -0.01, co - 0.02 - 0.05 * (m - 0.5)) * smoothstep(1.3, 0.9, length(h))); col = mix(col, vec3(0.86, 0.76, 0.62), smoothstep(0.75, 0.95, la)); g = pow(max(0.0, g), 0.7);
+    } else if (uQue > 6.5) {   // Neptuno: azul, franjas apenas y unas pocas nubes blancas
+      vec3 v = vec3(b.xy * 2.6, la * 11.0); float tu = (ru(v.xz + 7.0) + ru(v.yz + 29.0)) * 0.5 - 0.5, nu = (ru(vec2(b.y * 5.0 + 9.0, la * 34.0)) + ru(vec2(b.x * 5.0 + 31.0, la * 34.0 + 5.0))) * 0.5; col = mix(vec3(0.42, 0.60, 0.88), vec3(0.33, 0.49, 0.80), 0.5 + 0.35 * sin(la * 13.0 + 1.6 * tu)); col += vec3(0.50, 0.46, 0.38) * smoothstep(0.68, 0.84, nu) * smoothstep(0.75, 0.45, abs(la)); g = pow(max(0.0, g), 0.85) * borde;
+    } else if (uQue > 5.5) { col = mix(vec3(0.64, 0.85, 0.89), vec3(0.80, 0.93, 0.93), smoothstep(0.35, 0.95, abs(la))) * (0.985 + 0.03 * sin(la * 17.0)); g = pow(max(0.0, g), 0.85) * borde;   // Urano: casi liso, los polos más claros
+    } else if (uQue > 4.5) {   // la Luna: x = su este, y = hacia la Tierra, z = su norte
       vec3 m = vec3(x, -y, la); float fi = r3(m * 7.0) - 0.5, gr = r3(m * 23.0) - 0.5, junta = 0.0, claro = 0.0;
       vec3 mm = normalize(m + 0.34 * (vec3(r3(m * 3.1 + 3.0), r3(m * 3.1 + 13.0), r3(m * 3.1 + 27.0)) - 0.5) + 0.13 * (vec3(r3(m * 9.0 + 2.0), r3(m * 9.0 + 17.0), r3(m * 9.0 + 31.0)) - 0.5));   // orillas irregulares
       for (int i = 0; i < ${CARA.length}; i++) { vec4 c = uCara[i]; float ra = length(c.xyz); vec3 e = c.xyz / ra; if (c.w > 0.0) junta += c.w * smoothstep(1.45, 0.55, acos(clamp(dot(mm, e), -1.0, 1.0)) / ra);   // los que están cerca se unen
@@ -53,7 +60,7 @@ void main() {
     } else if (uQue > 0.5) { float m = r3(vec3(b.xy * 1.6, abs(la) * 3.4 + 0.8 * sqrt(max(0.0, 1.0 - la * la)) * b.x)); col = vec3(0.98, 0.92, 0.76) * (0.90 + 0.20 * (m - 0.5)); g = smoothstep(-0.05, 1.0, g) * borde; }
     else { float m = r3(b * 3.0) * 0.5 + r3(b * 8.0) * 0.3 + r3(b * 19.0) * 0.2, h = smoothstep(0.60, 0.72, r3(b * 6.5 + 9.0)); col = vec3(0.60, 0.56, 0.52) * (0.62 + 0.75 * m) + 0.16 * h; g = pow(max(0.0, g), 0.8); }
     if (uQue > 3.5 && uQue < 4.5) { float t = -la / (dot(uSol, uPolo) + 1e-5); if (t > 0.0) g *= 1.0 - 0.75 * anillo(length(n + uSol * t)); }   // la sombra de los anillos sobre Saturno
-    col *= g * 1.12; if (uQue > 4.5) col += vec3(0.012, 0.015, 0.021);
+    col *= g * 1.12; if (uQue > 4.5 && uQue < 5.5) col += vec3(0.012, 0.015, 0.021);
   }
   float a = cuerpo;
   if (uQue > 3.5 && uQue < 4.5) {

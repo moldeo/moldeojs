@@ -912,10 +912,13 @@ export class moEffectParticlesFractal extends MO.moEffect {
    *  En cada ciclo: estirón, engrosamiento y reposo. El grosor es el de siempre (Leonardo) pero en el tiempo: una rama tiene el grosor de las puntas que sostiene HOY, así que el tronco nace como un tallo.
    *  `ciclo` 0 = de una sola vez, 1 = por ciclos · `ciclo_dura` segundos · `ciclo_reposo` qué parte descansa · `ciclo_engrosa` · `ciclo_hojas` cuánto se le caen al reposar.
    *  `u` = 0 semilla, 1 entero. Devuelve null si crece de una vez */
+  /** `ciclo_suave` (FCA #240: «arranca rápido y frena… que sea más smooth»): 0 = estirón y descanso en cada ciclo · 1 = no para nunca, sólo respira: entre ciclo y ciclo va un poco más lento, y en el último se va deteniendo.
+   *  `f` = parte del ciclo · `ult` = es el último · devuelve cuánto del ciclo se creció */
+  private tramo(f: number, re: number, ult: boolean, su: (x: number) => number): number { const k = Math.max(0, Math.min(1, this.num("ciclo_suave", 1))), g = Math.max(0, Math.min(1, f)), v = ult ? g + g * g * (1 - g) : g - .30 * Math.sin(g * 2 * Math.PI) / (2 * Math.PI), b = su(g / (1 - re)); return b + (v - b) * k; }
   ciclo(u: number, cuanto = 1): any {
     const c = Math.max(0, Math.min(1, this.num("ciclo", 0) * cuanto)); if (c < .01) return null; const M = this.filas || this.memoria() || 180, E = Math.max(1, M * this.P.inc), n = this.ciclos(), su = (a: number, b: number, x: number) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-    const t = Math.max(0, Math.min(1, u)) * n, i = Math.min(n - 1, Math.floor(t)), f = t - i, re = Math.max(0, Math.min(.85, this.num("ciclo_reposo", .35))), ult = i == n - 1, y = Math.min(1, (i + su(0, 1 - re, f)) / E), madera = Math.min(E, i + su(.15, 1, f)), cae = Math.max(0, Math.min(1, this.num("ciclo_hojas", 1))), s = u * (2 - u);
-    return { i, n, y: Math.max(.02, s + (y - s) * c), gordo: Math.pow(.7071, (E - (ult && f > .99 ? E : madera)) * Math.max(0, Math.min(1, this.num("ciclo_engrosa", 1))) * c), pobla: Math.pow(2, Math.min(0, i + su(0, .5, f) - E + 1.6)), hoja: 1 - cae * (1 - su(.04, .4, f) * (ult ? 1 : 1 - su(.82, .97, f))), otono: ult ? 0 : cae * su(.6, .8, f) };
+    const t = Math.max(0, Math.min(1, u)) * n, i = Math.min(n - 1, Math.floor(t)), f = t - i, re = Math.max(0, Math.min(.85, this.num("ciclo_reposo", .35))), ult = i == n - 1, sv = Math.max(0, Math.min(1, this.num("ciclo_suave", 1))), y = Math.min(1, (i + this.tramo(f, re, ult, (x) => su(0, 1, x))) / E), madera = Math.min(E, i + su(.15, 1, f) * (1 - sv) + this.tramo(f, 0, ult, (x) => x) * sv), cae = Math.max(0, Math.min(1, this.num("ciclo_hojas", 1))) * (1 - .75 * sv), s = u * (2 - u);
+    return { i, n, y: Math.max(.02, s + (y - s) * c), gordo: Math.pow(.7071, (E - (ult && f > .99 ? E : madera)) * Math.max(0, Math.min(1, this.num("ciclo_engrosa", 1))) * c), pobla: Math.pow(2, Math.min(0, i + su(0, .5, f) * (1 - sv) + f * sv - E + 1.6)), hoja: 1 - cae * (1 - su(.04, .4, f) * (ult ? 1 : 1 - su(.82, .97, f))), otono: ult ? 0 : cae * su(.6, .8, f) };
   }
   filasDe(): number { return this.filas || this.memoria(); }
   /** cuántos ciclos lleva hacerse entero */
@@ -934,13 +937,13 @@ export class moEffectParticlesFractal extends MO.moEffect {
   private relojT: any = null; private relojK = ""; private relojF: Float32Array = null;
   desfase(): number { return Math.max(0, Math.min(1, this.num("ciclo_desfase", 0))); }
   reloj(): any {
-    const M = this.filas || this.memoria() || 180, N = this.N, W = N * N, re = Math.max(0, Math.min(.85, this.num("ciclo_reposo", .35))), k = [M, W, this.P.inc, re].join(); if (this.relojT && this.relojK == k) return this.relojT; if (this.relojT) this.relojT.dispose();
+    const M = this.filas || this.memoria() || 180, N = this.N, W = N * N, re = Math.max(0, Math.min(.85, this.num("ciclo_reposo", .35))), k = [M, W, this.P.inc, re, this.num("ciclo_suave", 1)].join(); if (this.relojT && this.relojK == k) return this.relojT; if (this.relojT) this.relojT.dispose();
     const g = this.gene, E = Math.max(1, M * this.P.inc), n = this.ciclos(), nG = Math.ceil(E), R = 128, F = this.relojF = new Float32Array(W * R), D = new Uint8Array(W * R * 4), az = (a: number, b: number) => { const x = Math.sin(a * 12.9898 + b * 78.233 + 3.7) * 43758.5453; return x - Math.floor(x); };
     const su = (x: number) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, c: number[] = [], A: number[] = [], B: number[] = [], tope = (p: number) => Math.min(1, n / E) * (p + .6 * Math.max(0, E - p));   // lo más tarde que puede ir una rama sin dejar de llegar
     for (let x = 0; x < W; x++) {
       let q = x; for (let e = nG - 1; e >= 0; e--) { while (q && g.gb[q] > e) q = g.fj[q] * N + g.fi[q]; c[e] = q; }
       let T = 0, lento = 1; for (let e = 0; e < nG; e++) { const nueva = e > 0 && g.gb[c[e]] == e, z = az(c[e], e); if (nueva) lento = Math.min(1.35, lento * (1 + .18 * az(c[e], e + 40))); const lar = Math.min(1, E - e); A[e] = Math.max(T, Math.min(T + (nueva ? .45 + .75 * z : .1 * z), tope(e))); B[e] = Math.max(A[e] + .15 * lar, Math.min(A[e] + lar * lento * (.8 + .35 * az(c[e], e + 80)), tope(e + lar))); T = B[e]; }
-      let e = 0; for (let r = 0; r < R; r++) { const t = r / (R - 1) * n; while (e < nG - 1 && t >= B[e]) e++; const f = (t - A[e]) / Math.max(1e-6, B[e] - A[e]); F[r * W + x] = r == R - 1 ? 1 : Math.max(.02, Math.min(1, (e + Math.min(1, E - e) * su(f / (1 - .6 * re))) / E)); }
+      let e = 0; for (let r = 0; r < R; r++) { const t = r / (R - 1) * n; while (e < nG - 1 && t >= B[e]) e++; const f = (t - A[e]) / Math.max(1e-6, B[e] - A[e]); F[r * W + x] = r == R - 1 ? 1 : Math.max(.02, Math.min(1, (e + Math.min(1, E - e) * this.tramo(f, .6 * re, e == nG - 1, su)) / E)); }
     }
     for (let r = 0; r < R; r++) for (let x = 0; x < W; x++) { const a = Math.round(F[r * W + x] * 65535), b = Math.round(F[Math.min(R - 1, r + 1) * W + x] * 65535), o = (r * W + x) * 4; D[o] = a >> 8; D[o + 1] = a & 255; D[o + 2] = b >> 8; D[o + 3] = b & 255; }
     const t = this.relojT = new THREE.DataTexture(D, W, R, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = false; t.unpackAlignment = 1; t.needsUpdate = true; this.relojK = k; return t;

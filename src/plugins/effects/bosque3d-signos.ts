@@ -14,7 +14,7 @@ const VS = `
 attribute vec2 donde; uniform float uEsp; varying vec2 u; varying float arriba;
 void main() { u = donde; vec3 d = normalize(position); arriba = max(uEsp, smoothstep(-0.02, 0.08, d.y)); vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.999988, q.w); }`;
 const FS = `precision highp float;
-uniform sampler2D tSignos; uniform float t, uVer, uLuz[12]; varying vec2 u; varying float arriba;
+uniform sampler2D tSignos; uniform float t, uVer, uLuz[12], uDe, uVa, uGrado, uLat, uFlecha; varying vec2 u; varying float arriba;
 void main() {
   float s = mod(floor(u.x / 30.0), 12.0), x = u.x - floor(u.x / 30.0) * 30.0, y = u.y, luz = 0.0; for (int i = 0; i < 12; i++) if (abs(float(i) - s) < 0.5) luz = uLuz[i];
   float e = mod(s, 4.0); vec3 col = e < 0.5 ? vec3(1.0, 0.42, 0.26) : e < 1.5 ? vec3(0.52, 0.86, 0.42) : e < 2.5 ? vec3(1.0, 0.84, 0.42) : vec3(0.34, 0.66, 1.0);   // fuego, tierra, aire, agua
@@ -22,7 +22,13 @@ void main() {
   vec2 p = vec2(15.0 - x, y) / 22.0 + 0.5; float g = 0.0, h = 0.0; if (p.x > 0.0 && p.x < 1.0 && p.y > 0.0 && p.y < 1.0) { vec2 c = (vec2(mod(s, 4.0), 3.0 - floor(s / 4.0)) + p) / 4.0; vec4 k = texture2D(tSignos, c); g = k.r; h = k.g; }
   float b = ${ANCHO.toFixed(1)} - abs(y), raya = exp(-b * b * 22.0) + 0.25 * exp(-abs(b) * 2.4), va = 0.55 + 0.6 * smoothstep(0.7, 1.0, sin(u.x * 0.10472 - t * 0.8)), m = min(x, 30.0 - x), corte = (exp(-m * m * 40.0) + 0.18 * exp(-m * 2.2)) * smoothstep(0.0, 9.0, abs(y)) * step(0.0, b);
   float d = abs(fract(u.x / 10.0 + 0.5) - 0.5) * 10.0, marca = exp(-d * d * 60.0) * smoothstep(1.6, 1.2, b) * step(0.0, b);
-  vec3 c = col * (g * 0.95 + h * 0.35 + 0.035 * step(0.0, b)) * luz + mix(vec3(0.42, 0.72, 0.74), col, 0.45) * (raya * va * 0.55 + corte * 0.40 + marca * 0.5) * (0.45 + 0.55 * luz);
+  float d1 = abs(fract(u.x + 0.5) - 0.5), d5 = abs(fract(u.x / 5.0 + 0.5) - 0.5) * 5.0, regla = (exp(-d1 * d1 * 260.0) * smoothstep(0.62, 0.50, b) * 0.75 + exp(-d5 * d5 * 200.0) * smoothstep(1.05, 0.90, b)) * step(0.0, b);   // la regla: un tic por grado, uno mayor cada cinco y el de los diez (FCA #236)
+  vec3 c = col * (g * 0.95 + h * 0.35 + 0.035 * step(0.0, b)) * luz + mix(vec3(0.42, 0.72, 0.74), col, 0.45) * (raya * va * 0.55 + corte * 0.40 + marca * 0.7 + regla * 0.5) * (0.45 + 0.55 * luz);
+  if (uFlecha > 0.01) {   // desde dónde está hasta dónde va a estar mañana, sobre la regla (FCA #237)
+    float x0 = mod(u.x - uDe + 180.0, 360.0) - 180.0, q = x0 * sign(uVa), l = max(0.35, abs(uVa)), v = -u.y - ${(ANCHO + 1.5).toFixed(1)}, pu = min(1.2, l * 0.7), xg = mod(u.x - uGrado + 180.0, 360.0) - 180.0;
+    float f = smoothstep(0.17, 0.09, abs(v)) * step(0.0, q) * step(q, l - pu * 0.8) + step(l - pu, q) * step(q, l) * smoothstep(0.0, 0.07, (l - q) / pu * 0.62 - abs(v)) + exp(-x0 * x0 * 160.0) * 0.30 * step(-${(ANCHO + 1.5).toFixed(1)}, u.y) * step(u.y, uLat - 0.6) + exp(-xg * xg * 200.0) * smoothstep(1.7, 1.5, b) * step(0.0, b) * step(u.y, 0.0);
+    c += vec3(1.0, 0.90, 0.62) * min(1.0, f) * uFlecha;
+  }
   gl_FragColor = vec4(c * arriba * uVer, 1.0);
 }`;
 /** la textura: rojo = el trazo, verde = su resplandor */
@@ -33,9 +39,9 @@ function dibujo(): any {
 export class Signos {
   malla: any; private U: any; private clave = "";
   constructor(E: any) {
-    const n = (TR + 1) * 2, g = new THREE.BufferGeometry(), I: number[] = [], D = new Float32Array(n * 2); for (let i = 0; i <= TR; i++) for (let k = 0; k < 2; k++) { D[(i * 2 + k) * 2] = i * 360 / TR; D[(i * 2 + k) * 2 + 1] = k ? ANCHO + 2 : -ANCHO - 2; } for (let i = 0; i < TR; i++) { const o = i * 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+    const n = (TR + 1) * 2, g = new THREE.BufferGeometry(), I: number[] = [], D = new Float32Array(n * 2); for (let i = 0; i <= TR; i++) for (let k = 0; k < 2; k++) { D[(i * 2 + k) * 2] = i * 360 / TR; D[(i * 2 + k) * 2 + 1] = k ? ANCHO + 3 : -ANCHO - 3; } for (let i = 0; i < TR; i++) { const o = i * 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("donde", new THREE.BufferAttribute(D, 2)); g.setIndex(I);
-    this.U = { t: E.t, uEsp: ESPACIO, uVer: { value: 0 }, tSignos: { value: null }, uLuz: { value: new Array(12).fill(.3) } }; this.malla = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.malla.frustumCulled = false; this.malla.renderOrder = -59.6; this.malla.name = "signos"; this.malla.visible = false;
+    this.U = { t: E.t, uEsp: ESPACIO, uVer: { value: 0 }, tSignos: { value: null }, uLuz: { value: new Array(12).fill(.3) }, uDe: { value: 0 }, uVa: { value: 1 }, uGrado: { value: 0 }, uLat: { value: 0 }, uFlecha: { value: 0 } }; this.malla = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.malla.frustumCulled = false; this.malla.renderOrder = -59.6; this.malla.name = "signos"; this.malla.visible = false;
   }
   /** `aca` = de la eclíptica a la dirección en el bosque · `o` = el astro señalado */
   poner(clave: string, aca: (lon: number, lat: number) => number[], o: any) {
@@ -43,5 +49,8 @@ export class Signos {
     const L = this.U.uLuz.value, en = (lon: number) => Math.floor((((lon % 360) + 360) % 360) / 30) % 12; L.fill(.3); for (const x of o.asp) L[en(x.con.lon)] = .6; L[en(o.lon)] = 1;
   }
   cuadro(ve: number) { this.malla.visible = ve > .02; this.U.uVer.value = ve; }
+  /** la flecha del astro fijo: `v` = lo que se corre en un día, en grados · `gr` = el grado que sigue */
+  flecha(ve: number, lon: number, lat: number, v: number, gr: number) { const U = this.U; U.uFlecha.value = ve; U.uDe.value = lon; U.uLat.value = lat; U.uVa.value = v || .01; U.uGrado.value = gr; }
+  static get borde(): number { return ANCHO + 1.5; }
   luces(): number[] { return this.U.uLuz.value.slice(); }
 }
