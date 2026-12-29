@@ -81,19 +81,21 @@ void main() {
 /** cuánto se salió del aire, de 0 a 1: ahí no hay horizonte, se ve también lo de abajo. Uno solo para todo el cielo */
 export const ESPACIO = { value: 0 };
 const NOMBRE_VS = `
-uniform vec3 uD; uniform float uAlto, uAncho, uBaja, uEsp; varying vec2 u; varying float ve;
+uniform vec3 uD; uniform float uAlto, uAncho, uBaja, uEsp, uSi; varying vec2 u; varying float ve;
 void main() {
   vec3 X = normalize(cross(uD, vec3(modelMatrix[0][1], modelMatrix[1][1], modelMatrix[2][1])) + vec3(1e-5, 0.0, 0.0)), Y = cross(X, uD), d = normalize(uD + X * position.x * uAlto * uAncho + Y * (position.y * uAlto - uBaja)), mira = -vec3(modelViewMatrix[0][2], modelViewMatrix[1][2], modelViewMatrix[2][2]);
-  u = uv; ve = smoothstep(0.975, 0.993, dot(mira, uD)) * max(uEsp, smoothstep(-0.01, 0.02, uD.y)); vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99997, q.w);
+  u = uv; ve = max(uSi, smoothstep(0.975, 0.993, dot(mira, uD))) * max(uEsp, smoothstep(-0.01, 0.02, uD.y)); vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99997, q.w);
 }`;
 /** el nombre de lo que se está mirando, justo debajo (FCA #194: «no sé qué planetas están viendo») */
 export class Nombre {
-  malla: any; private U: any = { uEsp: ESPACIO, uD: { value: new THREE.Vector3(0, -1, 0) }, uAlto: { value: .016 }, uAncho: { value: 1 }, uBaja: { value: .06 }, uVer: { value: 1 }, m: { value: null } }; private dice = "";
+  malla: any; private U: any = { uEsp: ESPACIO, uSi: { value: 0 }, uD: { value: new THREE.Vector3(0, -1, 0) }, uAlto: { value: .016 }, uAncho: { value: 1 }, uBaja: { value: .06 }, uVer: { value: 1 }, m: { value: null } }; private dice = "";
   constructor() {
     this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: NOMBRE_VS, fragmentShader: "precision highp float;uniform sampler2D m;uniform float uVer;varying vec2 u;varying float ve;void main(){vec4 c=texture2D(m,u);gl_FragColor=vec4(c.rgb,c.a*ve*uVer);}", uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide }));
     this.malla.frustumCulled = false; this.malla.renderOrder = -58; this.malla.visible = false; this.malla.name = "nombre";
   }
-  poner(texto: string, dir: number[], baja: number, ver: number) {
+  /** `siempre` = cuánto se lee aunque no se lo mire de frente */
+  poner(texto: string, dir: number[], baja: number, ver: number, siempre = 0) {
+    this.U.uSi.value = siempre;
     this.malla.visible = ver > .01 && (dir[1] > 0 || ESPACIO.value > .01); if (!this.malla.visible) return; this.U.uD.value.fromArray(dir); this.U.uBaja.value = baja; this.U.uVer.value = ver; if (texto == this.dice) return; this.dice = texto;
     const cv = document.createElement("canvas"), c = cv.getContext("2d"), f = "600 44px system-ui, 'DejaVu Sans', sans-serif"; c.font = f; cv.width = Math.ceil(c.measureText(texto).width) + 24; cv.height = 68; c.font = f; c.textBaseline = "middle"; c.lineWidth = 9; c.strokeStyle = "rgba(4,7,11,.8)"; c.strokeText(texto, 12, 34); c.fillStyle = "#f2ead6"; c.fillText(texto, 12, 34);
     if (this.U.m.value) this.U.m.value.dispose(); const t = this.U.m.value = rotulo(cv); this.U.uAncho.value = cv.width / cv.height;

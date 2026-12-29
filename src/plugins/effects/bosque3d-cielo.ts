@@ -87,6 +87,10 @@ export class Cielo {
   ms = 0; aca: (lon: number, lat: number) => number[] = null;
   /** cuánto se ven los planetas, de 0 a 1: en el realista, de día, nada */
   aLaVista(): number { return 1 - this.U.uReal.value * this.U.uDia.value * (1 - this.U.uEsp.value); }
+  /** cuánto se ve la regla eclíptica (bosque3d-transito.ts): con ella, los diez astros dicen su nombre y se pueden señalar, también de día (FCA #261) */
+  regla = 0;
+  /** cuánto se ve el dibujo de los planetas, de 0 a 1: el del campo se va con el realista; el punto, con el día */
+  dibujados(): number { return Math.max(this.aLaVista(), 1 - this.U.uReal.value); }
   /** qué tan de día es a la hora elegida, de 0 a 1 */
   get dia(): number { return this.U.uDia.value; }
   /** `cuarto`: en la habitación real no se dibuja el cielo, pero la hora elegida igual da su luz (FCA 28-dic, #225) */
@@ -98,7 +102,7 @@ export class Cielo {
     this.planetas.cuadro(v * Math.max(0, Math.min(2, num("planetas", 1))), num("planetas_tamano", 20), re, U.uDia.value * (1 - U.uEsp.value), this.lupa);
     const es = Math.max(0, Math.min(2, num("espiral", 1))); this.espiral.cuadro(v * es * (1 - re)); this.sol.cuadro(v * (1 - re), U.uGrande.value * .0047); this.planetas.unir((n) => es > 0 ? this.espiral.con(n).k * Math.min(1, es) : 0);
     { const A = this.ahora, e = v * (num("etiquetas", 1) > .5 ? 1 : 0), g = U.uGrande.value * .0047, P = this.planetas.estado(), real = re > .5, f = nombreFase(A.edad), fp = Math.max(0, Math.min(1, num("planetas", 1)));
-      this.nombres[0].poner("Sol", A.sol, g * (real ? 1 : SIMBOLO) + .035, e); this.nombres[1].poner(/^Luna/.test(f) ? f : "Luna · " + f.toLowerCase(), A.luna, Math.max(g * U.uCerca.value, re > .5 ? this.lupa.borde("luna") : 0) + .03, e); P.forEach((o, i) => { if (o.dir) this.nombres[i + 2].poner(o.t, o.dir, (real ? .03 + this.lupa.borde(o.n) : o.baja + .035) + (o.dir[0] * A.sol[0] + o.dir[1] * A.sol[1] + o.dir[2] * A.sol[2] > .994 ? g + .055 : 0), e * fp * (real ? 1 - U.uDia.value * (1 - U.uEsp.value) : 1)); }); }
+      this.nombres[0].poner("Sol", A.sol, g * (real ? 1 : SIMBOLO) + .035, e, this.regla); this.nombres[1].poner(/^Luna/.test(f) ? f : "Luna · " + f.toLowerCase(), A.luna, Math.max(g * U.uCerca.value, re > .5 ? this.lupa.borde("luna") : 0) + .03, e, this.regla); P.forEach((o, i) => { if (o.dir) this.nombres[i + 2].poner(o.t, o.dir, (real ? .03 + this.lupa.borde(o.n) : o.baja + .035) + (o.dir[0] * A.sol[0] + o.dir[1] * A.sol[1] + o.dir[2] * A.sol[2] > .994 ? g + .055 : 0), e * fp * (real ? Math.max(this.regla, 1 - U.uDia.value * (1 - U.uEsp.value)) : 1), this.regla); }); }
     const A = this.ahora, d = U.uDia.value, oc = U.uOcaso.value, hay = pasa(-.03, .12, A.luna[1]), cl = A.fase * hay, di = E.luna.dir.value, x = (de: any, a: number[], q: number) => de.value.setRGB(de.base[0] + (a[0] - de.base[0]) * q, de.base[1] + (a[1] - de.base[1]) * q, de.base[2] + (a[2] - de.base[2]) * q);
     const v0 = v; { const v = cuarto ? 1 : v0;
     di.set(-.46, .66, .59).lerp(new THREE.Vector3(A.luna[0] * hay, A.luna[1] * hay + (1 - hay), A.luna[2] * hay).normalize(), v).normalize(); const nk = (.22 + 1.0 * cl) * (1 - d), su = pasa(-.02, .12, A.sol[1]);
