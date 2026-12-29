@@ -136,8 +136,10 @@ export class Aguila {
   /** hacia dónde es «arriba» desde el centro del planeta, que no queda justo debajo de la cámara: las nubes se curvan alrededor de él */
   get cenit(): any { return this.puesto ? this.T.clone().multiply(this.eje) : new THREE.Quaternion(); }
   get incl(): any { return this.puesto ? this.T : new THREE.Quaternion(); }
+  /** a qué altura se ve el borde de la Tierra (seno del ángulo): 0 parado en el suelo, más abajo cuanto más alto */
+  get borde(): number { if (!this.puesto || !this.unico) return 0; const c = RP / (RP + Math.max(0, this.B.vuela.alza)); return -Math.sqrt(1 - c * c) * SU(2, 40, this.B.vuela.alza); }
   /** cuánto cielo de espacio, de 0 a 1 */
-  get espacio(): number { return this.puesto ? SU(62, 170, this.B.vuela.alza) * (this.k > 0 ? 1 : 0) : 0; }
+  get espacio(): number { return this.puesto ? SU(40, 150, this.B.vuela.alza) * (this.k > 0 ? 1 : 0) : 0; }
   /** se volvió al suelo, o se fue a otro lado: no queda nada */
   soltar() { const E = this.B.escena.entorno; E.funde.value = 0; if (E.despeja) E.despeja.value = 0; if (E.piso) E.piso.esfera = false; if (E.comba) E.comba.value = this.B.combado ? 1 / RP : 0; if (this.B.cielo && !(this.B.astros && this.B.astros.va)) this.B.cielo.malla.quaternion.set(0, 0, 0, 1); this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.capa) this.capa.apagar(); if (this.grupo) this.mostrar(false); }
   /** lo último antes de dibujar: con el planeta entero, el bosque no se dibuja; al cuadro siguiente se le devuelve lo que tenía */

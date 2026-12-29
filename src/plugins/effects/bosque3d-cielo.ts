@@ -35,20 +35,20 @@ varying vec3 r;
 void main() { r = position; vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * position * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99999, q.w); }`;
 /** el cielo: color según la altura del sol, el disco del sol y la luna con su sombra real (la parte clara mira al sol) */
 const CIELO_FS = `precision highp float;
-uniform vec3 uSol, uLuna, uHorizonte; uniform float uReal, uVer, uDia, uOcaso, uGrande, uCerca, uEsp, uAbre, uTecho, t; uniform sampler2D tRuido; varying vec3 r;
+uniform vec3 uSol, uLuna, uHorizonte; uniform float uReal, uVer, uDia, uOcaso, uGrande, uCerca, uEsp, uAbre, uTecho, t; uniform vec4 uBorde; uniform sampler2D tRuido; varying vec3 r;
 ` + NUBES + `
 float ru(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); vec4 c = texture2D(tRuido, (i - 64.0 * floor(i / 64.0) + 0.5) / 64.0); return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y); }
 void main() {
-  vec3 d = normalize(r); float alto = max(0.0, d.y), suelo = smoothstep(-0.03, 0.02, d.y);
+  vec3 d = normalize(r); float ye = (dot(d, uBorde.xyz) - uBorde.w) / (1.0 - uBorde.w), alto = max(0.0, ye), suelo = smoothstep(-0.03, 0.02, d.y);
   // SÓLO DONDE HACE FALTA: debajo del horizonte es un color parejo (salvo junto a la luna), y las coronas y la cara de la luna se calculan cerca de ellas. Se ve igual
-  if (d.y < -0.03 && uEsp < 0.001 && dot(d, uLuna) < 0.85) { gl_FragColor = vec4(uHorizonte * uReal * uVer, uReal * uVer); return; }
-  vec3 noche = mix(vec3(0.020, 0.030, 0.055), vec3(0.004, 0.007, 0.018), pow(alto, 0.45)), dia = mix(vec3(0.36, 0.47, 0.58), vec3(0.07, 0.17, 0.40), pow(alto, 0.5));
+  if (ye < -0.03 && uEsp < 0.001 && dot(d, uLuna) < 0.85) { gl_FragColor = vec4(uHorizonte * uReal * uVer, uReal * uVer); return; }
+  vec3 noche = mix(vec3(0.020, 0.030, 0.055), vec3(0.004, 0.007, 0.018), pow(alto, 0.45 + 0.2 * uBorde.w)), dia = mix(vec3(0.36, 0.47, 0.58), vec3(0.07, 0.17, 0.40), pow(alto, 0.5 + 0.25 * uBorde.w));   // uBorde = arriba y a qué altura está el borde de la Tierra: subiendo baja, y el cielo con él. Si no, debajo del horizonte quedaba una pared gris (FCA #260)
   float junto = max(0.0, dot(normalize(d.xz + 1e-4), normalize(uSol.xz + 1e-4)));
   vec3 col = mix(noche, dia, uDia) + uOcaso * exp(-alto * 5.0) * mix(vec3(0.10, 0.05, 0.08), vec3(0.55, 0.22, 0.06), junto * junto * junto);
-  col = mix(uHorizonte, col, smoothstep(-0.02, 0.05, d.y));   // abajo sigue el color en el que se pierde el terreno: sin borde
+  col = mix(uHorizonte, col, smoothstep(-0.02, 0.05, ye));   // abajo sigue el color en el que se pierde el terreno: sin borde
   col = mix(col, vec3(0.004, 0.007, 0.016), uEsp);   // más alto que el aire: negro, y se ve también lo que está debajo del horizonte
   float cs = dot(d, uSol), as = acos(clamp(cs, -1.0, 1.0)), rs = 0.0047 * uGrande; vec3 tono = mix(vec3(1.0, 0.45, 0.16), vec3(1.0, 0.94, 0.82), smoothstep(0.0, 0.35, uSol.y));
-  col += tono * (smoothstep(rs * 1.08, rs * 0.92, as) * 1.4 + 0.30 * exp(-as * 9.0) * max(uDia, uOcaso) * (1.0 - 0.7 * uEsp)) * max(uEsp, smoothstep(-0.02, 0.0, d.y));
+  col += tono * (smoothstep(rs * 1.08, rs * 0.92, as) * 1.4 + 0.30 * exp(-as * 9.0) * max(uDia, uOcaso) * (1.0 - 0.7 * uEsp)) * max(uEsp, smoothstep(-0.02, 0.0, ye));
   // la luna: una esfera. n = la cara que se ve en ese punto; la luz le llega desde el sol
   vec3 a = normalize(cross(vec3(0.0, 1.0, 0.0), uLuna) + 1e-5), b = cross(uLuna, a); float rl = 0.0045 * uGrande * uCerca; vec2 p = vec2(dot(d, a), dot(d, b)) / rl; float q = dot(p, p), dentro = dot(d, uLuna) > 0.0 ? smoothstep(1.06, 0.94, q) : 0.0;
   vec3 n = a * p.x + b * p.y - uLuna * sqrt(max(0.0, 1.0 - q)); float luz = smoothstep(-0.04, 0.22, dot(n, uSol)), mar = q < 1.2 ? smoothstep(0.42, 0.62, 0.65 * ru(p * 1.9 + 11.0) + 0.35 * ru(p * 5.0 + 3.0)) : 0.0;
@@ -64,7 +64,7 @@ const pasa = (a: number, b: number, x: number) => { const k = Math.max(0, Math.m
 export class Cielo {
   malla: any; planetas: Planetas; lupa: Lupa; private antesL = 0; espiral: Espiral; sol: Sol; private nombres: Nombre[] = []; ahora: any = null; ver = 0; private antes = 0; private U: any; private clave = "";
   constructor(E: any) {
-    this.U = { uSol: { value: new THREE.Vector3(0, -1, 0) }, uLuna: { value: new THREE.Vector3(0, 1, 0) }, uReal: { value: 0 }, uVer: { value: 0 }, uDia: { value: 0 }, uOcaso: { value: 0 }, uGrande: { value: 3 }, uEsp: ESPACIO, uAbre: { value: 1 }, uCerca: { value: 1 }, uTecho: { value: 1 }, t: E.t, uHorizonte: { value: new THREE.Color(0, 0, 0) }, tRuido: { value: texturaRuido() }, tNubes: { value: null }, uNubes: { value: 0 }, uSopla: { value: 0 }, tCupA: { value: null }, tCupB: { value: null }, uVol: { value: 0 }, uCupK: { value: 0 } };
+    this.U = { uSol: { value: new THREE.Vector3(0, -1, 0) }, uLuna: { value: new THREE.Vector3(0, 1, 0) }, uReal: { value: 0 }, uVer: { value: 0 }, uDia: { value: 0 }, uOcaso: { value: 0 }, uGrande: { value: 3 }, uEsp: ESPACIO, uAbre: { value: 1 }, uCerca: { value: 1 }, uTecho: { value: 1 }, uBorde: { value: new THREE.Vector4(0, 1, 0, 0) }, t: E.t, uHorizonte: { value: new THREE.Color(0, 0, 0) }, tRuido: { value: texturaRuido() }, tNubes: { value: null }, uNubes: { value: 0 }, uSopla: { value: 0 }, tCupA: { value: null }, tCupB: { value: null }, uVol: { value: 0 }, uCupK: { value: 0 } };
     this.malla = new THREE.Mesh(new THREE.SphereBufferGeometry(1, 48, 32), new THREE.ShaderMaterial({ vertexShader: CIELO_VS, fragmentShader: CIELO_FS, uniforms: this.U, side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
     this.malla.frustumCulled = false; this.malla.renderOrder = -60; this.malla.name = "cielo"; this.planetas = new Planetas(E); this.malla.add(this.planetas.grupo); this.lupa = new Lupa(E); this.malla.add(this.lupa.malla); this.espiral = new Espiral(E); this.malla.add(this.espiral.malla); this.sol = new Sol(E); this.malla.add(this.sol.malla); this.nombres = [0, 1].concat(this.planetas.estado().map(() => 2)).map(() => new Nombre()); for (const n of this.nombres) this.malla.add(n.malla);
   }
@@ -76,7 +76,7 @@ export class Cielo {
     const h = num("hora", -1), z = num("huso", -3) * 3600000, ya = Date.now() + Math.round(num("dias", 0)) * 86400000; if (h < 0) return ya; return Math.floor((ya + z) / 86400000) * 86400000 + Math.min(24, h) * 3600000 - z;
   }
   /** a qué altura se está, y a cuál están las nubes */
-  subir(al: number, hc: number, R: any, comba: number, T: any, cam: any) { techo(this.U, al, hc); this.manto.cuadro(R, this.malla.parent, this.volumen, this.U, this.malla.visible, al, hc, comba, T, cam); }
+  subir(al: number, hc: number, R: any, comba: number, T: any, cam: any, borde = 0) { techo(this.U, al, hc); { const q = this.malla.quaternion, u = new THREE.Vector3(0, 1, 0).applyQuaternion(q.clone().inverse()); this.U.uBorde.value.set(u.x, u.y, u.z, borde); } this.manto.cuadro(R, this.malla.parent, this.volumen, this.U, this.malla.visible, al, hc, comba, T, cam); }
   /** se avanzó volando (x, z) metros */
   avanza(x: number, z: number, hc: number) { const h = this.manto.hc || hc; this.volumen.avanza(x / h, z / h); }
   get uniformes(): any { return this.U; }
