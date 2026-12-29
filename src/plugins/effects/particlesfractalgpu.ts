@@ -5,6 +5,7 @@ import { SOMBRA } from "./bosque3d-sombra";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
 import { aereas } from "./particlesfractal-aereas";
 import { Tejido } from "./particlesfractal-tejido";
+import { Crianza } from "./particlesfractal-crianza";
 import { Oido } from "./oido";
 import { Gesto } from "./gesto";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter";
@@ -1784,16 +1785,22 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
 
   // ---------------------------------------------------------------- TEJIDO (particlesfractal-tejido.ts): una célula que se vuelve tela, tubo y animal
-  public tejido: Tejido = null;
+  public tejido: Tejido = null; /** varios a la vez, y se elige (`criar`) */ public crianza: Crianza = null;
   private numeros(n: string): number[] { return this.texto(n).split(/[ ,;]+/).map(Number).filter((x) => isFinite(x) && x !== 0); }
   private tejer(R: any) {
-    const T = this.tejido || (this.tejido = new Tejido(R)), n = (k: string, d: number) => this.num(k, d), c: any = this.m_Config.EvalColor("color"), tr = (window as any).moTransport || "play", now = performance.now(), dt = this.lastT ? Math.min(.1, (now - this.lastT) / 1000) : 1 / 60; this.lastT = now;
+    const n = (k: string, d: number) => this.num(k, d), c: any = this.m_Config.EvalColor("color"), tr = (window as any).moTransport || "play", now = performance.now(), dt = this.lastT ? Math.min(.1, (now - this.lastT) / 1000) : 1 / 60; this.lastT = now;
     try { const d = Number((this as any).m_EffectState.tempo.Duration()); if (d < this.lastDur - 200) this.needReset = true; this.lastDur = d; } catch (e) {}
     const p = { semilla: Math.round(n("semilla", 7)), ciclos: Math.max(1, Math.round(n("ciclos", 16))), maximo: Math.max(1, Math.min(65536, Math.round(n("maximo", 900)))), alarga: n("alarga", .72), lugar: n("lugar", 7), codigo: this.texto("codigo").trim(), muta: n("muta", 0), junta: Math.max(1, n("junta", 21)), ve: Math.max(0, Math.min(1, n("ve_sustancia", .8))), capas: 3, pasadas: Math.max(20, Math.round(n("pasadas", 140))), dura: n("ciclo_dura", 1), momento: tr == "stop" ? 0 : n("momento", -1), repite: n("repite", 1) > .5,
       pares: this.numeros("pares"), abre: n("abre", 62), largo: Math.max(.1, n("brote_largo", 9)), grueso: n("brote_grueso", 1.9), cae: n("cae", .8), anda: n("anda", .32), talles: this.numeros("talles"), onda: n("onda", .16), alpha: Math.max(0, Math.min(1, n("alpha", 1))), colores: [[c.r, c.g, c.b], [.965, .804, .502], [.910, .549, .478]] };
-    if (this.needReset) { this.needReset = false; T.t = 1e9; if (p.momento < 0) p.repite = true; } T.cuadro(p, tr == "play" ? dt : 0);
-    this.drawT = now; const rs = new THREE.Vector2(); R.getDrawingBufferSize(rs); if (this.P.orbita) this.bindOrbit(R); if (!this.drag && (this.vYaw || this.vPitch)) { this.yaw += this.vYaw * dt; this.pitch += this.vPitch * dt; const f = Math.pow(.04, dt); this.vYaw *= f; this.vPitch *= f; if (Math.abs(this.vYaw) + Math.abs(this.vPitch) < .01) this.vYaw = this.vPitch = 0; }
-    T.vestir(rs.x, rs.y, dt, { gx: n("inclina", .45) - this.pitch, gy: n("gira", .5) + this.yaw, zoom: this.zoom * n("escala", 1), x: n("pos_x", 0) + this.panX, y: n("pos_y", 0) + this.panY }); try { R.clearDepth(); } catch (e) {} this.RM.Render(T.Scene, T.cam);
+    const criar = Math.max(0, Math.min(16, Math.round(n("criar", 0)))), rs = new THREE.Vector2(), v = () => ({ gx: n("inclina", .45) - this.pitch, gy: n("gira", .5) + this.yaw, zoom: this.zoom * n("escala", 1), x: n("pos_x", 0) + this.panX, y: n("pos_y", 0) + this.panY });
+    this.drawT = now; R.getDrawingBufferSize(rs); if (this.P.orbita) this.bindOrbit(R); if (!this.drag && (this.vYaw || this.vPitch)) { this.yaw += this.vYaw * dt; this.pitch += this.vPitch * dt; const f = Math.pow(.04, dt); this.vYaw *= f; this.vPitch *= f; if (Math.abs(this.vYaw) + Math.abs(this.vPitch) < .01) this.vYaw = this.vPitch = 0; }
+    if (criar > 1) {   // cada uno en su pedazo del lienzo
+      const C = this.crianza || (this.crianza = new Crianza(R)), rt = (this.RM as any).m_RendererTarget; if (rt) rs.set(rt.width, rt.height); this.needReset = false; C.cuadro(p, criar, Math.max(0, n("cambio", 1)), tr == "play" ? dt : 0); try { R.setRenderTarget(rt); R.clearDepth(); } catch (e) {}
+      const o = rt ? [rt.viewport.clone(), rt.scissor.clone(), rt.scissorTest] : null; C.dibujar(rs.x, rs.y, dt, v(), (T, x, y, w, h) => { if (rt) { rt.viewport.set(x, y, w, h); rt.scissor.set(x, y, w, h); rt.scissorTest = true; } else { const k = R.getPixelRatio(); R.setViewport(x / k, y / k, w / k, h / k); } this.RM.Render(T.Scene, T.cam); });
+      if (rt) { rt.viewport.copy(o[0]); rt.scissor.copy(o[1]); rt.scissorTest = o[2]; } else { const k = R.getPixelRatio(); R.setViewport(0, 0, rs.x / k, rs.y / k); } return;
+    }
+    const T = this.tejido || (this.tejido = new Tejido(R)); if (this.needReset) { this.needReset = false; T.t = 1e9; if (p.momento < 0) p.repite = true; } T.cuadro(p, tr == "play" ? dt : 0);
+    T.vestir(rs.x, rs.y, dt, v()); try { R.clearDepth(); } catch (e) {} this.RM.Render(T.Scene, T.cam);
   }
 
   /** fallback CPU: copia (x, y, viva) a los atributos de puntos y líneas */
@@ -1984,7 +1991,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       // luces (18-nov): titila 0..1 (amplitud del prende/apaga por célula), titila_vel (rad/s), glow 0 disco · 1 sprite de luz
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"],
       // TEJIDO (29-dic, particlesfractal-tejido.ts): 1 = una célula que se vuelve tela, tubo y animal
-      ["tejido", "0"], ["ciclos", "16"], ["maximo", "900"], ["alarga", "0.72"], ["lugar", "7"], ["pasadas", "140"], ["muta", "0"], ["junta", "21"], ["ve_sustancia", "0.8"], ["momento", "-1"], ["repite", "1"], ["abre", "62"], ["brote_largo", "9"], ["brote_grueso", "1.9"], ["cae", "0.8"], ["anda", "0.32"], ["onda", "0.16"]];
+      ["tejido", "0"], ["ciclos", "16"], ["maximo", "900"], ["alarga", "0.72"], ["lugar", "7"], ["pasadas", "140"], ["muta", "0"], ["junta", "21"], ["criar", "0"], ["cambio", "1"], ["ve_sustancia", "0.8"], ["momento", "-1"], ["repite", "1"], ["abre", "62"], ["brote_largo", "9"], ["brote_grueso", "1.9"], ["cae", "0.8"], ["anda", "0.32"], ["onda", "0.16"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
     for (const n of ["escena", "altura_de", "madre", "perfil", "pares", "talles", "codigo"]) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT")); for (const q of [["ancho", "1"], ["de_pie", "0"], ["especie", "0"], ["corteza", "0"], ["costillas", "0"], ["lugar_x", "0"], ["lugar_y", "0"], ["lugar_z", "0"], ["gira", "0"], ["inclina", "0"], ["ladea", "0"], ["rayas", "0"], ["aplana", "0"], ["tamano_3d", "1"], ["acorta", "1"], ["serpentea", "0"], ["rulo", "0"], ["tiende", "0"], ["tiende_a", "0"], ["ondea", "0"], ["vida", "0"], ["vida_color", "0"], ["aereas", "0"], ["contrafuertes", "0"], ["laterales", "0"], ["ciclo", "0"], ["ciclo_dura", "2.5"], ["ciclo_reposo", "0.35"], ["ciclo_engrosa", "1"], ["ciclo_hojas", "1"], ["ciclo_desfase", "0"], ["estela", "0"], ["haz", "0.02"], ["torsion", "0"], ["curvas", "0"], ["curvas_cada", "0.2"], ["organico", "0"]]) p_configdefinition.Add(q[0], F, idx++, new MO.moValue(q[1], "FUNCTION"));
