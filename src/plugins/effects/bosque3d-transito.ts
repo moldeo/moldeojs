@@ -78,17 +78,27 @@ export class Transito {
     this.mirar(n, ojo, dt); const R = this.B.astros, C = this.B.cielo; this.UM.uVer.value = this.ve; if (!R || !R.va || !C || !C.aca) return;   // en el cielo real las marcas están siempre: dicen dónde buscar
     const L = this.lista(), k = this.clave + this.es; if (this.marcas.parent != C.malla) C.malla.add(this.marcas); if (k != this.marcada) { this.marcada = k; this.marcar(L); } this.marcas.visible = true; this.UM.uVer.value = 1;
   }
-  private marcada = "";
+  private marcada = ""; private solEn: any = null; private solMs = -1;
+  /**
+   * DESDE EL ESPACIO, EL SIGNO DEL SOL (FCA 29-dic-2026: «el Sol en realidad no cambia de signo, es la posición del Sol con respecto a la Tierra»). Sin señalar nada, la banda queda tenue detrás de todo,
+   * encendida donde cae el Sol visto desde la Tierra. Devuelve cuánto se ve; `v` = hay un astro señalado, y entonces la banda es de él
+   */
+  private fondo(v: boolean): number {
+    const C = this.B.cielo, k = ESPACIO.value * Math.max(0, Math.min(1, this.B.num("signos", 1))) * (1 - Math.max(0, Math.min(1, this.B.num("realista", 0)))); if (k < .02 || !C || !C.aca || !C.malla.visible) return 0; if (v) return k * .45;
+    const m = Math.round(C.ms / 60000); if (m != this.solMs) { this.solMs = m; this.solEn = this.lista().filter((x) => x.n == "sol")[0] || null; } const o = this.solEn; if (!o) return 0;
+    if (this.signos.malla.parent != C.malla) C.malla.add(this.arcos, this.signos.malla, this.sena.malla, this.marcas, ...this.ejes.map((e) => e.malla)); this.traza = ""; this.signos.poner("espacio" + m, C.aca, { lon: o.lon, asp: [] }); this.signos.flecha(0, o.lon, 0, 1, o.lon); this.signos.casas([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0);
+    this.sena.poner("Visto desde la Tierra, el Sol está en " + minutos(o.lon), C.aca(o.lon, 0), .27, k); return k * .45;
+  }
   private mirar(n: string, ojo: any, dt: number) {
     const q = n || this.fijo, L = q || this.ve > .01 ? this.lista() : this.L, C = this.B.cielo; if (q) this.es = q; const o = L.filter((x) => x.n == this.es)[0], si = !!q && !!o && (!!this.ancla && this.fijo == o.n || this.seVe(o.n, o.dir)); if (this.fijo && q == this.fijo && !si) this.fijo = "";
     if (this.marcha && this.fijo) { this.marcha += dt; if (this.marcha > .7) { this.marcha = .01; this.B.ajuste.dias = Math.round(this.B.num("dias", 0)) + 1; } }
     if (C) { C.mirado += ((this.fijo ? 1 : 0) - C.mirado) * (1 - Math.exp(-dt * 4)); const p = C.lupa; if (this.fijo != p.n) p.soltar(); const x = p.n == this.es && p.k > .02 && this.B.num("realista", 0) > .5 ? +p.aumentos.toPrecision(2) : 0; if (x != this.dicho && Math.abs(p.quiere - p.k) < .01) { this.dicho = x; this.hecha = ""; } }
-    this.ve += ((si ? 1 : 0) - this.ve) * (1 - Math.exp(-dt * 9)); const v = this.ve > .02 && !!o && !!C && C.malla.visible; this.ficha.visible = this.arcos.visible = v; if (!v) { this.signos.cuadro(0); this.sena.malla.visible = this.marcas.visible = false; for (const e of this.ejes) e.malla.visible = false; return; }
+    this.ve += ((si ? 1 : 0) - this.ve) * (1 - Math.exp(-dt * 9)); const v = this.ve > .02 && !!o && !!C && C.malla.visible; this.ficha.visible = this.arcos.visible = v; const fo = this.fondo(v); if (!v) { this.signos.cuadro(fo); this.marcas.visible = false; if (!fo) this.sena.malla.visible = false; for (const e of this.ejes) e.malla.visible = false; return; }
     if (this.arcos.parent != C.malla) C.malla.add(this.arcos, this.signos.malla, this.sena.malla, this.marcas, ...this.ejes.map((e) => e.malla)); const h = o.n + this.clave + this.fijo + this.boton + (this.marcha ? 1 : 0), tr = o.n + this.clave + Math.round(C.ms / 5000); if (this.vaDe != o.n + this.clave) { this.vaDe = o.n + this.clave; this.va = rumboDe(o.n, C.ms); }
     if (h != this.hecha) { this.hecha = h; this.escribir(o); } this.marcas.visible = true; if (tr != this.traza) { this.traza = tr; this.marcar(L); this.trazar(o); this.signos.poner(tr, C.aca, o); }
     { const f = this.fijo == o.n ? this.ve : 0, V = this.va; this.signos.flecha(f, o.lon, o.lat, V.v, V.gr); this.sena.poner("mañana " + minutos(o.lon + V.v).replace(/^.*, /, "") + " · pasa a " + V.pasa + "° " + enCuanto(V.falta), C.aca(o.lon + V.v / 2, -Signos.borde), .035, f * Math.min(1, this.B.num("signos", 1))); }
     { const f = this.ve * Math.max(0, Math.min(1, this.B.num("casas", 1))) * Math.min(1, this.B.num("signos", 1)), K = this.K; this.signos.casas(K.c, f); ["Ascendente", "Fondo del cielo", "Descendente", "Medio cielo"].forEach((t, i) => { const l = K.c[i * 3], q = C.aca(l, 0), h = i == 1 ? 0 : .09, m = Math.hypot(q[0], q[1] + h, q[2]); this.ejes[i].poner(t + " · " + minutos(l), [q[0] / m, (q[1] + h) / m, q[2] / m], 0, f); }); }
-    this.U.uVer.value = this.ve; this.signos.cuadro(this.ve * Math.max(0, Math.min(1, this.B.num("signos", 1)))); this.ficha.material.opacity = this.ve; const d = this.ancla && this.fijo == o.n ? this.ancla : this.mundo(o.dir); if (d !== this.ancla) this.ultima = d; const w = 1.05 * this.cv.width / 1024, l = 2.6, der = new THREE.Vector3(-d.z, 0, d.x); if (der.lengthSq() < 1e-4) der.set(1, 0, 0); der.normalize();
+    this.U.uVer.value = this.ve; this.signos.cuadro(Math.max(fo, this.ve * Math.max(0, Math.min(1, this.B.num("signos", 1))))); this.ficha.material.opacity = this.ve; const d = this.ancla && this.fijo == o.n ? this.ancla : this.mundo(o.dir); if (d !== this.ancla) this.ultima = d; const w = 1.05 * this.cv.width / 1024, l = 2.6, der = new THREE.Vector3(-d.z, 0, d.x); if (der.lengthSq() < 1e-4) der.set(1, 0, 0); der.normalize();
     this.ficha.position.copy(d).multiplyScalar(l).addScaledVector(der, .36 + w / 2); this.ficha.position.add(ojo); this.ficha.scale.set(w, w * this.cv.height / this.cv.width, 1); this.ficha.lookAt(this.ficha.position.clone().sub(d));   // de frente a la mirada: derecha aunque el astro esté alto
   }
   private escribir(o: any) {
