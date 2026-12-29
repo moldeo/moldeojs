@@ -71,13 +71,18 @@ void main() {
   }
   float a = 1.0 - T, bruma = 1.0 - exp(-max(0.0, t0 - 1.0) * 0.16); col = mix(col, lejos * a, bruma) ; float ve = smoothstep(0.03, 0.13, ${viva ? `1.0 / max(t0, 0.001)` : `d.y`}); gl_FragColor = vec4(col / 1.6, a) * ve;
 }`;
+/** el vapor visto desde arriba, un periodo entero: R = cuánto tapa · G = luz directa · B = luz del cielo. Con esto la esfera de lejos (bosque3d-capa.ts) muestra las mismas nubes */
+const MAPA = 512, MAPA_FS = COMUN + `uniform sampler2D tVol; uniform float uNubes;
+void main() { vec2 c = gl_FragCoord.xy / ${MAPA}.0; float T = 1.0, g = 0.0, b = 0.0, w = 0.0; for (int i = 0; i < 24; i++) { vec4 v = vox(tVol, vec3(c.x, 1.0 - (float(i) + 0.5) / 24.0, c.y)); float D = clamp((v.r * 1.45 - (0.22 - 0.60 * uNubes) - 0.35 * (1.15 - 0.75 * v.r)) * 3.0, 0.0, 1.0), a = T * (1.0 - exp(-D * 0.53)); g += a * v.g; b += a * v.b; w += a; T -= a; } gl_FragColor = vec4(1.0 - T, g / max(w, 0.001), b / max(w, 0.001), 1.0); }`;
 const RT = (x: number, y: number) => new THREE.WebGLRenderTarget(x, y, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
 
 export class NubesVolumen {
   listo = false; a: any = null; b: any = null; k = 0; private pone: any = null; private vol: any = null; private vol2: any = null; private puesto = 0; private parte = 0; private puntos: any = null; private teja = 0; private franja = 0; private luz = new THREE.Vector3(0, 9, 0); private pidio = false;
   private E = new THREE.Scene(); private cam = new THREE.Camera(); private quad: any; private mLuz: any; private mForma: any; private dens: any = null; private molde = 0; private mMira: any; private ver = -1; private vueltas = 0;
   constructor() { this.quad = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2)); this.quad.frustumCulled = false; const m = (f: string, u: any) => new THREE.ShaderMaterial({ vertexShader: PLANO_VS, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-    this.mForma = m(FORMA_FS, { tPone: { value: null }, tNubes: { value: null } }); this.mLuz = m(LUZ_FS, { tPone: { value: null }, uLuz: { value: new THREE.Vector3() } }); const mira = () => ({ tVol: { value: null }, tNubes: { value: null }, uSol: { value: null }, uLuna: { value: null }, uTono: { value: new THREE.Vector3() }, uDia: { value: 0 }, uOcaso: { value: 0 }, uClaro: { value: 0 }, uNubes: { value: 0 }, uSopla: { value: 0 }, uCorre: { value: new THREE.Vector2() }, uGira: { value: new THREE.Vector2(1, 0) }, uAlto: { value: 0 }, uComba: { value: 0 } }); this.mMira = m(MIRA_FS(0), mira()); this.mViva = m(MIRA_FS(1), mira()); }
+    this.mForma = m(FORMA_FS, { tPone: { value: null }, tNubes: { value: null } }); this.mLuz = m(LUZ_FS, { tPone: { value: null }, uLuz: { value: new THREE.Vector3() } }); const mira = () => ({ tVol: { value: null }, tNubes: { value: null }, uSol: { value: null }, uLuna: { value: null }, uTono: { value: new THREE.Vector3() }, uDia: { value: 0 }, uOcaso: { value: 0 }, uClaro: { value: 0 }, uNubes: { value: 0 }, uSopla: { value: 0 }, uCorre: { value: new THREE.Vector2() }, uGira: { value: new THREE.Vector2(1, 0) }, uAlto: { value: 0 }, uComba: { value: 0 } }); this.mMira = m(MIRA_FS(0), mira()); this.mViva = m(MIRA_FS(1), mira()); this.mMapa = m(MAPA_FS, { tVol: { value: null }, uNubes: { value: 0 } }); }
+  /** el periodo visto desde arriba; se rehace, de a franjas, cuando cambia la luz o la cantidad de nubes */ mapa: any = null; private mMapa: any; private mp = 0; private mn = -1;
+  private mapear(R: any, U: any) { const n = U.uNubes.value; if (Math.abs(n - this.mn) > .02) { this.mn = n; this.mp = 0; } if (this.mp >= 8 || !this.vol) return; if (!this.mapa) { this.mapa = RT(MAPA, MAPA); this.mapa.texture.wrapS = this.mapa.texture.wrapT = THREE.RepeatWrapping; } this.mMapa.uniforms.tVol.value = this.vol.texture; this.mMapa.uniforms.uNubes.value = this.mn; this.pinta(R, this.mapa, this.mMapa, 0, this.mp * MAPA / 8, MAPA, MAPA / 8); this.mp++; }
   /** qué nube va en cada lugar: de tres individuos, nueve nubes de distinto tamaño y giro. x, z, medio ancho (parte del periodo), alto */
   static LUGARES = [[.20, .22, .125, .80], [.55, .16, .075, .50], [.82, .26, .105, .72], [.36, .50, .085, .58], [.68, .52, .130, .86], [.14, .60, .070, .42], [.24, .84, .110, .66], [.55, .82, .080, .55], [.84, .80, .115, .74]];
   /** con la tapa de carga puesta: compila lo suyo de a uno por cuadro, para que la primera nube no trabe el recorrido. `i` = 0 a 3 */
@@ -97,9 +102,9 @@ export class NubesVolumen {
     const de = U.uSol.value.y > -.06 ? U.uSol.value : U.uLuna.value, l = new THREE.Vector3(de.x, Math.max(.12, de.y), de.z).normalize(); if (!this.teja && l.distanceTo(this.luz) > .03) { this.luz.copy(l); this.teja = 1; if (!this.vol) { this.vol = RT(AX, AY); this.vol2 = RT(AX, AY); } }
     if (this.teja) {
       const u = this.mLuz.uniforms; u.tPone.value = this.dens.texture; u.uLuz.value.copy(this.luz); for (let i = 0; i < (this.listo ? 2 : 4) && this.teja <= CAPAS; i++, this.teja++) { const n = this.teja - 1; this.pinta(R, this.vol2, this.mLuz, (n % COL) * LADO, Math.floor(n / COL) * LADO, LADO, LADO); }
-      if (this.teja > CAPAS) { const v = this.vol; this.vol = this.vol2; this.vol2 = v; this.teja = 0; this.pidio = true; } if (!this.pidio) return;
+      if (this.teja > CAPAS) { const v = this.vol; this.vol = this.vol2; this.vol2 = v; this.teja = 0; this.pidio = true; this.mp = 0; } if (!this.pidio) return;
     }
-    if (this.alto && this.listo) return; if (!this.a) { this.a = RT(CUPULA, CUPULA); this.b = RT(CUPULA, CUPULA); }
+    this.mapear(R, U); if (this.alto && this.listo) return; if (!this.a) { this.a = RT(CUPULA, CUPULA); this.b = RT(CUPULA, CUPULA); }
     const u = this.mMira.uniforms; if (this.franja == 0) this.alumbra(u, U);
     u.tVol.value = this.vol.texture; const n = this.listo ? 1 : 4; for (let i = 0; i < n; i++) { this.pinta(R, this.b, this.mMira, 0, this.franja * CUPULA / FRANJAS, CUPULA, CUPULA / FRANJAS); this.franja++; }
     // `a` y `b` son las dos últimas cúpulas terminadas y `c` la que se está haciendo: el fundido va de una a otra mientras se hace la próxima
@@ -116,7 +121,7 @@ export class NubesVolumen {
   vivaA: any = null; vivaB: any = null; vk = 0; /** con la vista de altura a pleno, la cúpula descansa */ alto = false; private vc: any = null; private vp = 0; private gira = 0;
   /** se avanzó (x, z), en unidades de la capa, o se giró: las nubes se quedan en su lugar */
   avanza(x: number, z: number) { const c = Math.cos(this.gira), s = Math.sin(this.gira); this.corre.x += c * x - s * z; this.corre.y += s * x + c * z; }
-  virar(a: number) { this.gira += a; }
+  virar(a: number) { this.gira += a; } get giro() { return this.gira; } set giro(a: number) { this.gira = a; }
   posar() { this.vivaA = this.vivaB = null; this.vp = 0; this.alto = false; this.gira = 0; }
   /** cada cuadro que se vuela, una franja. `alto` = altura del ojo, con la base de las nubes en 1 · `comba` = cuánto se curva el planeta, en esa misma medida */
   vivir(R: any, U: any, alto: number, comba: number) {
