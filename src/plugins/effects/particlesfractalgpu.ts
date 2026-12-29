@@ -422,6 +422,8 @@ const mat3 GA = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.0, 0.48, 0.64, 0.60), GB 
 void main() {
   epo = epoca(aNudo.z); float y = aNudo.y, g = aNudo.z, an = aNudo.w, pie = exp(-y * 26.0), c = cos(uGira), d = sin(uGira);
   vec3 m = raiz(texture2D(tHist, aNudo.xy).xyz * uAncho), T = normalize(raiz(texture2D(tHist, aVec.zw).xyz * uAncho) - raiz(texture2D(tHist, aVec.xy).xyz * uAncho) + vec3(0.0, 1e-5, 0.0));
+  if (aHer.y > 0.0) {   // recién nacida, la rama mira todavía como su madre (la media entre las dos hermanas) y se va torciendo: si el anillo se inclinaba de golpe, en un tronco grueso su borde salía por el otro lado
+    vec3 Th = normalize(raiz(texture2D(tHist, vec2(aHer.y, aVec.w)).xyz * uAncho) - raiz(texture2D(tHist, vec2(aHer.x, aVec.y)).xyz * uAncho) + vec3(0.0, 1e-5, 0.0)); T = normalize(mix(normalize(T + Th + vec3(0.0, 1e-3, 0.0)), T, smoothstep(0.0, 0.7, fract(g)))); }
   float r = uHaz * uAncho * (pow(0.7071, g + aHer.w) + (uApoya > 0.5 ? 0.0 : 0.8 * pie)) * smoothstep(0.0, 0.03, frente(aNudo.x) - y) * pow(clamp((uFin - g) / (uApoya > 0.5 ? 1.5 : 1.0), 0.0, 1.0), 0.6) * (1.0 - smoothstep(0.93, 1.0, y)) * (uCopias > 0.5 ? smoothstep(-0.02, 0.07, y) : 1.0);
   float surco = uCostillas > 0.5 ? uCorteza * (0.10 * pow(0.7, g) + 0.22 * pie) : 0.0, l = an * uCostillas + 0.9 * sin(an * 2.0 + 1.0), rr = 1.0 + surco * cos(l), dr = -surco * sin(l) * (uCostillas + 1.8 * cos(an * 2.0 + 1.0));
   vec3 e = vec3(cos(an), 0.0, sin(an)), o = vec3(-e.z, 0.0, e.x), v = e * rr, N = e * rr - o * dr, h = T + vec3(0.0, 1.0, 0.0); float q = max(0.02, 1.0 + T.y);
