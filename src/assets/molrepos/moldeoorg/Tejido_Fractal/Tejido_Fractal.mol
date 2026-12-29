@@ -66,6 +66,14 @@
                 <D type="NUM">0</D>
                 <D type="TXT">T</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">crianza_marcha</D>
+                <D type="TXT">crianza_marcha</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">Y</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />

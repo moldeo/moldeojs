@@ -22,7 +22,7 @@ export class Crianza {
   /** un hijo: cada número se corre un poco. `cambio` = cuánto (0 = igual a la madre) */
   hijo(m: Herencia, cambio: number, n: number): Herencia {
     const r = this.dado(n), c = new Float32Array(m.codigo), q = () => (r() + r() - 1), cuerpo: any = {};
-    for (let i = 0; i < c.length / 8; i++) { const k = i * 8; if (!c[k + 2]) continue; const v = Math.max(.2, c[k + 6]), u = q(), f = q(); if (c[k + 4]) c[k + 1] *= 1 + u * v * cambio; c[k + 3] *= 1 + f * v * cambio; }
+    for (let i = 0; i < c.length / 8; i++) { const k = i * 8; if (!c[k + 2]) continue; const v = c[k + 6] || .2 /* lo que la regla dice que varía; si no dice, un quinto */, u = q(), f = q(); if (c[k + 4]) c[k + 1] *= 1 + u * v * cambio; c[k + 3] *= 1 + f * v * cambio; }
     for (const k of Object.keys(CUERPO)) { const [v, a, b] = CUERPO[k]; cuerpo[k] = Math.max(a, Math.min(b, m.cuerpo[k] * (1 + q() * v * cambio))); } return { codigo: c, cuerpo };
   }
   /** de dos: si las dos reglas de un lugar dicen lo mismo, cada número viene de uno o del otro; si dicen cosas distintas, viene una de las dos entera */
