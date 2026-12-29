@@ -17,7 +17,7 @@ import { MEMO, pfGenealogia } from "./particlesfractalgpu";
 import { MemoriaViva } from "./memoria-viva";
 import { dibujoDe } from "./bosque3d-dibujo";
 import { BosqueVR } from "./bosque3d-vr";
-import { Burbujas } from "./bosque3d-burbuja";
+import { Burbujas, gajo } from "./bosque3d-burbuja";
 import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosque3d-senderos";
 
 /**
@@ -161,7 +161,7 @@ export class moEffectBosque3d extends MO.moEffect {
     for (const f of this.flores) for (const x of [f.F, f.N]) { this.bosque.remove(x); this.limpiar(x); }
     this.carteles = this.carteles.filter((c) => { if (!c.userData.abeja) return true; this.bosque.remove(c); c.material.map.dispose(); c.material.dispose(); return false; });
     this.apuntado = [null, null]; this.piezaAp = [null, null]; this.florecer(); this.botones();
-    ids(D).filter((s: any) => !antes.has(s.id)).slice(0, 8).forEach((s: any, i: number) => this.burbujas.soltar(this.flores.find((f: any) => f.L.indexOf(s) >= 0) || null, i));
+    const nu = ids(D).filter((s: any) => !antes.has(s.id)).slice(0, 8).map((s: any) => this.flores.find((f: any) => f.L.indexOf(s) >= 0) || null); nu.forEach((f: any, i: number) => this.burbujas.soltar(f, i, nu.filter((x: any) => x == f).length));
   }
   private cargar(url: string) {
     this.datosUrl = url; this.datos = null; this.nuevas = null; this.clave = ""; this.error = ""; this.pedido = performance.now();
@@ -395,7 +395,8 @@ export class moEffectBosque3d extends MO.moEffect {
         const F: any = new THREE.LineSegments(this.geo({ position: [flor(o.d.semilla * 7 + i, q.tarea ? 4 : 5).pos, 3] }), mf), n = Math.round(6 + 34 * hu), r = azar(o.d.semilla + i * 91), P: number[] = [], K: number[] = [];
         for (let j = 0; j < n; j++) { P.push((r() - .5) * .5, (r() - .5) * .3, (r() - .5) * .5); K.push(r()); }
         const N: any = new THREE.Points(this.geo({ position: [P, 3], f: [K, 1] }), ma); F.position.set(q.x, q.y, q.z); N.position.copy(F.position); F.scale.setScalar(this.plantado ? tam * .7 : tam); F.renderOrder = N.renderOrder = 7; F.frustumCulled = N.frustumCulled = false; this.bosque.add(F); this.bosque.add(N);
-        const fl = { o, L, sin, k: q.k, id: q.id, tarea: q.tarea, F, N, hu, punta: F.position }; this.flores.push(fl);
+        const nc = this.num("hojas_comentario", 1) > .5 && !q.tarea ? L.reduce((a, s) => a + (s.t == "comentario" ? 1 + (s.resp || []).length : 0), 0) : 0, H: any = nc ? gajo(nc, this.un.t) : null; if (H) F.add(H);   // cada comentario y cada respuesta, una hoja
+        const fl = { o, L, sin, k: q.k, id: q.id, tarea: q.tarea, F, N, H, hu, punta: F.position }; this.flores.push(fl);
         this.cartel(this.resumen(fl), sin ? "#ffb3a4" : "#ffe59a", .13, q.x, q.y - tam - .20, q.z, 11, { flor: fl }); const cu = this.carteles[this.carteles.length - 1]; cu.userData.abeja = true; if (!q.tarea) { cu.userData.o = o; cu.userData.p0 = cu.position.clone(); cu.userData.flor0 = F.position.clone(); }
       });
     }
@@ -411,7 +412,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const q = Math.round(this.num("mirada", 0)); if (q !== this.miradaPar) { this.miradaPar = q; this.ponerMirada(q); }
     this.mi += (this.mirada - this.mi) * (1 - Math.exp(-dt * 3)); if (Math.abs(this.mirada - this.mi) < .002) this.mi = this.mirada;
     const a = Math.min(1, Math.max(0, this.num("alpha", 1)));
-    for (const f of this.flores) { const g = (.30 + .70 * this.mi) * a * (f.sin ? 1 + .18 * Math.sin(this.un.t.value * 2.4) : .85); f.F.material.uniforms.g.value = g; f.N.material.uniforms.g.value = g * (.15 + .85 * this.mi) * (.35 + .65 * f.hu); f.F.quaternion.copy(this.cam.quaternion); }
+    for (const f of this.flores) { const g = (.30 + .70 * this.mi) * a * (f.sin ? 1 + .18 * Math.sin(this.un.t.value * 2.4) : .85); f.F.material.uniforms.g.value = g; f.N.material.uniforms.g.value = g * (.15 + .85 * this.mi) * (.35 + .65 * f.hu); f.F.quaternion.copy(this.cam.quaternion); if (f.H) f.H.material.uniforms.g.value = (.55 + .45 * this.mi) * a; }
   }
   /** 0 todo · 1 abeja · 2 águila: volar sobre el bosque · 3 más arriba, hasta ver el planeta. 2 y 3 son la misma subida */
   public ponerMirada(m: number) {
@@ -885,7 +886,7 @@ export class moEffectBosque3d extends MO.moEffect {
     p_configdefinition = super.GetDefinition(p_configdefinition);
     let idx = moBosque3dParamIndex.B3_FIRST_CUSTOM;
     p_configdefinition.Add("blending", MO.moParamType.MO_PARAM_BLENDING, moBosque3dParamIndex.B3_BLENDING, new MO.moValue("0", "NUM"));
-    const defs: [string, string][] = [["aguila", "0"], ["burbuja", "1"], ["tunel", "1"], ["crece_ciclos", "1"], ["aguila_dibujo", "0"], ["malla", "0"], ["un_planeta", "1"], ["tierra", "0"], ["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["estrellas_cuadradas", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["espiral", "1"], ["signos", "1"], ["casas", "1"], ["campo", "0.8"], ["cuarto_nave", "1"], ["obras_vivas_casco", "0"], ["cuarto_alto", "5.5"], ["condor", "0"], ["condor_alto", "60"], ["condor_ancho", "110"], ["condor_ocho", "0"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["nubes_sombra", "1"], ["nubes_alto", "46"], ["follaje", "1"], ["follaje_todos", "0"], ["hojas_total", "24000"], ["sombras", "0"], ["sombras_detalle", "0"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.28"], ["penumbra", "0.35"]];
+    const defs: [string, string][] = [["aguila", "0"], ["burbuja", "1"], ["hojas_comentario", "1"], ["tunel", "1"], ["crece_ciclos", "1"], ["aguila_dibujo", "0"], ["malla", "0"], ["un_planeta", "1"], ["tierra", "0"], ["arboles_fractales", "0"], ["realista", "0"], ["cielo", "0"], ["hora", "-1"], ["dias", "0"], ["estrellas_cuadradas", "0"], ["latitud", "-34.6"], ["longitud", "-58.4"], ["huso", "-3"], ["luna_tamano", "3"], ["espiral", "1"], ["signos", "1"], ["casas", "1"], ["campo", "0.8"], ["cuarto_nave", "1"], ["obras_vivas_casco", "0"], ["cuarto_alto", "5.5"], ["condor", "0"], ["condor_alto", "60"], ["condor_ancho", "110"], ["condor_ocho", "0"], ["giro_vr", "40"], ["nubes", "0.45"], ["nubes_modo", "1"], ["nubes_sombra", "1"], ["nubes_alto", "46"], ["follaje", "1"], ["follaje_todos", "0"], ["hojas_total", "24000"], ["sombras", "0"], ["sombras_detalle", "0"], ["planetas", "1"], ["planetas_tamano", "20"], ["tronco", "0.7"], ["apertura", "2.9"], ["torsion", "2.6"], ["hilos", "110"], ["savia", "1"], ["bruma", "0.045"], ["etiquetas", "1"], ["velocidad", "3.2"], ["altura_ojos", "1.6"], ["giro", "0"], ["obras_vivas", "1"], ["dibujos", "1"], ["recuerdo_grueso", "0"], ["recuerdo_fino", "0"], ["senderos", "1"], ["mirada", "0"], ["viento", "0.35"], ["ciclo_obra", "11"], ["viaje", "9"], ["relieve", "2.4"], ["abejas", "1"], ["mariposas", "1"], ["colibries", "1"], ["sonido", "1"], ["sonido_tono", "0"], ["sonido_pajaros", "1"], ["sonido_eco", "1"], ["sonido_armonia", "0.4"], ["sonido_cuerda", "0.5"], ["relieve_luz", "1"], ["piso_fractal", "0"], ["oido_viento", "1"], ["oido_luz", "0.8"], ["oido_animales", "1"], ["abeja_forma", "0.9"], ["abeja_apertura", "28"], ["abeja_generaciones", "6"], ["abeja_aleteo", "1"], ["abeja_tamano", "0.28"], ["penumbra", "0.35"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, MO.moParamType.MO_PARAM_FUNCTION, idx++, new MO.moValue(v, "FUNCTION"));
     p_configdefinition.Add("datos", MO.moParamType.MO_PARAM_TEXT, idx++, new MO.moValue("", "TXT"));
     return this.m_Config.GetConfigDefinition();
