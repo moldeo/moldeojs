@@ -1,3 +1,4 @@
+import { contexto2 } from "./mo-gl2";
 import { MOint, MOfloat, MOdouble, MOuint } from "./mo-types";
 import { moAbstract } from "./mo-abstract";
 import { moVector2, moVector2f, moVector3f } from "./mo-math-manager";
@@ -111,7 +112,7 @@ export class moRenderManager extends moResource {
     super();
     this.SetName("_rendermanager_");
 
-    this.m_Renderer = new THREE.WebGLRenderer({ alpha: true, preserveDrawingBuffer: true });
+    this.m_Renderer = new THREE.WebGLRenderer(Object.assign({ alpha: true, preserveDrawingBuffer: true }, contexto2()));
     this.m_Renderer.setSize( window.innerWidth, window.innerHeight);
     //this.m_Renderer.setClearColor(0xFF000000, 1);
     this.m_Renderer.setClearColor(0x00000000, 0);
