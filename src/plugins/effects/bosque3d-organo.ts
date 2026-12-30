@@ -20,7 +20,7 @@ export class OrganoBosque {
       const pata = q > 4; if (this.organo && this.organo.pata != pata) this.sacar(); if (!this.organo) { this.organo = new Organo(R, pata); this.grupo.add(this.organo.giro); } this.cual = q; this.nuevo = true; this.poner();
     }
     if (!this.organo) return; this.grupo.visible = B.vuela.alza < 1; if (!this.grupo.visible) return;
-    const O = this.organo; O.cuadro({ semilla: 7, elemento: ELEMENTO[this.cual], corte: Math.max(0, Math.min(1, B.num("organo_corte", 1))), mezcla: 1, rompe: 0, aviso: Math.max(0, B.num("organo_aviso", 8)), lamina: this.cual == 5 ? 1 : 0, momento: -1, alpha: 1, nuevo: this.nuevo }, Math.min(.1, dt)); this.nuevo = false;
+    const O = this.organo; O.cuadro({ semilla: 7, elemento: ELEMENTO[this.cual], corte: Math.max(0, Math.min(1, B.num("organo_corte", 1))), mezcla: 1, rompe: 0, aviso: Math.max(0, B.num("organo_aviso", 8)), lamina: this.cual == 5 ? 1 : 0, momento: -1, alpha: 1, nuevo: this.nuevo, porPartes: true }, Math.min(.1, dt)); this.nuevo = false;
     const k = Math.max(.1, B.num("organo_tamano", 1.1)) / O.largo; this.grupo.scale.setScalar(k); O.plantado(k, (c: any) => B.un.px.value * 900 * 1.7320508 / c.projectionMatrix.elements[5]);
   }
 }
