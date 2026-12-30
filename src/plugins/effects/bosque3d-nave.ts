@@ -20,6 +20,12 @@ const ANTES_FS = `precision highp float; varying vec3 l; varying vec3 o; uniform
 float c2(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 void main() { vec2 a = o.xz, d = (l.xz - a) * 1.03; for (int i = 0; i < ${PAREDES}; i++) { if (float(i) >= uN) break; vec2 p = uM[i].xy, e = uM[i].zw - p, q = p - a; float k = c2(d, e); if (abs(k) < 1e-6) continue; float t = c2(q, e) / k, u = c2(q, d) / k; if (t > 0.0 && t < 1.0 && u > -0.02 && u < 1.02) discard; } gl_FragColor = vec4(0.0); }`;
 const MARCO = `precision highp float; varying vec3 w; varying float s; void main() { float a = abs(s), luz = 1.0 - smoothstep(0.0, 0.22, a); gl_FragColor = vec4(mix(vec3(0.045, 0.065, 0.072) * (1.3 - a), vec3(0.42, 0.86, 0.80), luz * 0.75), 1.0); }`;
+/* LO QUE ESTÁ DE ESTE LADO DE LA PARED Y NO ES LA PARED (FCA #262): una persona, el gato, un mueble que no se escaneó. Donde el casco mide algo más cerca que el vidrio, se ve lo de verdad.
+   Así la persona queda entera y no sólo donde detrás tiene un mueble. El margen crece con la distancia porque el casco mide peor lejos; el borde se promedia entre cuatro puntos. */
+const VIVO_VS = VS.replace("BIAS", "0.00003").replace("varying vec3 w;", "varying vec3 w; varying vec4 d; uniform mat4 uD;").replace("s = aS;", "s = aS; d = uD * vec4(position, 1.0);");
+const VIVO_FS = `precision highp float; precision highp sampler2DArray; varying vec4 d; uniform sampler2DArray uT; uniform float uCapa; uniform vec3 uK; uniform vec2 uL;
+float de(vec2 u, float pared, float m) { float r = texture(uT, vec3(u, uCapa)).r; if (r <= 0.0 || r >= 1.0 && uK.x > 0.0) return 0.0; float z = uK.x > 0.0 ? (uK.y > 0.0 ? uK.x * uK.y / (uK.y - r * (uK.y - uK.x)) : uK.x / (1.0 - r)) : r * uK.z; return smoothstep(m, m * 1.5, pared - z); }
+void main() { vec2 u = d.xy / d.w * 0.5 + 0.5; if (d.w <= 0.0 || any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) discard; float m = max(0.18, 0.08 * d.w); vec2 q = 0.5 / uL; float a = 0.25 * (de(u + q, d.w, m) + de(u - q, d.w, m) + de(u + vec2(q.x, -q.y), d.w, m) + de(u + vec2(-q.x, q.y), d.w, m)); a = smoothstep(0.2, 0.8, a); if (a < 0.01) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, a); }`;
 const ANCHO = .022, SOBRE: any = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
 const deNave = (fs: string, bias: string, mezcla: any) => new THREE.ShaderMaterial({ vertexShader: VS.replace("BIAS", bias), fragmentShader: fs, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true, ...mezcla }), deAntes = (W: any[], n: number) => new THREE.ShaderMaterial({ vertexShader: ANTES_VS, fragmentShader: ANTES_FS, uniforms: { uM: { value: W }, uN: { value: n } }, side: THREE.DoubleSide, colorWrite: false, depthTest: true, depthWrite: true });
 /** uno de cada, para compilarlos antes de entrar */
@@ -39,11 +45,12 @@ export class Nave {
   }
   /** qué se arma con cada parte que leyó el casco */
   private armar(c: any) {
-    const V: number[] = [], H: number[] = [], M: number[] = [], S: number[] = [], W: any[] = [], v3 = (m: number[], x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(new THREE.Matrix4().fromArray(m)), pon = (A: number[], ...q: any[]) => { for (const p of q) A.push(p.x, p.y, p.z); };
+    const V: number[] = [], E: number[] = [], H: number[] = [], M: number[] = [], S: number[] = [], W: any[] = [], v3 = (m: number[], x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(new THREE.Matrix4().fromArray(m)), pon = (A: number[], ...q: any[]) => { for (const p of q) A.push(p.x, p.y, p.z); };
     const L = c.planos.map((p: any) => ({ l: ("" + (p.q.semanticLabel || "")).toLowerCase(), v: p.q.orientation == "vertical", m: p.m, P: Array.from(p.q.polygon as any[]).map((q: any) => [q.x, q.z]) })).filter((p: any) => p.P.length > 2), pisos = L.filter((p: any) => p.l == "floor").map((p: any) => p.m[13]), suelo = pisos.length ? Math.min(...pisos) : 0, O = L.filter((p: any) => p.l == "door" || p.l == "window");
     for (const p of L) {
       const cara = p.l == "wall" || p.l == "ceiling" || (!p.l && (p.v || p.m[13] > 1.9)), hueco = !p.v && !cara, Q = p.P.map((q: number[]) => v3(p.m, q[0], 0, q[1])), T = THREE.ShapeUtils.triangulateShape(p.P.map((q: number[]) => new THREE.Vector2(q[0], q[1])), []);
       if (cara && p.v) { let a = Q[0], b = Q[0], m = -1; for (const x of Q) for (const y of Q) { const l = Math.hypot(x.x - y.x, x.z - y.z); if (l > m) { m = l; a = x; b = y; } } W.push(new THREE.Vector4(a.x, a.z, b.x, b.z)); }
+      if (cara) for (const t of T) pon(E, Q[t[0]], Q[t[1]], Q[t[2]]);   // la pared entera, sin sus vanos: por la ventana también pasa alguien
       const N = cara && p.v && O.length ? this.vanos(p, O) : []; if (N.length) {
         const v2 = (x: number, y: number) => new THREE.Vector2(x, y), F = p.P.map((q: number[]) => v2(q[0], q[1])), K = N.map((r) => [v2(r[0], r[1]), v2(r[2], r[1]), v2(r[2], r[3]), v2(r[0], r[3])]); if (THREE.ShapeUtils.isClockWise(F)) F.reverse(); for (const k of K) if (!THREE.ShapeUtils.isClockWise(k)) k.reverse();
         const Z = [].concat(F, ...K).map((q: any) => v3(p.m, q.x, 0, q.y)); for (const t of THREE.ShapeUtils.triangulateShape(F, K)) pon(V, Z[t[0]], Z[t[1]], Z[t[2]]);
@@ -54,7 +61,7 @@ export class Nave {
       }
     }
     for (const p of c.mallas) { const l = ("" + (p.q.semanticLabel || "")).toLowerCase(), I = p.q.indices, X = p.q.vertices; if (!I || !X || !l || /global|wall|ceiling|floor|door|window/.test(l)) continue; for (let i = 0; i < I.length; i++) { const k = I[i] * 3; pon(H, v3(p.m, X[k], X[k + 1], X[k + 2])); } }
-    return { V, H, M, S, W };
+    return { V, E, H, M, S, W };
   }
   private malla(A: number[], S: number[], fs: string, bias: string, orden: number, mezcla: any) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(A), 3)); g.setAttribute("aS", new THREE.BufferAttribute(S ? new Float32Array(S) : new Float32Array(A.length / 3), 1)); g.computeVertexNormals();
@@ -62,19 +69,27 @@ export class Nave {
   }
   /** cada cuadro. `crudo` = lo que lee el casco ahora */
   cuadro(vr: any) {
-    const c = this.va && vr && vr.real ? vr.crudo : null; if (!c || !c.planos.length) { if (this.G) this.G.visible = false; return; } if (!this.G) { this.G = new THREE.Group(); this.G.name = "nave"; } if (this.G.parent != vr.rig) vr.rig.add(this.G); this.G.visible = true;
-    const k = c.planos.map((p: any) => p.q.semanticLabel + [0, 2, 12, 13, 14].map((i) => Math.round(p.m[i] * 50)).join() + (p.q.polygon.length || 0)).join(";") + c.mallas.length; if (k == this.clave) return; this.clave = k; this.vaciar(); const { V, H, M, S, W } = this.armar(c);
+    const c = this.va && vr && vr.real ? vr.crudo : null; if (vr) vr.usaVivo = !!c; if (this.delante) this.delante.visible = !!(vr && vr.vivo && vr.vivo.hay); if (!c || !c.planos.length) { if (this.G) this.G.visible = false; return; } if (!this.G) { this.G = new THREE.Group(); this.G.name = "nave"; } if (this.G.parent != vr.rig) vr.rig.add(this.G); this.G.visible = true;
+    const k = c.planos.map((p: any) => p.q.semanticLabel + [0, 2, 12, 13, 14].map((i) => Math.round(p.m[i] * 50)).join() + (p.q.polygon.length || 0)).join(";") + c.mallas.length; if (k == this.clave) return; this.clave = k; this.vaciar(); const { V, E, H, M, S, W } = this.armar(c);
     // primero el vidrio, que anota su distancia; después lo que está de este lado: los muebles de otro cuarto no agujerean la pared
     if (V.length) this.malla(V, null, VIDRIO, "0.0", 14, SOBRE);
     if (M.length) this.malla(M, S, MARCO, "0.00002", 14.2, { blending: THREE.NoBlending }); if (H.length) { this.malla(H, null, HUECO, "0.00001", 14.4, { blending: THREE.NoBlending }); this.antes(this.L[this.L.length - 1], W); }
+    if (E.length && vr.vivo) this.vivo(E);
   }
   /** la misma forma que los huecos, sin color y antes que todo. Con más paredes de las que entran, no se usa: se ve igual, sólo cuesta más */
   private antes(hueco: any, W: any[]) {
     if (W.length > PAREDES) return; const n = W.length; while (W.length < PAREDES) W.push(new THREE.Vector4());
     const o: any = new THREE.Mesh(hueco.geometry, deAntes(W, n)); o.frustumCulled = false; o.renderOrder = -5000; o.name = "antes"; this.G.add(o); this.previo = o;
   }
+  /** las paredes enteras, después de los marcos: borra el bosque donde el casco ve algo delante */
+  private vivo(E: number[]) {
+    const U = { uD: { value: new THREE.Matrix4() }, uT: { value: null as any }, uCapa: { value: 0 }, uK: { value: new THREE.Vector3() }, uL: { value: new THREE.Vector2(1, 1) } }, m: any = new THREE.ShaderMaterial({ vertexShader: VIVO_VS, fragmentShader: VIVO_FS, uniforms: U, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: false, ...SOBRE });
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(E), 3)); g.setAttribute("aS", new THREE.BufferAttribute(new Float32Array(E.length / 3), 1)); g.computeVertexNormals(); const o: any = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 14.6; o.name = "vivo"; o.visible = false; this.G.add(o); this.L.push(o); this.delante = o;
+    o.onBeforeRender = (_R: any, _s: any, c: any) => { const V = (window as any).moSalidaVR.vivo; if (!V) return; const i = c.viewport && c.viewport.x > 0 ? 1 : 0; U.uD.value = V.mira[i]; U.uCapa.value = V.capa[i]; U.uK.value = V.clave; U.uL.value = V.lado; U.uT.value = V.textura; m.uniformsNeedUpdate = true; };
+  }
+  delante: any = null;
   previo: any = null;
-  private vaciar() { if (this.previo) { this.G.remove(this.previo); this.previo.material.dispose(); this.previo = null; } for (const o of this.L) { this.G.remove(o); o.geometry.dispose(); o.material.dispose(); } this.L = []; }
+  private vaciar() { if (this.previo) { this.G.remove(this.previo); this.previo.material.dispose(); this.previo = null; } this.delante = null; for (const o of this.L) { this.G.remove(o); o.geometry.dispose(); o.material.dispose(); } this.L = []; }
   /** los rincones de los cuartos y su medio, en el bosque, con la nave en (x, z) y girada `g` */
   planta(C: any[], x: number, z: number, g: number): number[][][] { const c = Math.cos(g), s = Math.sin(g); return C.filter((q) => q.P).map((q) => q.P.concat([[q.x, q.z]]).map((p: number[]) => [x + p[0] * c + p[1] * s, z + p[1] * c - p[0] * s])); }
   /** dónde posarse cerca de (x, z): el lugar más cercano donde ningún tronco quede adentro */
