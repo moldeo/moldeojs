@@ -82,6 +82,14 @@
                 <D type="NUM">0</D>
                 <D type="TXT">M</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">hueso_elementos</D>
+                <D type="TXT">hueso_elementos</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">U</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />
