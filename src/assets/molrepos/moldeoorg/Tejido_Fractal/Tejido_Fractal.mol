@@ -98,6 +98,22 @@
                 <D type="NUM">0</D>
                 <D type="TXT">I</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">nervio_elementos</D>
+                <D type="TXT">nervio_elementos</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">P</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">musculo_elementos</D>
+                <D type="TXT">musculo_elementos</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">O</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />
