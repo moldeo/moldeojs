@@ -785,7 +785,7 @@ export class moEffectBosque3d extends MO.moEffect {
     let h = r(this.yaw); if (m.giro) { const n = r(this.yaw + m.giro); p.x += h[0] - n[0]; p.z += h[1] - n[1]; this.yaw += m.giro; h = n; }
     const a = this.yaw + m.mira, v = (this.nave.va ? 1.2 : Math.min(2, this.num("velocidad", 3.2))) * dt; let x = p.x + h[0], z = p.z + h[1];
     if (alto) { const d = this.vuela.paso(dt, m.avanza, m.lado, a); x += d[0]; z += d[1]; } else x += (-Math.sin(a) * m.avanza + Math.cos(a) * m.lado) * v; if (!alto) z += (-Math.cos(a) * m.avanza - Math.sin(a) * m.lado) * v;
-    if (m.gatillo >= 0 && this.adentro.tocar(m.gatillo)) m.gatillo = -1;
+    if (this.organo.gasta(m.gatillo) || m.gatillo >= 0 && this.adentro.tocar(m.gatillo)) m.gatillo = -1;
     if (m.gatillo >= 0 && this.aguila.tapa > .5) { if (this.aguila.elegir(m.gatillo)) vr.pulso(m.gatillo); m.gatillo = -1; } if (this.quiere && this.aguila.llena) { this.aguila.irA(this.quiere); this.quiere = null; }
     let o = m.gatillo >= 0 ? this.apuntado[m.gatillo] : null;
     if (m.gatillo >= 0) { const f = this.piezaAp[m.gatillo], abierta = !!this.ficha3d; if (f || abierta) o = null; if (f && !(abierta && this.ficha3d.a == f)) this.abrirEn(f); else if (abierta) this.cerrar3D(); }
@@ -809,7 +809,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private vuelo: any = null; private piso: number = null; private volver: any = null;
   /** en el cuarto se camina con los pies: la escena no se mueve nunca (si no, los árboles se correrían de su lugar). El gatillo sigue abriendo fichas y usando el menú */
   private quedarse(vr: any, dt: number) {
-    const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; this.vuela.posar(); this.aguila.soltar(); p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; this.llevar(vr, dt, m.avanza); if (this.lleva || m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
+    const p = this.pos, m = vr.mando(); if (!this.volver) this.volver = { x: p.x, z: p.z, yaw: this.yaw }; p.x = p.z = 0; this.yaw = 0; this.piso = 0; this.vuela.posar(); this.aguila.soltar(); p.y = this.num("altura_ojos", 1.6); this.viaje = this.vuelo = null; this.llevar(vr, dt, m.avanza); if (this.organo.gasta(m.gatillo) || this.lleva || m.gatillo < 0 || this.adentro.tocar(m.gatillo)) return;
     const f = this.piezaAp[m.gatillo], ab = this.ficha3d; if (f && !(ab && ab.a == f)) this.abrirEn(f); else if (ab) this.cerrar3D();
   }
   /** los pies siguen el terreno, sin escalones. En el casco cuenta el centro del cuarto: los pasos de verdad no suben ni bajan (marea menos) */
