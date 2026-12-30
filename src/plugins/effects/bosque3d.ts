@@ -233,8 +233,8 @@ export class moEffectBosque3d extends MO.moEffect {
       if (o.d.raices.length && !(o.d.senales || []).some((x: any) => x.ticket)) for (const x of A.raices) this.cartel(x.n.length > 38 ? x.n.slice(0, 36).trim() + "…" : x.n, "#e9b888", .12, o.x + x.punta[0], Math.max(this.alto(o.x + x.punta[0], o.z + x.punta[2]) + .12, o.y + x.punta[1]), o.z + x.punta[2], 5.5, { ficha: x, de: o.d, raiz: true });
       for (let i = n0; i < this.carteles.length; i++) { const s = this.carteles[i], u = s.userData; if (u.max == 60) continue; u.o = o; u.p0 = s.position.clone(); if (u.accion && u.accion.punta) u.punta0 = u.accion.punta.clone(); }
     };
-    const vr = (window as any).moSalidaVR, c = this.cam.position, lejos = (o: any) => Math.hypot(o.x - c.x, o.z - c.z), fin = [() => this.sembrarSenderos(), () => { this.florecer(); this.botones(); this.construidos++; }];
-    if (pf && this.construidos && vr && vr.presente && vr.presente()) { this.sen = []; this.porPlantar = this.T.slice().sort((a, b) => lejos(a) - lejos(b)).map((o) => () => planta(o)).concat(fin); return; }
+    const c = this.cam.position, lejos = (o: any) => Math.hypot(o.x - c.x, o.z - c.z), fin = [() => this.sembrarSenderos(), () => { this.florecer(); this.botones(); this.construidos++; }];
+    if (this.porPartes()) { this.sen = []; this.porPlantar = this.T.slice().sort((a, b) => lejos(a) - lejos(b)).map((o) => () => planta(o)).concat(fin, () => this.puntear()); return; }
     for (const o of this.T) planta(o); for (const f of fin) f();
   }
   // ---------------------------------------------------------------- en el cuarto de verdad (realidad mixta)
@@ -315,7 +315,12 @@ export class moEffectBosque3d extends MO.moEffect {
       for (const h of A.hilos) for (let i = 0; i < h.pts.length; i += 4) h.pts[i + 1] += baja(h.pts[i], h.pts[i + 1], h.pts[i + 2]);
       for (const h of A.trepadoras) for (let i = 0; i < h.pts.length; i += 3) h.pts[i + 1] += baja(h.pts[i], h.pts[i + 1], h.pts[i + 2]); for (const q of A.raices) q.punta[1] += baja(q.punta[0], q.punta[1], q.punta[2]);
     }
-    if (this.suelo) { this.Scene.remove(this.suelo); this.limpiar(this.suelo); this.suelo = null; } if (this.plantado) { if (this.rio) this.rio.soltar(); return; } if (this.datos && this.datos.rio) (this.rio = this.rio || new Rio(this.un)).trazar(this.datos.rio, (x, z) => this.alto(x, z), this.Scene); else if (this.rio) this.rio.soltar(); const s: number[] = [], G = this.suelo = new THREE.Group(), R = 42;
+    if (this.suelo) { this.Scene.remove(this.suelo); this.limpiar(this.suelo); this.suelo = null; } if (this.plantado) { if (this.rio) this.rio.soltar(); return; } if (this.datos && this.datos.rio) (this.rio = this.rio || new Rio(this.un)).trazar(this.datos.rio, (x, z) => this.alto(x, z), this.Scene); else if (this.rio) this.rio.soltar(); if (!this.porPartes()) this.puntear();
+  }
+  /** con el casco puesto el bosque se rehace de a partes, una por cuadro */ private porPartes(): boolean { const vr = (window as any).moSalidaVR; return this.fractal() && !!this.construidos && !!vr && !!vr.presente && !!vr.presente(); }
+  /** los puntos y las curvas de nivel del suelo */
+  private puntear() {
+    if (this.plantado || this.suelo) return; const s: number[] = [], G = this.suelo = new THREE.Group(), R = 42;
     for (let i = 0; i < 9000; i++) { const a = i * 2.39996, d = R * Math.sqrt(i / 9000), x = Math.cos(a) * d, z = Math.sin(a) * d; s.push(x, this.alto(x, z) + .05 * Math.sin(d * 2 + a), z); }
     G.add(new THREE.Points(this.geo({ position: [s, 3] }), new THREE.PointsMaterial({ color: 0x1d4650, size: .03, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }))); G.name = "suelo"; this.Scene.add(G); if (!this.relieve) return;
     // cuadrados que marchan: cada celda cortada por un nivel da un tramo de su curva
