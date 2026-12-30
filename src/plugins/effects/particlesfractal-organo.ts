@@ -138,6 +138,7 @@ export class Organo {
       U.tV.value = this.v[this.i].texture; U.tE.value = this.e[this.i].texture; if (eran != this.paso || k != this.eje) { this.eje = k; this.pinta(this.mT, this.tira[0]); U.tTira.value = this.tira[0].texture; this.pinta(this.mS, this.tira[1]); } this.aliviar(p);
     } finally { R.setRenderTarget(antes); R.autoClear = ac; }
   }
+  /** cuántas células de ancho */ get ancho(): number { return this.pata ? 58 : this.K.NX * .8; }
   /** cuántas células de largo */ get largo(): number { return this.K.NZ; }
   /** dentro de otra escena, con su cámara: `k` = metros por célula, `alto` = pixels de alto que abarca esa cámara */
   plantado(k: number, alto: (c: any) => number) { const U = this.U, p = this.p; U.uCorte.value = Math.max(0, Math.min(1, p.corte)); U.uMezcla.value = p.mezcla; U.uAlpha.value = p.alpha; U.uPorte.value = k; this.pts.onBeforeRender = (_r: any, _s: any, c: any) => { U.uAlto.value = alto(c); }; }

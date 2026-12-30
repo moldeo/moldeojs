@@ -250,6 +250,8 @@ export class moSalidaVR {
   mano(i: number): any { const z = this.manos[i].z; if (!z.visible) return null; const m = this.rig.matrixWorld; return { punta: z.punta.clone().applyMatrix4(m), muneca: z.muneca.clone().applyMatrix4(m), palma: z.palma.clone().transformDirection(m) }; }
   /** el rayo de cada mano en el mundo (null si ese control no está); `largo(i, metros)` lo estira hasta lo que toca */
   rayos(): any[] { return this.manos.map((h) => h.c.visible ? { de: new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld), hacia: new THREE.Vector3(0, 0, -1).transformDirection(h.c.matrixWorld) } : null); }
+  /** dónde está y cómo está girado el control de la mano `i`, en el mundo (null si no está) */
+  control(i: number): any { const c = this.manos[i].c; return c.visible ? c.matrixWorld.clone() : null; }
   /** un golpecito en el control de esa mano, si vibra */
   pulso(i: number) { for (const f of Array.from((this.sesion && this.sesion.inputSources) || []) as any[]) if ((f.handedness == "left") == (i == 1)) { const v = f.gamepad && f.gamepad.hapticActuators && f.gamepad.hapticActuators[0]; if (v && v.pulse) { const k = v.pulse(.5, 30); if (k && k.catch) k.catch(() => 0); } } }
   /** cuánta resolución se usa, de .5 a 1: la baja quien dibuja si el casco no llega (bosque3d-vivero.ts). Se pide por cuadro, sin cortar la sesión · `calculo` = milisegundos de procesador por cuadro: si son pocos y no llega, frena la placa */

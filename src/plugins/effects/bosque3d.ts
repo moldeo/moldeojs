@@ -823,9 +823,9 @@ export class moEffectBosque3d extends MO.moEffect {
   private nubePrep = 0;
   private nubesListas(): boolean { if (this.nubePrep > 3 || !this.cielo) return true; try { this.cielo.volumen.preparar(this.RM.m_Renderer, this.nubePrep++); } catch (e) { this.nubePrep = 9; } return this.nubePrep > 3; }
   private apuntar(vr: any) {
-    const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null];
+    const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null]; const mias = this.organo.manos(vr);
     vr.rayos().forEach((q: any, i: number) => {
-      if (this.lleva) return; if (!q || this.adentro.rayo(vr, i, q)) return; let m = .09, lejos = 3, dp = 1e9;
+      if (this.lleva) return; if (!q || this.adentro.rayo(vr, i, q) || mias[i]) return; let m = .09, lejos = 3, dp = 1e9;
       for (const s of this.carteles) {   // primero los nombres de piezas y raíces: son más chicos que un tronco
         const a = s.userData.accion; if (!s.visible || !a || !(a.ficha || a.flor)) continue; const l = s.position.distanceTo(q.de); if (l > dp) continue;
         v.copy(q.hacia).multiplyScalar(l).add(q.de).sub(s.position); if (Math.abs(v.y) < s.scale.y / 2 + l * .025 && Math.hypot(v.x, v.z) < s.scale.x / 2 + l * .015) { dp = l; this.piezaAp[i] = a; }
