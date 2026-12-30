@@ -239,6 +239,7 @@ export class BosqueVR {
     { const T = this.transito, f = T.fijo && !this.codigo.prendido && toca(T.ficha); if (f) { this.sobre[i] = { astro: T.fijo, parte: T.en(f.uv) }; vr.largo(i, f.distance, true); return true; } }   // los botones de la ficha: un día más, un día menos
     if (this.transito.fijo && !this.codigo.prendido && this.transito.apuntar(q.hacia) == this.transito.fijo) { this.sobre[i] = { astro: this.transito.fijo }; vr.largo(i, 12, true); return true; }   // con un planeta fijo, un animal que cruza no se lo roba
     const re = this.B.astros && this.B.astros.va; let m = .10, k: any = null; if (!re) for (const b of this.abejas) { const v = b.o.position.clone().sub(q.de), g = v.length() > LEJOS ? 9 : v.angleTo(q.hacia); if (g < Math.max(m, .16 / v.length())) { m = Math.min(m, g); k = b; } }
+    if (k && this.B.flores.length) { const fl = this.B.florEn(q); if (fl && fl.g < k.o.position.clone().sub(q.de).angleTo(q.hacia)) k = null; }   // el que ronda una flor no le tapa el comentario
     if (k) { this.sobre[i] = { abeja: k }; vr.largo(i, k.o.position.distanceTo(q.de), true); return true; }
     const cd = this.B.condor.malla; if (cd && cd.visible && !this.codigo.prendido && this.B.num("aguila", 0) > .5) { const v = cd.position.clone().sub(q.de); if (v.angleTo(q.hacia) < .07) { this.sobre[i] = { condor: true }; vr.largo(i, v.length(), true); return true; } }
     const as = this.codigo.prendido ? "" : this.transito.apuntar(q.hacia); if (as) { this.sobre[i] = { astro: as }; vr.largo(i, 12, true); return true; } return false;

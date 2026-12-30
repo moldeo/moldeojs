@@ -54,8 +54,29 @@ export function flor(semilla, petalos = 5) {
   for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, l = .16 + .12 * r(); pos.push(0, 0, .02, l * Math.cos(a), l * Math.sin(a), .22); }
   return { pos };
 }
+/** en qué anda lo comentado: 0 sin responder = capullo · 1 respondido o con tarea = flor · 2 resuelto = fruto */
+export function estadoDe(L) { return L.some((s) => !s.atendida && !s.resuelta) ? 0 : L.some((s) => !s.resuelta) ? 1 : 2; }
+export const COLOR = [[1, .38, .30], [1, .86, .36], [.92, .72, 1.35]], TINTA = ["#ffb3a4", "#ffe59a", "#d6c8ff"];
+export function comoVa(s) { return s.resuelta ? "Resuelto" : s.tarea ? "Ya tiene una tarea" : s.atendida ? "Respondido" : "Sin responder"; }
+/** la flor todavía cerrada: pétalos apretados hacia arriba y el cáliz */
+export function capullo(semilla) {
+  const r = azar(semilla), pos = [], raya = (n, f) => { let q = null; for (let i = 0; i <= n; i++) { const c = f(i / n); if (q) pos.push(...q, ...c); q = c; } };
+  for (let k = 0; k < 11; k++) { const a = (k / 10 - .5) * 2, w = .40 + .05 * r(); raya(16, (s) => [a * w * Math.sin(Math.PI * Math.pow(s, .72)) * (1 - .35 * s), -.42 + 1.30 * s, .1 * (1 - a * a)]); }
+  for (const a of [-1, -.4, .4, 1]) raya(8, (s) => [a * .46 * Math.sin(1.9 * s), -.46 + .55 * s * s, .15]);
+  return { pos };
+}
+/** del pie de la flor a la pieza que comenta */
+export function tallo(largo) { const pos = []; let q = null; for (let i = 0; i <= 12; i++) { const s = i / 12, c = [.22 * Math.sin(Math.PI * s), -.46 - (largo - .46) * s, 0]; if (q) pos.push(...q, ...c); q = c; } return pos; }
+/** el fruto: lo que queda cuando el comentario ya se resolvió */
+export function fruto(semilla) {
+  const r = azar(semilla), pos = [], raya = (n, f) => { let q = null; for (let i = 0; i <= n; i++) { const c = f(i / n); if (q) pos.push(...q, ...c); q = c; } }, R = .56 + .05 * r();
+  for (const k of [1, .72, .4, .08, -.4, -.72, -1]) raya(24, (s) => { const a = s * Math.PI; return [k * R * Math.sin(a), -.08 + R * Math.cos(a), .2 * (1 - k * k)]; });
+  for (const y of [-.5, 0, .5]) raya(16, (s) => { const x = (s - .5) * 2 * Math.sqrt(1 - y * y); return [x * R, -.08 + R * (y - .16 * (1 - x * x)), .2]; });
+  raya(6, (s) => [.10 * s, -.08 + R + .30 * s, 0]); for (const l of [-1, 1]) raya(12, (s) => [.10 + .42 * s, -.02 + R + .22 + .16 * s + l * .10 * Math.sin(Math.PI * s), 0]);
+  return { pos };
+}
 /** cuánto huele: gente distinta, respuesta y tarea; pierde la mitad cada 30 días. No cuenta mensajes ni largo */
-export function perfume(s, hoy) { const t = Date.parse(s.u || s.f); return (.6 + .5 * (s.gente || 1) + (s.atendida ? .4 : 0) + (s.tarea ? .8 : 0)) * Math.pow(.5, Math.max(0, hoy - (isNaN(t) ? hoy : t)) / MITAD); }
+export function perfume(s, hoy) { const t = Date.parse(s.u || s.f); return (.6 + .5 * (s.gente || 1) + (s.atendida ? .4 : 0) + (s.tarea ? .8 : 0)) * (s.resuelta ? .4 : 1) * Math.pow(.5, Math.max(0, hoy - (isNaN(t) ? hoy : t)) / MITAD); }
 
 /** la huella: por dónde anduvo ESTA persona en ESTE navegador. No sale de acá y se puede borrar */
 export class Huella {

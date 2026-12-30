@@ -20,7 +20,7 @@ import { dibujoDe } from "./bosque3d-dibujo";
 import { BosqueVR, materialesAbeja } from "./bosque3d-vr";
 import { OrganoBosque } from "./bosque3d-organo";
 import { Burbujas, gajo } from "./bosque3d-burbuja";
-import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosque3d-senderos";
+import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO, capullo, fruto, tallo, estadoDe, comoVa, COLOR, TINTA } from "./bosque3d-senderos";
 
 /**
  * bosque3d — «Entrar al Forest» (FCA 22-dic-2026): los proyectos de un autor como un bosque que se camina en primera persona.
@@ -94,6 +94,7 @@ const VD = `attribute vec3 c;attribute float salto;uniform float t,luz,ver;varyi
 const v2 = (n: number) => (n || 0).toFixed(1);
 /** con el cielo real no se dibuja nada opaco: ni aire, ni nubes, ni los dibujos de la noche */
 const SOLO_ASTROS: any = { planetas_tamano: 5, cielo: 1, realista: 0, nubes: 0, espiral: 0, hora: -1, tiempo: 0 };
+const TALLO = .72;   // la flor de una pieza se levanta sobre ella, con su tallo: encimadas no se sabía cuál era cuál (FCA, 30-dic)
 const ESPERA = (s: any) => s.atendida ? "Respondido" : "Espera respuesta";   // un ticket: de quién es la última palabra
 export class moEffectBosque3d extends MO.moEffect {
   RM: MO.moRenderManager; GL: MO.moGLManager; Scene: any;
@@ -404,25 +405,25 @@ export class moEffectBosque3d extends MO.moEffect {
       const G: any = {};
       for (const s of o.d.senales || []) {
         const pz = s.pieza !== undefined && o.A.ramas.find((x: any) => x.id == s.pieza), rz = s.raiz !== undefined && o.A.raices.find((x: any) => x.id == s.raiz), e = pz || rz, k = pz ? "p" + s.pieza : rz ? "r" + s.raiz : "x";
-        const y = e ? e.punta : [.5, o.A.brote ? .5 : 1.1, .5]; (G[k] = G[k] || { L: [], x: o.x + y[0], y: pz ? o.y + y[1] + .12 : Math.max(this.alto(o.x + y[0], o.z + y[2]) + .22, o.y + y[1]), z: o.z + y[2], tarea: !!rz, k: pz ? pz.k : -1, id: s.pieza }).L.push(s);
+        const y = e ? e.punta : [.5, o.A.brote ? .5 : 1.1, .5]; (G[k] = G[k] || { L: [], x: o.x + y[0], y: pz ? o.y + y[1] + .12 + TALLO : Math.max(this.alto(o.x + y[0], o.z + y[2]) + .22, o.y + y[1]), z: o.z + y[2], tarea: !!rz, k: pz ? pz.k : -1, id: s.pieza }).L.push(s);
       }
       const tk = Object.keys(G).filter((k) => G[k].tarea && G[k].L[0].ticket), ro = .95 + .11 * tk.length, rio = o.d.sitio && this.datos.rio && this.datos.rio.reduce((m: any, q: any) => Math.abs(q[1] - o.z) < Math.abs(m[1] - o.z) ? q : m), af = rio ? (o.x < rio[0] ? -1 : 1) : 0;
       // los tickets: al borde del río, en dos filas hacia afuera (que no se mezclen con los del vecino); si no hay río, en ronda
       tk.forEach((k, i) => { const q = G[k], a = (i + .5) / tk.length * Math.PI * 2; q.x = o.x + (af ? af * (.85 + .62 * Math.floor(i / 2)) : Math.sin(a) * ro); q.z = o.z + (af ? (i % 2 ? .33 : -.33) : Math.cos(a) * ro); q.y = this.alto(q.x, q.z) + .3; });
       Object.keys(G).forEach((k, i) => {
-        const q = G[k], L: any[] = q.L, sin = L.filter((s) => !s.atendida).length, hu = Math.min(1, L.reduce((a, s) => a + perfume(s, hoy), 0) / 4), largo = L.reduce((a, s) => a + (s.largo || 60), 0);
-        const tam = (q.tarea ? .13 : .20) + .16 * Math.min(1, Math.log(1 + largo / 60) / 3), c = q.tarea && !L[0].ticket ? [1, .66, .28] : sin ? [1, .38, .30] : [1, .86, .36], u = { c: { value: new THREE.Vector3(c[0], c[1], c[2]) }, f: { value: (o.d.semilla * .37 + i * .29) % 1 } };
+        const q = G[k], L: any[] = q.L, sin = L.filter((s) => !s.atendida && !s.resuelta).length, est = estadoDe(L), hu = Math.min(1, L.reduce((a, s) => a + perfume(s, hoy), 0) / 4), largo = L.reduce((a, s) => a + (s.largo || 60), 0);
+        const tam = (q.tarea ? .13 : .20) + .16 * Math.min(1, Math.log(1 + largo / 60) / 3), c = q.tarea && !L[0].ticket ? [1, .66, .28] : COLOR[est], u = { c: { value: new THREE.Vector3(c[0], c[1], c[2]) }, f: { value: (o.d.semilla * .37 + i * .29) % 1 } };
         const mf = this.mat(VF, FH, 0), ma = this.mat(VA, FP, 0); Object.assign(mf.uniforms, u); Object.assign(ma.uniforms, u);
-        const F: any = new THREE.LineSegments(this.geo({ position: [flor(o.d.semilla * 7 + i, q.tarea ? 4 : 5).pos, 3] }), mf), n = Math.round(6 + 34 * hu), r = azar(o.d.semilla + i * 91), P: number[] = [], K: number[] = [];
+        const F: any = new THREE.LineSegments(this.geo({ position: [(q.tarea ? flor(o.d.semilla * 7 + i, 4) : [capullo, flor, fruto][est](o.d.semilla * 7 + i)).pos.concat(q.k < 0 ? [] : tallo(TALLO / (this.plantado ? tam * .7 : tam))), 3] }), mf), n = Math.round(6 + 34 * hu), r = azar(o.d.semilla + i * 91), P: number[] = [], K: number[] = [];
         for (let j = 0; j < n; j++) { P.push((r() - .5) * .5, (r() - .5) * .3, (r() - .5) * .5); K.push(r()); }
         const N: any = new THREE.Points(this.geo({ position: [P, 3], f: [K, 1] }), ma); F.position.set(q.x, q.y, q.z); N.position.copy(F.position); F.scale.setScalar(this.plantado ? tam * .7 : tam); F.renderOrder = N.renderOrder = 7; F.frustumCulled = N.frustumCulled = false; this.bosque.add(F); this.bosque.add(N);
         const nc = this.num("hojas_comentario", 1) > .5 && !q.tarea ? L.reduce((a, s) => a + (s.t == "comentario" ? 1 + (s.resp || []).length : 0), 0) : 0, H: any = nc ? gajo(nc, this.un.t) : null; if (H) F.add(H);   // cada comentario y cada respuesta, una hoja
-        const fl = { o, L, sin, k: q.k, id: q.id, tarea: q.tarea, ticket: q.tarea && !!L[0].ticket, F, N, H, hu, punta: F.position }; this.flores.push(fl);
-        this.cartel(this.resumen(fl), sin ? "#ffb3a4" : "#ffe59a", .13, q.x, q.y - tam - .20, q.z, 11, { flor: fl }); const cu = this.carteles[this.carteles.length - 1]; cu.userData.abeja = true; if (!q.tarea) { cu.userData.o = o; cu.userData.p0 = cu.position.clone(); cu.userData.flor0 = F.position.clone(); }
+        const fl: any = { o, L, sin, est, tam, k: q.k, id: q.id, tarea: q.tarea, ticket: q.tarea && !!L[0].ticket, F, N, H, hu, punta: F.position }; this.flores.push(fl);
+        this.cartel(this.resumen(fl), TINTA[est], .13, q.x, q.k < 0 ? q.y - tam - .20 : q.y + tam + .16, q.z, 11, { flor: fl }); const cu = this.carteles[this.carteles.length - 1]; cu.userData.abeja = true; fl.accion = cu.userData.accion; if (!q.tarea) { cu.userData.o = o; cu.userData.p0 = cu.position.clone(); cu.userData.flor0 = F.position.clone(); }
       });
     }
   }
-  private resumen(f: any): string { const n = f.L.length; if (!f.tarea && n == 1) return f.sin ? "1 comentario sin responder" : "1 comentario respondido"; return f.tarea ? (f.L[0].ticket ? "ticket: " : "tarea: ") + (f.L[0].n.length > 30 ? f.L[0].n.slice(0, 28).trim() + "…" : f.L[0].n) : n + (n == 1 ? " comentario" : " comentarios") + (f.sin ? " · " + f.sin + " sin responder" : ""); }
+  private resumen(f: any): string { const n = f.L.length; const re = f.L.filter((s: any) => s.resuelta).length; if (!f.tarea && n == 1) return "Comentario · " + comoVa(f.L[0]).toLowerCase(); return f.tarea ? (f.L[0].ticket ? "ticket: " : "tarea: ") + (f.L[0].n.length > 30 ? f.L[0].n.slice(0, 28).trim() + "…" : f.L[0].n) : n + (n == 1 ? " comentario" : " comentarios") + (f.sin ? " · " + f.sin + " sin responder" : "") + (re == n ? " resueltos" : re ? " · " + re + (re == 1 ? " resuelto" : " resueltos") : ""); }
   /** los nombres, las flores y las puntas de las ramas van con el viento */
   private mecer() {
     const k = this.un.viento.value = Math.max(0, Math.min(2, this.num("viento", .35) + this.oye.viento)), t = this.un.t.value, sopla = this.fractal() ? brisa : soplo;
@@ -447,7 +448,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private pend: any = null;
   pendientes(): any[] {
     if (this.pend && this.pend.D === this.datos && this.pend.F === this.flores && this.pend.n == this.flores.length) return this.pend.L; const D = this.datos || {};
-    const L = this.flores.reduce((a: any[], f: any) => a.concat(f.L.map((s: any) => ({ s, f }))), []).concat((D.sueltas || []).map((s: any) => ({ s, f: null })));
+    const L = this.flores.reduce((a: any[], f: any) => a.concat(f.L.map((s: any) => ({ s, f }))), []).concat((D.sueltas || []).map((s: any) => ({ s, f: null }))).filter((x: any) => !x.s.resuelta);
     L.sort((x: any, y: any) => (x.s.atendida ? 1 : 0) - (y.s.atendida ? 1 : 0) || (x.s.t == "tarea" ? 1 : 0) - (y.s.t == "tarea" ? 1 : 0) || (y.s.u || y.s.f || "").localeCompare(x.s.u || x.s.f || ""));
     this.pend = { D: this.datos, F: this.flores, n: this.flores.length, L }; return L;
   }
@@ -508,7 +509,7 @@ export class moEffectBosque3d extends MO.moEffect {
         const e = add(m.k == "video" ? "video" : "audio", "", "display:block;width:100%;margin:8px 0;border-radius:8px" + borde); e.controls = true; e.preload = m.k == "video" ? "metadata" : "none"; e.setAttribute("playsinline", ""); e.setAttribute("aria-label", (m.k == "video" ? "Video" : "Audio") + " del comentario"); e.src = m.url; if (m.x && q.texto) add("p", "«" + m.x + "»", "margin:4px 0;overflow-wrap:anywhere" + borde);
       } };
       add("p", this.dicho(s), "margin:14px 0 2px;color:#f1fbf8;font-size:15px;overflow-wrap:anywhere;white-space:pre-line"); add("p", [s.q, fecha(s.f), s.donde].filter((x) => x).join(" · "), gris); if (s.cita) add("p", s.cita, gris); ver(s, "");
-      for (const r of s.resp || []) { add("p", r.q + ": " + this.dicho(r), "margin:6px 0 6px 14px;overflow-wrap:anywhere"); ver(r, ";margin-left:14px;width:calc(100% - 14px)"); } add("p", s.atendida ? (s.tarea ? "Ya tiene una tarea" : "Respondido") : "Sin responder", "margin:4px 0;color:" + (s.atendida ? "#e8f7c8" : "#ffb3a4"));
+      for (const r of s.resp || []) { add("p", r.q + ": " + this.dicho(r), "margin:6px 0 6px 14px;overflow-wrap:anywhere"); ver(r, ";margin-left:14px;width:calc(100% - 14px)"); } add("p", comoVa(s), "margin:4px 0;color:" + TINTA[estadoDe([s])]);
     }
     const pant = !f.o && /^\/[^\/<\\][^<\\]*$/.test(s0.n || ""), u = s0.pieza !== undefined ? this.urlPieza({ id: s0.pieza }) : pant ? s0.n : /^\/my\/tasks\/\d+$/.test(s0.url || "") ? s0.url : ""; if (u) { const l = add("a", pant ? "Abrir esa pantalla" : s0.url ? "Abrir la tarea" : "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u; l.target = "_blank"; l.rel = "noopener"; }
     document.body.appendChild(p); this.panel = p;
@@ -558,7 +559,7 @@ export class moEffectBosque3d extends MO.moEffect {
     } else if (this.ficha3d || this.apuntado[0] || this.apuntado[1] || this.piezaAp[0] || this.piezaAp[1]) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.cerrar3D(); }
     const ver = this.num("etiquetas", 1) > .5;
     const ido = this.lleva && this.lleva.o; if (this.bosque && this.plantado) for (const l of this.bosque.children) if (l.userData.sube) l.visible = l.userData.sube != ido; for (const d of this.dib) if (d.l) d.l.visible = !(ido && d.a.de == ido.d);   // mientras se lo lleva se ve el árbol y el aro; sus nombres y obras vuelven al soltarlo
-    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && !(u.accion && u.accion.nace < .5) && !(ido && (u.o == ido || u.accion && (u.accion.ir == ido || u.accion.de == ido.d))) && d < u.max && (u.abeja ? this.mi > .5 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
+    for (const s of this.carteles) { const d = s.position.distanceTo(this.pos), u = s.userData; s.visible = ver && !(u.accion && u.accion.nace < .5) && !(ido && (u.o == ido || u.accion && (u.accion.ir == ido || u.accion.de == ido.d))) && d < u.max && (u.abeja ? this.mi > .5 || d < 2.2 && !u.accion.flor.tarea || this.piezaAp.indexOf(u.accion) >= 0 : !(this.mi > .5 && u.accion && u.accion.ficha)); if (s.visible) { const k = u.alto * Math.max(1, d / 6); const ir = u.accion && u.accion.ir, ap = ir ? u.max == 60 && this.apuntado.indexOf(ir) >= 0 : !!u.accion && this.piezaAp.indexOf(u.accion) >= 0; s.scale.set(k * u.ar * (ap ? 1.6 : 1), k * (ap ? 1.6 : 1), 1); s.material.opacity = Math.min(1, (u.max - d) / (u.max * .25)) * Math.min(1, a); } }
     this.viv.follaje = this.num("follaje", 1); this.viv.porCiclos = Math.max(0, Math.min(1, this.num("crece_ciclos", 1))); Follaje.talla = Math.max(.3, Math.min(2.5, this.num("hojas_talla", 1))); (this.escena.entorno as any).rugosa = Math.max(0, Math.min(3, this.num("rugosidad", 1)));   /* multiplica la de cada especie */
     this.viv.todos = Math.max(0, Math.min(1, this.num("follaje_todos", 0))); this.viv.tope = this.num("hojas_total", 24000); this.viv.pideSombra = this.ajuste.sombras > 0 ? this.ajuste.sombras : 0; this.viv.lee = this.adentro.leyendo; this.viv.aliviar(dt, (window as any).moSalidaVR, this.aguila.llena); this.viv.cuadro(dt, this.aguila.mirador(this.cam)); this.ordenarCarteles(w, h); if (this.viva && !this.viva.abierta && this.viva.w != this.ancho()) this.apagar(); this.injertar(dt, now); this.dibujar(dt, now);
     this.organo.cuadro(R, dt);
@@ -572,8 +573,8 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   /** caja en pantalla de cada nombre visible; si dos se pisan queda el más cercano */
   private ordenarCarteles(w: number, h: number) {
-    this.tam = { w, h }; const v = new THREE.Vector3(), foco = h / 2 / Math.tan(this.cam.fov * Math.PI / 360), puestos: any[] = [];
-    const vis = this.carteles.filter((s) => { s.userData.caja = null; return s.visible; }).map((s) => ({ s, d: s.position.distanceTo(this.pos) })).sort((a, b) => a.d - b.d);
+    this.tam = { w, h }; const v = new THREE.Vector3(), foco = h / 2 / Math.tan(this.cam.fov * Math.PI / 360), puestos: any[] = [], u0 = (s: any) => s.userData.abeja && this.piezaAp.indexOf(s.userData.accion) >= 0;   // lo señalado no lo tapa otro nombre
+    const vis = this.carteles.filter((s) => { s.userData.caja = null; return s.visible; }).map((s) => ({ s, d: u0(s) ? 0 : s.position.distanceTo(this.pos) })).sort((a, b) => a.d - b.d);
     for (const { s } of vis) {
       v.copy(s.position).applyMatrix4(this.cam.matrixWorldInverse); const z = -v.z; if (z < .2) { s.visible = false; continue; }
       const c = { x: w / 2 + v.x / z * foco, y: h / 2 - v.y / z * foco, a: s.scale.x / 2 * foco / z, b: s.scale.y / 2 * foco / z };
@@ -585,6 +586,9 @@ export class moEffectBosque3d extends MO.moEffect {
     if (this.aguila.tapa > .5) return;   // en el planeta se tocan los nombres de las islas
     const s = this.carteles.find((c) => { const k = c.visible && c.userData.caja; return k && Math.abs(k.x - x) < k.a + 6 && Math.abs(k.y - y) < Math.max(k.b, 14) + 4; });
     if (!s && this.viva && this.viva.malla) { const q = this.viva.a.punta.clone().project(this.cam), k = this.tam.h / 2 / Math.tan(this.cam.fov * Math.PI / 360) / this.viva.a.punta.distanceTo(this.pos); if (q.z < 1 && Math.abs((q.x + 1) / 2 * this.tam.w - x) < .7 * k && Math.abs((1 - q.y) / 2 * this.tam.h - y) < .45 * k) { this.verObra(this.viva.a); return; } }
+    if (!s) { const v = new THREE.Vector3(), foco = this.tam.h / 2 / Math.tan(this.cam.fov * Math.PI / 360); let de = 1e9, fl: any = null;
+      for (const f of this.flores) { if (!f.F.visible) continue; const l = f.F.position.distanceTo(this.pos); v.copy(f.F.position).project(this.cam); if (v.z < 1 && l < Math.min(de, 14) && Math.hypot((v.x + 1) / 2 * this.tam.w - x, (1 - v.y) / 2 * this.tam.h - y) < Math.max(14, f.F.scale.x * foco / l)) { de = l; fl = f; } }
+      if (fl) { this.abrirSenales(fl); return; } }
     if (!s || !s.userData.accion) { this.cerrar(); return; }
     const a = s.userData.accion; if (a.flor) this.abrirSenales(a.flor); else if (a.ir) { this.caminoA(a.ir); this.ir(a.ir); } else if (!a.raiz && this.urlObra(a.ficha)) this.verObra(a); else this.abrir(a);
   }
@@ -849,6 +853,13 @@ export class moEffectBosque3d extends MO.moEffect {
     if (this.nChicos > 2 && this.chicos) { this.Scene.remove(this.chicos); this.chicos.children.forEach((x: any) => { x.geometry.dispose(); if (x.material.map) x.material.map.dispose(); x.material.dispose(); }); this.chicos = null; } return this.nChicos > 2;
   }
   private nubesListas(): boolean { if (this.nubePrep > 3 || !this.cielo) return true; try { this.cielo.volumen.preparar(this.RM.m_Renderer, this.nubePrep++); } catch (e) { this.nubePrep = 9; } return this.nubePrep > 3; }
+  /** la flor que toca este rayo: { f, l = a cuánto, g = a qué ángulo del centro } */
+  public florEn(q: any): any {
+    const v = new THREE.Vector3(); let r: any = null; for (const f of this.flores) {
+      if (!f.F.visible || !f.accion) continue; const l = f.F.position.distanceTo(q.de); if (l > 14 || r && l > r.l) continue;
+      const d = v.copy(q.hacia).multiplyScalar(l).add(q.de).sub(f.F.position).length(); if (d < f.F.scale.x * .9 + l * .015) r = { f, l, g: d / l };
+    } return r;
+  }
   private apuntar(vr: any) {
     const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null]; const mias = this.organo.manos(vr);
     vr.rayos().forEach((q: any, i: number) => {
@@ -857,6 +868,7 @@ export class moEffectBosque3d extends MO.moEffect {
         const a = s.userData.accion; if (!s.visible || !a || !(a.ficha || a.flor)) continue; const l = s.position.distanceTo(q.de); if (l > dp) continue;
         v.copy(q.hacia).multiplyScalar(l).add(q.de).sub(s.position); if (Math.abs(v.y) < s.scale.y / 2 + l * .025 && Math.hypot(v.x, v.z) < s.scale.x / 2 + l * .015) { dp = l; this.piezaAp[i] = a; }
       }
+      const fl = this.florEn(q); if (fl) { dp = fl.l; this.piezaAp[i] = fl.f.accion; }   // y la flor misma, en cualquier mirada: es más chica que un nombre, así que le gana
       if (this.piezaAp[i]) { vr.largo(i, dp, true); return; }
       for (const o of this.T) { if (!o.A) continue; for (let k = 0; k <= 24; k++) { v.set(o.x, o.y + o.A.alto * k / 24, o.z).sub(q.de); const l = v.length(), g = v.angleTo(q.hacia); if (g < m) { m = g; this.apuntado[i] = o; lejos = l; } } }
       vr.largo(i, lejos, !!this.apuntado[i]);
@@ -883,7 +895,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (S) {   // mirada abeja: lo comentado, con sus respuestas (las 3 últimas conversaciones)
       poner((S.tarea ? S.L[0].ticket ? "Ticket de " : "Tarea de " : S.L[0].pieza ? "Pieza de " : "Proyecto ") + S.o.d.nombre, "400 34" + F, "#a9c6c2", 52);
       for (const s of S.L.slice(-3)) { if (s.t == "tarea") { poner(s.ticket ? ESPERA(s) : s.atendida ? "Asignada" : "Sin asignar", "400 34" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 52); continue; }
-        poner(this.dicho(s), "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of (s.resp || []).slice(-2)) poner(q.q + ": " + this.dicho(q), "400 34" + F, "#d6efe9", 46, 4); poner(s.atendida ? "Respondido" : "Sin responder", "600 32" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 60); }
+        poner(this.dicho(s), "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of (s.resp || []).slice(-2)) poner(q.q + ": " + this.dicho(q), "400 34" + F, "#d6efe9", 46, 4); poner(comoVa(s), "600 32" + F, TINTA[estadoDe([s])], 60); }
     } else poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);
     if (!a.raiz && !S) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); }
     const tex = rotulo(cv);
@@ -896,7 +908,11 @@ export class moEffectBosque3d extends MO.moEffect {
     };
     pintar(null, obra ? "Cargando la obra… · " : "");
     const de = this.cam.position, q = a.punta || S && S.punta || new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion).add(de), dx = q.x - de.x, dz = q.z - de.z, l = Math.hypot(dx, dz) || 1;
-    o.position.set(de.x + dx / l * 1.4, Math.max(this.alto(de.x, de.z) + .7, de.y - (obra ? .4 : .05)), de.z + dz / l * 1.4); o.rotation.y = Math.atan2(-dx, -dz); this.Scene.add(o); const f: any = this.ficha3d = { a, o, obra, p: null, pintar, vineta: false }; if (obra) this.elegidaT = 0;
+    o.position.set(de.x + dx / l * 1.4, Math.max(this.alto(de.x, de.z) + .7, de.y - (obra ? .4 : .05)), de.z + dz / l * 1.4); o.rotation.y = Math.atan2(-dx, -dz);
+    if (S && S.F) {   // el comentario se lee hacia donde está su flor: si está arriba, no hay que bajar la cabeza
+      const q = S.F.position, e = Math.max(-.2, Math.min(.75, Math.atan2(q.y - de.y, Math.hypot(q.x - de.x, q.z - de.z)) - .12)); if (e > .1) { o.position.set(de.x + dx / l * 1.4 * Math.cos(e), de.y + 1.4 * Math.sin(e), de.z + dz / l * 1.4 * Math.cos(e)); o.rotation.order = "YXZ"; o.rotation.x = e; }
+    }
+    this.Scene.add(o); const f: any = this.ficha3d = { a, o, obra, p: null, pintar, vineta: false }; if (obra) this.elegidaT = 0;
     if (x.vineta && !obra) { let u: URL; try { u = new URL(x.vineta, window.location.href); } catch (e) { return; } if (u.origin != window.location.origin) return; const im = new Image(); im.onload = () => { if (this.ficha3d == f && im.naturalWidth) { pintar(im, ""); f.vineta = true; } }; im.src = u.href; }
   }
   /** fuera del modo Edit, sobre el lienzo y sólo si se está dibujando */
