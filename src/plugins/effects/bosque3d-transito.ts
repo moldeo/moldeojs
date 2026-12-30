@@ -43,6 +43,7 @@ attribute vec3 donde, color; attribute float fuerte; uniform float uEsp; varying
 void main() { u = uv * 2.0 - 1.0; vec3 X = normalize(cross(donde, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0)), Y = cross(X, donde), d = normalize(donde + (X * u.x + Y * u.y) * 0.021 * (1.0 + 0.25 * fuerte)); arriba = max(uEsp, smoothstep(-0.02, 0.05, donde.y)); c = color * (0.55 + 0.45 * fuerte); vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99995, q.w); }`;
 const MARCA_FS = `precision highp float; uniform float uVer; varying vec2 u; varying vec3 c; varying float arriba;
 void main() { float r = length(u), pata = exp(-pow(min(abs(u.x), abs(u.y)) * 26.0, 2.0)) * smoothstep(0.56, 0.64, r) * smoothstep(0.99, 0.93, r); gl_FragColor = vec4(c * pata * arriba * uVer, 1.0); }`;
+export const deMarca = (U: any) => new THREE.ShaderMaterial({ vertexShader: MARCA_VS, fragmentShader: MARCA_FS, uniforms: U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
 const TOPEM = 12;
 export class Transito {
   marcas: any;
@@ -54,7 +55,7 @@ export class Transito {
     for (let a = 0; a < MAXARCOS; a++) for (let i = 0; i < TRAMOS; i++) { const o = (a * (TRAMOS + 1) + i) * 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } g.setIndex(I);
     this.U = { t: B.un.t, uVer: { value: 0 }, uEsp: ESPACIO }; this.arcos = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: ARCO_VS, fragmentShader: ARCO_FS, uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.arcos.frustumCulled = false; this.arcos.renderOrder = -57; this.arcos.visible = false; this.arcos.name = "aspectos"; this.signos = new Signos(B.un);
     { const g = new THREE.BufferGeometry(), I: number[] = [], V = new Float32Array(TOPEM * 8); for (let i = 0; i < TOPEM; i++) { V.set([0, 0, 1, 0, 0, 1, 1, 1], i * 8); const o = i * 4; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } for (const [k, w] of [["position", 3], ["donde", 3], ["color", 3], ["fuerte", 1]] as any[]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(TOPEM * 4 * w), w)); g.setAttribute("uv", new THREE.BufferAttribute(V, 2)); g.setIndex(I);
-      this.marcas = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: MARCA_VS, fragmentShader: MARCA_FS, uniforms: this.UM = { uVer: { value: 0 }, uEsp: ESPACIO }, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.marcas.frustumCulled = false; this.marcas.renderOrder = -57.5; this.marcas.visible = false; this.marcas.name = "marcas"; }
+      this.marcas = new THREE.Mesh(g, deMarca(this.UM = { uVer: { value: 0 }, uEsp: ESPACIO })); this.marcas.frustumCulled = false; this.marcas.renderOrder = -57.5; this.marcas.visible = false; this.marcas.name = "marcas"; }
   }
   /** en el realista de día los planetas no se ven, y lo que no se ve no se señala; salvo con la regla puesta, que dice dónde está cada uno */
   private seVe(n: string, d: number[]): boolean { const C = this.B.cielo; return !!C && C.malla.visible && C.ver > .3 && !!d && (d[1] > -.01 || ESPACIO.value > .5) && (n == "sol" || n == "luna" || this.B.num("planetas", 1) > .05 && (C.dibujados() > .12 || this.ve > .25)); }

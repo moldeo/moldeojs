@@ -1,4 +1,4 @@
-import { estrellas } from "./bosque3d-sol"; import { CieloReal } from "./bosque3d-real";
+import { estrellas } from "./bosque3d-sol"; import { CieloReal, deEstrella } from "./bosque3d-real"; import { deMarca } from "./bosque3d-transito"; import { ESPACIO } from "./bosque3d-planetas";
 import { Cielo } from "./bosque3d-cielo";
 import { moEscena, SOPLO } from "../../app/mo-escena";
 import { Vivero } from "./bosque3d-vivero";
@@ -11,13 +11,13 @@ import { Relieve } from "./bosque3d-relieve";
 import { Aguila, comba } from "./bosque3d-aguila"; import { Vuelo } from "./bosque3d-vuelo";
 import * as MO from "moldeojs";
 import * as THREE from "three";
-import { rotulo, deRotulo } from "./bosque3d-rotulo"; import { Nave } from "./bosque3d-nave";
+import { rotulo, deRotulo } from "./bosque3d-rotulo"; import { Nave, materialesNave } from "./bosque3d-nave";
 import { moCacheBust } from "../../app/mo-cache-bust";
 import { arbol, colonia, sembrar, escalar, azar, ESPECIE } from "./bosque3d-arbol";
 import { MEMO, pfGenealogia } from "./particlesfractalgpu";
 import { MemoriaViva } from "./memoria-viva";
 import { dibujoDe } from "./bosque3d-dibujo";
-import { BosqueVR } from "./bosque3d-vr";
+import { BosqueVR, materialesAbeja } from "./bosque3d-vr";
 import { OrganoBosque } from "./bosque3d-organo";
 import { Burbujas, gajo } from "./bosque3d-burbuja";
 import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO } from "./bosque3d-senderos";
@@ -830,13 +830,14 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   /** qué árbol señala cada mano: el tronco más cercano al rayo, con un margen de unos 5° */
   private nubePrep = 0;
-  /** los materiales simples del casco (rayos, discos, letreros, aviso de comentar): se dibujan un cuadro, diminutos, mientras se espera, para que no se compilen en plena sesión */
+  /** los materiales simples del casco (rayos, discos, letreros, aviso de comentar): y los de la nave, las abejas y el cielo real: pasan una vez, vacíos, mientras se espera, para que no se compilen en plena sesión */
   private chicos: any = null; private nChicos = 0;
   private chicosListos(): boolean {
     if (this.nChicos > 2) return true; if (this.nChicos++ == 0) {
       const M = THREE, D = M.DoubleSide, map = new M.DataTexture(new Uint8Array(4), 1, 1, M.RGBAFormat), t = { transparent: true, opacity: 0, depthWrite: false }, g = this.chicos = new M.Group(), G = new M.PlaneBufferGeometry(1, 1), l = new M.BufferGeometry(); map.needsUpdate = true;
       l.setAttribute("position", new M.BufferAttribute(new Float32Array(6), 3)); l.setAttribute("color", new M.BufferAttribute(new Float32Array(6), 3));
       for (const m of [new M.MeshBasicMaterial(t), new M.MeshBasicMaterial(Object.assign({ side: D }, t)), new M.MeshBasicMaterial(Object.assign({ side: D, map }, t)), deRotulo(new M.MeshBasicMaterial(Object.assign({ side: D, map }, t)))]) g.add(new M.Mesh(G, m)); for (const m of [new M.LineBasicMaterial(t), new M.LineBasicMaterial(Object.assign({ vertexColors: M.VertexColors as any }, t))]) g.add(new M.Line(l, m));
+      const cielo = { uEsp: ESPACIO, uVer: { value: 0 } }, [hilo, punta] = materialesAbeja(this.un.px); for (const m of materialesNave().concat(deMarca(cielo))) g.add(new M.Mesh(G, m)); g.add(new M.LineSegments(l, hilo)); for (const m of [punta, deEstrella(cielo)]) g.add(new M.Points(l, m)); G.setDrawRange(0, 0); l.setDrawRange(0, 0);   // se preparan y no se dibuja nada
       for (const x of g.children) x.frustumCulled = false; g.scale.setScalar(1e-4); g.position.set(0, -50, 0); this.Scene.add(g); return false;
     }
     if (this.nChicos > 2 && this.chicos) { this.Scene.remove(this.chicos); this.chicos.children.forEach((x: any) => { x.geometry.dispose(); if (x.material.map) x.material.map.dispose(); x.material.dispose(); }); this.chicos = null; } return this.nChicos > 2;

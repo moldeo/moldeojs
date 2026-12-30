@@ -135,6 +135,9 @@ class Aro {
 const AV = `attribute vec3 nube,c;attribute float ala,ge,f;uniform float t,forma,bate,tarde,luz,px;varying vec3 v;void main(){float a=t*.7+f*6.28;vec3 n=nube+.07*vec3(sin(a*2.+f*9.),cos(a*1.7+f*23.),sin(a*1.3+f*41.));vec3 q=position;float w=sign(ala)*(bate+tarde*abs(q.x)),s=sin(w),k=cos(w);if(ala!=0.)q=vec3(q.x*k-(q.y-.03)*s,.03+q.x*s+(q.y-.03)*k,q.z);float m=clamp(forma*1.5-ge*.5,0.,1.);vec4 e=modelViewMatrix*vec4(mix(n,q,m*m*(3.-2.*m)),1.);v=c*luz*(.55+.45*sin(t*3.+f*30.))*(ES)*clamp(1.7/-e.z,.07,1.);gl_PointSize=clamp(px*9./-e.z,1.5,7.);gl_Position=projectionMatrix*e;}`;
 const AF = `varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}`;
 const AP = `varying vec3 v;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(v*(1.-smoothstep(.3,1.,r)),1.);}`;
+const deAbeja = (U: any, fs: string, es: string) => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: AV.replace("ES", es), fragmentShader: fs });
+/** uno de cada, para compilarlos antes de entrar */
+export const materialesAbeja = (px: any) => [AF, AP].map((fs, i) => deAbeja({ t: { value: 0 }, forma: { value: 0 }, bate: { value: 0 }, tarde: { value: 0 }, luz: { value: 0 }, px }, fs, i ? "1.1-.45*forma" : ".30+.45*forma"));
 export class BosqueVR {
   private G: any = new THREE.Group(); private mesa = new Fila(.30, true); private pie = new Fila(.80, true); private bajo = new Fila(.55, true); private enj: any = new THREE.Group(); private arriba = new Fila(.80); private foto: any = null; private marco: any = null; private abejas: any[] = []; private rot: any = null;
   private rumbo: number = null; private sobre: any[] = [null, null]; private pagina: any = null; private consulta = 0;
@@ -485,8 +488,8 @@ export class BosqueVR {
     for (const o of B.T) for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) { const a = B.flores.filter((f: any) => f.o == o && DE(f) == e).reduce((s: number, f: any) => s + .4 + 2.2 * f.hu, 0); for (let i = 0; i < Math.min(e == "abeja" ? 4 : 2, Math.ceil(a * c)); i++) Q.push({ e, de: o, rad: .9 + r() * 1.3, y: Math.max(3, o.A.alto * (.7 + .35 * r())) }); }
     if (B.plantado) for (const q of Q) { q.y = Math.min(q.y, (B.T[0] ? B.T[0].c.techo : 2.4) - .5) - .5 * r(); q.rad *= .5; }   // en el cuarto vuelan debajo del techo
     for (const q of Q.slice(0, 24)) {
-      const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, tarde: { value: 0 }, luz: { value: 1 }, px: B.un.px }, mat = (fs: string, es: string) => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: AV.replace("ES", es), fragmentShader: fs });
-      const M = this.moldes[q.e] = this.moldes[q.e] || animal(q.e, ap, ge), o: any = new THREE.Group(), h = new THREE.LineSegments(M.hilos, mat(AF, ".30+.45*forma")), u = new THREE.Points(M.puntas, mat(AP, "1.1-.45*forma")); h.frustumCulled = u.frustumCulled = false; h.renderOrder = u.renderOrder = 16; o.add(h); o.add(u); this.enj.add(o);
+      const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, tarde: { value: 0 }, luz: { value: 1 }, px: B.un.px };
+      const M = this.moldes[q.e] = this.moldes[q.e] || animal(q.e, ap, ge), o: any = new THREE.Group(), h = new THREE.LineSegments(M.hilos, deAbeja(U, AF, ".30+.45*forma")), u = new THREE.Points(M.puntas, deAbeja(U, AP, "1.1-.45*forma")); h.frustumCulled = u.frustumCulled = false; h.renderOrder = u.renderOrder = 16; o.add(h); o.add(u); this.enj.add(o);
       const i = this.abejas.length; this.abejas.push({ o, U, e: q.e, M, de: q.de, a: i * 2.4 + r() * .5, rad: q.rad, y: q.y, w: (.16 + r() * .14) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, fo: .4, x: q.de ? q.de.x : p.x, z: q.de ? q.de.z : p.z, t: 0 });
     }
   }

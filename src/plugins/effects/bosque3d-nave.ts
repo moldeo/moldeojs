@@ -20,7 +20,10 @@ const ANTES_FS = `precision highp float; varying vec3 l; varying vec3 o; uniform
 float c2(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 void main() { vec2 a = o.xz, d = (l.xz - a) * 1.03; for (int i = 0; i < ${PAREDES}; i++) { if (float(i) >= uN) break; vec2 p = uM[i].xy, e = uM[i].zw - p, q = p - a; float k = c2(d, e); if (abs(k) < 1e-6) continue; float t = c2(q, e) / k, u = c2(q, d) / k; if (t > 0.0 && t < 1.0 && u > -0.02 && u < 1.02) discard; } gl_FragColor = vec4(0.0); }`;
 const MARCO = `precision highp float; varying vec3 w; varying float s; void main() { float a = abs(s), luz = 1.0 - smoothstep(0.0, 0.22, a); gl_FragColor = vec4(mix(vec3(0.045, 0.065, 0.072) * (1.3 - a), vec3(0.42, 0.86, 0.80), luz * 0.75), 1.0); }`;
-const ANCHO = .022;
+const ANCHO = .022, SOBRE: any = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
+const deNave = (fs: string, bias: string, mezcla: any) => new THREE.ShaderMaterial({ vertexShader: VS.replace("BIAS", bias), fragmentShader: fs, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true, ...mezcla }), deAntes = (W: any[], n: number) => new THREE.ShaderMaterial({ vertexShader: ANTES_VS, fragmentShader: ANTES_FS, uniforms: { uM: { value: W }, uN: { value: n } }, side: THREE.DoubleSide, colorWrite: false, depthTest: true, depthWrite: true });
+/** uno de cada, para compilarlos antes de entrar */
+export const materialesNave = () => [deNave(VIDRIO, "0.0", SOBRE), deNave(MARCO, "0.00002", { blending: THREE.NoBlending }), deNave(HUECO, "0.00001", { blending: THREE.NoBlending }), deAntes(Array.from({ length: PAREDES }, () => new THREE.Vector4()), 0)];
 export class Nave {
   va = false; private G: any = null; private L: any[] = []; private clave = "";
   /** LA CASA ES UNA SOLA NAVE (FCA #273: «no tiene noción de el departamento completo como nave»): donde hay una puerta o una ventana, el vidrio de la pared se recorta. Por ahí se ven el piso y los muebles de verdad del otro cuarto.
@@ -55,20 +58,20 @@ export class Nave {
   }
   private malla(A: number[], S: number[], fs: string, bias: string, orden: number, mezcla: any) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(A), 3)); g.setAttribute("aS", new THREE.BufferAttribute(S ? new Float32Array(S) : new Float32Array(A.length / 3), 1)); g.computeVertexNormals();
-    const o: any = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VS.replace("BIAS", bias), fragmentShader: fs, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true, ...mezcla })); o.frustumCulled = false; o.renderOrder = orden; this.G.add(o); this.L.push(o);
+    const o: any = new THREE.Mesh(g, deNave(fs, bias, mezcla)); o.frustumCulled = false; o.renderOrder = orden; this.G.add(o); this.L.push(o);
   }
   /** cada cuadro. `crudo` = lo que lee el casco ahora */
   cuadro(vr: any) {
     const c = this.va && vr && vr.real ? vr.crudo : null; if (!c || !c.planos.length) { if (this.G) this.G.visible = false; return; } if (!this.G) { this.G = new THREE.Group(); this.G.name = "nave"; } if (this.G.parent != vr.rig) vr.rig.add(this.G); this.G.visible = true;
     const k = c.planos.map((p: any) => p.q.semanticLabel + [0, 2, 12, 13, 14].map((i) => Math.round(p.m[i] * 50)).join() + (p.q.polygon.length || 0)).join(";") + c.mallas.length; if (k == this.clave) return; this.clave = k; this.vaciar(); const { V, H, M, S, W } = this.armar(c);
     // primero el vidrio, que anota su distancia; después lo que está de este lado: los muebles de otro cuarto no agujerean la pared
-    if (V.length) this.malla(V, null, VIDRIO, "0.0", 14, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+    if (V.length) this.malla(V, null, VIDRIO, "0.0", 14, SOBRE);
     if (M.length) this.malla(M, S, MARCO, "0.00002", 14.2, { blending: THREE.NoBlending }); if (H.length) { this.malla(H, null, HUECO, "0.00001", 14.4, { blending: THREE.NoBlending }); this.antes(this.L[this.L.length - 1], W); }
   }
   /** la misma forma que los huecos, sin color y antes que todo. Con más paredes de las que entran, no se usa: se ve igual, sólo cuesta más */
   private antes(hueco: any, W: any[]) {
     if (W.length > PAREDES) return; const n = W.length; while (W.length < PAREDES) W.push(new THREE.Vector4());
-    const o: any = new THREE.Mesh(hueco.geometry, new THREE.ShaderMaterial({ vertexShader: ANTES_VS, fragmentShader: ANTES_FS, uniforms: { uM: { value: W }, uN: { value: n } }, side: THREE.DoubleSide, colorWrite: false, depthTest: true, depthWrite: true })); o.frustumCulled = false; o.renderOrder = -5000; o.name = "antes"; this.G.add(o); this.previo = o;
+    const o: any = new THREE.Mesh(hueco.geometry, deAntes(W, n)); o.frustumCulled = false; o.renderOrder = -5000; o.name = "antes"; this.G.add(o); this.previo = o;
   }
   previo: any = null;
   private vaciar() { if (this.previo) { this.G.remove(this.previo); this.previo.material.dispose(); this.previo = null; } for (const o of this.L) { this.G.remove(o); o.geometry.dispose(); o.material.dispose(); } this.L = []; }

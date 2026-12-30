@@ -14,6 +14,9 @@ const azimut = (d: any) => vuelta(Math.atan2(d.x, -d.z) / G);
 const eje = (P: number[][]) => vuelta(Math.atan2(P[1][0] - P[0][0], -(P[1][1] - P[0][1])) / G), largo = (P: number[][]) => Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
 const NORTES = "forest.nortes", leidos = (): any[] => { try { const L = JSON.parse(localStorage.getItem(NORTES) || "[]"); return Array.isArray(L) ? L.filter((q: any) => q && [q.a, q.l, q.n].every((n: any) => isFinite(n))) : []; } catch (e) { return []; } }, mismo = (q: any, c: any) => Math.abs(q.a - c.area) < .25 && Math.abs(q.l - largo(c.P)) < .12;
 export interface Senal { n: string; t: string; dir: number[] }
+export const deEstrella = (U: any) => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: "attribute float mag;attribute vec3 tinte;uniform float uEsp;varying vec3 c;void main(){vec3 d=mat3(modelMatrix)*position;float l=clamp((4.8-mag)/5.5,0.,1.);c=tinte*(.35+.75*l)*max(uEsp,smoothstep(-.02,.03,d.y));vec4 q=projectionMatrix*vec4(mat3(viewMatrix)*d*100.,1.);gl_Position=vec4(q.xy,q.w*.999992,q.w);gl_PointSize=3.+11.*l*l;}",
+      fragmentShader: "precision mediump float;uniform float uVer;varying vec3 c;void main(){vec2 p=gl_PointCoord*2.-1.;float r=max(0.,1.-dot(p,p));gl_FragColor=vec4(c*uVer*r*r*1.5,1.);}" });
 export class CieloReal {
   /** qué dio la última comprobación, para decirlo */ informe = ""; va = false; /** cuánto hay que girar el cielo, en grados; null = todavía no se sabe */ giro: number = null; /** se está orientando: con qué */ con = -1;
   malla: any; private P: any = null; private U = { uEsp: ESPACIO, uVer: { value: 0 } }; private T: Nombre[] = []; private uno = new Nombre(); private C: any = null; private Q = new THREE.Quaternion();
@@ -21,9 +24,7 @@ export class CieloReal {
     const n = E.length / 9, V = new Float32Array(n * 3), M = new Float32Array(n), K = new Float32Array(n * 3), e = 23.4393 * G, d = (i: number, a: number, b: number) => parseInt(E.substr(i * 9 + a, b), 36);
     for (let i = 0; i < n; i++) { const a = d(i, 0, 3) / 100 * G, h = (d(i, 3, 3) / 100 - 90) * G, x = Math.cos(h) * Math.cos(a), y = Math.cos(h) * Math.sin(a), z = Math.sin(h), bv = d(i, 8, 1) / 10 - .5, c = Math.max(0, Math.min(1, (bv + .1) / 1.6)); V.set([x, y * Math.cos(e) + z * Math.sin(e), z * Math.cos(e) - y * Math.sin(e)], i * 3); M[i] = d(i, 6, 2) / 10 - 2; K.set([.72 + .28 * c, .84 - .06 * c, 1 - .42 * c], i * 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(V, 3)); g.setAttribute("mag", new THREE.BufferAttribute(M, 1)); g.setAttribute("tinte", new THREE.BufferAttribute(K, 3)); this.P = V;
-    this.malla = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: "attribute float mag;attribute vec3 tinte;uniform float uEsp;varying vec3 c;void main(){vec3 d=mat3(modelMatrix)*position;float l=clamp((4.8-mag)/5.5,0.,1.);c=tinte*(.35+.75*l)*max(uEsp,smoothstep(-.02,.03,d.y));vec4 q=projectionMatrix*vec4(mat3(viewMatrix)*d*100.,1.);gl_Position=vec4(q.xy,q.w*.999992,q.w);gl_PointSize=3.+11.*l*l;}",
-      fragmentShader: "precision mediump float;uniform float uVer;varying vec3 c;void main(){vec2 p=gl_PointCoord*2.-1.;float r=max(0.,1.-dot(p,p));gl_FragColor=vec4(c*uVer*r*r*1.5,1.);}" })); this.malla.frustumCulled = false; this.malla.renderOrder = -59.7; this.malla.name = "estrellas-reales"; this.malla.visible = false; padre.add(this.malla);
+    this.malla = new THREE.Points(g, deEstrella(this.U)); this.malla.frustumCulled = false; this.malla.renderOrder = -59.7; this.malla.name = "estrellas-reales"; this.malla.visible = false; padre.add(this.malla);
     ["Norte", "Este", "Sur", "Oeste"].forEach(() => this.T.push(new Nombre()));
   }
   /** con qué se puede orientar ahora: la Luna y los planetas que están altos, y el norte de una brújula. El Sol no: apuntarle el casco le quema las pantallas */
