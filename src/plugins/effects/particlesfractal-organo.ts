@@ -55,7 +55,7 @@ void main() { vec4 v = lee(tV, position), e = lee(tE, position); vec3 z = vec3(a
   bool saca = uPata * uLamina > 0.5 ? position.z > T.z * (1.0 - uCorte * (og < 1.5 || og > 8.5 ? 0.0 : og < 2.5 ? 0.10 : og < 3.5 ? 0.66 : 0.24 + 0.075 * (og - 4.0))) : p.z > mix(${NX}.0, 0.0, uCorte) && (nervio < 0.5 || uPata > 0.5);   // el miembro se abre como una lámina: cada capa, cortada más atrás
   if (v.x < 0.5 || saca) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
   vec4 m = mix(uSolo, e, uMezcla); m = pow(m, vec4(1.6)); m /= m.x + m.y + m.z + m.w; vC = m.x * vec3(0.93, 0.87, 0.74) + m.y * vec3(0.20, 0.55, 0.80) + m.z * vec3(1.0, 0.82, 0.22) + m.w * vec3(0.80, 0.13, 0.10); vC *= 0.86 + 0.28 * z.x + 0.14; vB = m.y; vM = nervio; float av = v.x - 1.0; vC = mix(vC, vec3(1.0, 0.98, 0.85), step(0.5, v.z) * smoothstep(0.35, 0.95, av)); vM += 1.5 * step(0.5, v.z) * smoothstep(0.35, 0.95, av);
-  vec4 o = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * o; if (nervio > 0.5) { vec4 h = projectionMatrix * (o + vec4(0.0, 0.0, (6.0 + 24.0 * uRama) * uCorte, 0.0)); gl_Position.z = h.z / h.w * gl_Position.w; }   // abierto, el nervio se ve aunque pase un poco por detrás del corte
+  vec4 o = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * o; if (nervio > 0.5) { vec4 h = projectionMatrix * (o + vec4(0.0, 0.0, (6.0 + 24.0 * uRama) * uCorte * uPorte, 0.0)); gl_Position.z = h.z / h.w * gl_Position.w; }   // abierto, el nervio se ve aunque pase un poco por detrás del corte
   gl_PointSize = uPorte * mix(1.45, 1.75, nervio) * projectionMatrix[1][1] * uAlto * 0.5 / -o.z; }`;
 const VER_FS = `precision highp float; uniform float uAlpha; varying vec3 vC; varying float vB, vM;
 void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float r = dot(p, p); if (r > 1.0) discard; vec3 n = vec3(p.x, -p.y, sqrt(1.0 - r)); float l = max(0.0, dot(n, normalize(vec3(-0.45, 0.65, 0.7)))), b = pow(max(0.0, dot(n, normalize(vec3(-0.25, 0.36, 0.93)))), 40.0);
@@ -129,6 +129,9 @@ export class Organo {
       U.tV.value = this.v[this.i].texture; U.tE.value = this.e[this.i].texture; if (eran != this.paso || k != this.eje) { this.eje = k; this.pinta(this.mT, this.tira[0]); U.tTira.value = this.tira[0].texture; this.pinta(this.mS, this.tira[1]); } this.aliviar(p);
     } finally { R.setRenderTarget(antes); R.autoClear = ac; }
   }
+  /** cuántas células de largo */ get largo(): number { return this.K.NZ; }
+  /** dentro de otra escena, con su cámara: `k` = metros por célula, `alto` = pixels de alto que abarca esa cámara */
+  plantado(k: number, alto: (c: any) => number) { const U = this.U, p = this.p; U.uCorte.value = Math.max(0, Math.min(1, p.corte)); U.uMezcla.value = p.mezcla; U.uAlpha.value = p.alpha; U.uPorte.value = k; this.pts.onBeforeRender = (_r: any, _s: any, c: any) => { U.uAlto.value = alto(c); }; }
   vestir(w: number, h: number, v: { gx: number, gy: number, zoom: number, x: number, y: number }) {
     const U = this.U, p = this.p, c = this.cam, D = 260, { NX, NZ } = this.K, e = Math.min(w * .84 / NZ, h * .62 / NX) * v.zoom; U.uCorte.value = Math.max(0, Math.min(1, p.corte)); U.uMezcla.value = Math.max(0, Math.min(1, p.mezcla)); U.uAlpha.value = p.alpha; U.uAlto.value = h;
     c.fov = 2 * Math.atan(h / (2 * e * D)) * 180 / Math.PI; c.aspect = w / h; c.near = D * .5; c.far = D * 1.6; c.updateProjectionMatrix(); c.position.set(-v.x * h / e, -v.y * h / e, D); c.updateMatrixWorld(); this.giro.rotation.set(v.gx, v.gy, 0);

@@ -8,6 +8,7 @@ import { Codigo } from "./bosque3d-codigo";
 import { entender, Habla } from "./bosque3d-habla";
 import { OidoBosque } from "./bosque3d-oido";
 import { Sonido } from "./bosque3d-sonido";
+import { ORGANOS } from "./bosque3d-organo";
 import { animal, Especie, HECHO, NOMBRE, VUELO } from "./bosque3d-animales";
 import { Lector } from "./bosque3d-lector";
 import { Texto } from "./bosque3d-texto";
@@ -36,6 +37,7 @@ const PERILLAS: any = {
   cuarto: { t: "Bosque", P: [["hora", "Día o noche", -1, -1, 24, 1, "dia"], ["realista", "Realista", 0, 0, 1, .25], ["cuarto_alto", "Alto en mi cuarto (m)", 5.5, 0, 9, .5], ["follaje", "Cantidad de hojas", 1, 0, 1, .25], ["hojas_talla", "Tamaño de hojas", 1, .4, 2, .2], ["rugosidad", "Corteza rugosa", 1, 0, 2, .25], ["viento", "Viento", .35, 0, 2, .2], ["penumbra", "Oscurecer cuarto", .35, 0, 1, .1], ["bruma", "Bruma", .045, 0, .2, .015], ["malla", "Ver triángulos", 0, 0, 1, 1, "sino"]] },
   oido: { t: "Micrófono", P: [["oido_viento", "Mueve el viento", 1, 0, 2, .2], ["oido_luz", "Mueve la luz", .8, 0, 2, .2], ["oido_animales", "Mueve animales", 1, 0, 2, .2]] },
   sonido: { t: "Sonido", P: [["sonido", "Volumen", 1, 0, 2, .2], ["sonido_tono", "Tono del viento", 0, -2, 2, .5], ["sonido_pajaros", "Pájaros", 1, 0, 4, .5], ["sonido_eco", "Eco", 1, 0, 3, .5], ["sonido_armonia", "Armonía", .4, 0, 1, .1], ["sonido_cuerda", "Cuerda", .5, 0, 1, .1]] },
+  organo: { t: "Órgano", P: [["organo", "Cuál", 0, 0, 6, 1, "lista", ORGANOS], ["organo_corte", "Abierto", 1, 0, 1, .1], ["organo_aviso", "Se mueve cada (segundos)", 8, 0, 20, 2], ["organo_tamano", "Largo en metros", 1.1, .3, 3.1, .2]] },
   video: { t: "Video", P: [["video_interfaz", "Mostrar controles", 1, 0, 1, 1, "sino"]] },   // FCA 27-dic: «que siempre muestre todo, y si uno quiere desactivar en el video las interfaces, que se pueda hacer aparte, dentro de los ajustes»
 };
 const RUTA = "/my/studio/forest", SECCION = "forest.vr", MAXSEG = 600, FW = 1200, FH = 900, FUENTE = "px system-ui, 'DejaVu Sans', sans-serif";
@@ -187,14 +189,14 @@ export class BosqueVR {
   private valor(x: any[]): number { return Math.max(x[3], Math.min(x[4], this.B.num(x[0], x[2]))); }
   /** los botones del disco mientras se ajusta */
   private perillas(): any[] {
-    const q = this.perilla, G = this.grupo(), di = (x: any[]) => x[6] == "dia" ? (this.valor(x) < 0 ? "como está" : this.valor(x) > 6 && this.valor(x) < 20 ? "día" : "noche") : x[6] ? (this.valor(x) > .5 ? "sí" : "no") : ("" + Math.round(this.valor(x) * 100) / 100).replace(".", ",");
-    if (q.p >= 0) { const x = G.P[q.p], v = this.valor(x); if (x[6] == "dia") return [{ id: "", t: x[1] + ": " + di(x) }, { id: "p-mas", t: "Día", on: di(x) == "día" }, { id: "p-menos", t: "Noche", on: di(x) == "noche" }, { id: "p-atras", ic: "antes", t: "Volver" }]; if (x[6]) return [{ id: "", t: x[1] + ": " + di(x) }, { id: "p-mas", t: "Sí", on: v > .5 }, { id: "p-menos", t: "No", on: v <= .5 }, { id: "p-atras", ic: "antes", t: "Volver" }]; return [{ id: "", t: x[1] + " " + di(x) }, { id: "p-mas", t: v >= x[4] - 1e-6 ? "Tope" : "Más", on: true }, { id: "p-menos", t: v <= x[3] + 1e-6 ? "Tope" : "Menos", on: true }, { id: "p-atras", ic: "antes", t: "Volver" }]; }
+    const q = this.perilla, G = this.grupo(), di = (x: any[]) => x[6] == "lista" ? x[7][Math.round(this.valor(x))] : x[6] == "dia" ? (this.valor(x) < 0 ? "como está" : this.valor(x) > 6 && this.valor(x) < 20 ? "día" : "noche") : x[6] ? (this.valor(x) > .5 ? "sí" : "no") : ("" + Math.round(this.valor(x) * 100) / 100).replace(".", ",");
+    if (q.p >= 0) { const x = G.P[q.p], v = this.valor(x); if (x[6] == "dia") return [{ id: "", t: x[1] + ": " + di(x) }, { id: "p-mas", t: "Día", on: di(x) == "día" }, { id: "p-menos", t: "Noche", on: di(x) == "noche" }, { id: "p-atras", ic: "antes", t: "Volver" }]; if (x[6] && x[6] != "lista") return [{ id: "", t: x[1] + ": " + di(x) }, { id: "p-mas", t: "Sí", on: v > .5 }, { id: "p-menos", t: "No", on: v <= .5 }, { id: "p-atras", ic: "antes", t: "Volver" }]; return [{ id: "", t: x[1] + " " + di(x) }, { id: "p-mas", t: v >= x[4] - 1e-6 ? "Tope" : "Más", on: true }, { id: "p-menos", t: v <= x[3] + 1e-6 ? "Tope" : "Menos", on: true }, { id: "p-atras", ic: "antes", t: "Volver" }]; }
     return [{ id: "", t: G.t } as any].concat(G.P.map((x: any[], i: number) => ({ id: "p:" + i, ic: "ajustar", t: x[1] })), [{ id: "p-otro", ic: "otro", t: "Otro grupo" }], Object.keys(this.B.ajuste).length ? [{ id: "p-nada", ic: "borrar", t: "Como estaba" }] : [], [{ id: "p-cerrar", ic: "cancelar", t: "Cerrar" }]);
   }
   private girar(id: string) {
     const q = this.perilla, B = this.B, vr = (window as any).moSalidaVR; if (!q) return;
     if (id == "p-cerrar") this.perilla = null; else if (id == "p-nada") { B.ajuste = {}; vr.avisar("ajuste ninguno"); }
-    else if (id == "p-otro") { const K = B.plantado ? ["sonido", "bosque", "animal", "oido", "video"] : ["sonido", "bosque", "cielo", "animal", "oido", "video"].concat(B.vuela.va ? ["vuelo"] : []); q.g = K[(K.indexOf(q.g) + 1) % K.length]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
+    else if (id == "p-otro") { const K = B.plantado ? ["sonido", "bosque", "organo", "animal", "oido", "video"] : ["sonido", "bosque", "cielo", "animal", "organo", "oido", "video"].concat(B.vuela.va ? ["vuelo"] : []); q.g = K[(K.indexOf(q.g) + 1) % K.length]; q.p = -1; } else if (id == "p-atras") { q.p = -1; if (q.movio) vr.avisar("ajuste " + Object.keys(B.ajuste).map((k) => k + "=" + B.ajuste[k]).join(" ")); q.movio = false; }
     else if (id == "p-mas" || id == "p-menos") { const x = this.grupo().P[q.p], v = x[6] == "dia" ? (id == "p-mas" ? 14 : 23) : this.valor(x) + (id == "p-mas" ? 1 : -1) * x[5]; B.ajuste[x[0]] = Math.round(Math.max(x[3], Math.min(x[4], v)) * 1000) / 1000; q.movio = true; } else q.p = +id.slice(2);
   }
   brota: Brota; transito: Transito; vistas: Vistas;
