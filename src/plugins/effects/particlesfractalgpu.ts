@@ -652,6 +652,8 @@ export enum moParticlesFractalParamIndex {
   PF_INLET = 0, PF_OUTLET, PF_SCRIPT, PF_ALPHA, PF_COLOR, PF_SYNC, PF_PHASE, PF_BLENDING, PF_FIRST_CUSTOM
 };
 
+/** ¿esta obra corre dentro de otra escena (la pieza de un árbol)? */
+const ADENTRO = (() => { try { return new URLSearchParams(window.location.search).get("salida") == "bosque"; } catch (e) { return false; } })();
 export class moEffectParticlesFractal extends MO.moEffect {
 
   RM: MO.moRenderManager;
@@ -1827,7 +1829,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** un órgano solo, con los cuatro elementos adentro (particlesfractal-organo.ts) */ public organo: Organo = null; /** lo que explica, escrito al lado (`explica` 1) */ public dicho: TextoOrgano = null;
   private organizar(R: any) {
     const n = (k: string, d: number) => this.num(k, d), tr = (window as any).moTransport || "play", now = performance.now(), dt = this.lastT ? Math.min(.1, (now - this.lastT) / 1000) : 1 / 60, rs = new THREE.Vector2(); this.lastT = now; this.drawT = now; R.getDrawingBufferSize(rs); if (this.P.orbita) this.bindOrbit(R);
-    const pata = n("elemento", 0) > 3.5; if (this.organo && this.organo.pata != pata) { this.organo.soltar(); this.organo = null; } const O = this.organo || (this.organo = new Organo(R, pata)), nuevo = this.needReset; this.needReset = false; O.cuadro({ semilla: Math.round(n("semilla", 7)), elemento: n("elemento", 0), corte: n("corte", 1), mezcla: n("mezcla", 1), rompe: Math.max(0, n("rompe", 0)), aviso: Math.max(0, n("aviso", 0)), latido: Math.max(0, n("latido", 0)), lamina: n("lamina", 1) > .5 ? 1 : 0, momento: tr == "stop" ? 0 : n("momento", -1), alpha: Math.max(0, Math.min(1, n("alpha", 1))), nuevo }, tr == "play" ? dt : 0);
+    const pata = n("elemento", 0) > 3.5; if (this.organo && this.organo.pata != pata) { this.organo.soltar(); this.organo = null; } const O = this.organo || (this.organo = new Organo(R, pata)), nuevo = this.needReset; this.needReset = false; O.cuadro({ semilla: Math.round(n("semilla", 7)), elemento: n("elemento", 0), corte: n("corte", 1), mezcla: n("mezcla", 1), rompe: Math.max(0, n("rompe", 0)), aviso: Math.max(0, n("aviso", 0)), latido: Math.max(0, n("latido", 0)), lamina: n("lamina", 1) > .5 ? 1 : 0, momento: tr == "stop" ? 0 : n("momento", -1), alpha: Math.max(0, Math.min(1, n("alpha", 1))), nuevo, porPartes: ADENTRO /* abierta dentro del Forest: armarla de una trababa el casco (FCA, 30-dic: más de un segundo quieto al abrir una pieza) */ }, tr == "play" ? dt : 0);
     const ex = n("explica", 0) > .5; let co = { x: 0, y: 0, k: 1 }; if (ex) { const T = this.dicho || (this.dicho = new TextoOrgano()), c = O.contar(); if (c) T.poner(cualEs(n("elemento", 0), n("lamina", 1)), c, Math.round(c[0] + c[1] + c[2] + c[3]), n("aviso", 0) > 0, n("latido", 0) > 0); co = T.enPantalla(rs.x, rs.y); }
     O.vestir(rs.x, rs.y, { gx: n("inclina", .3) + this.pitch, gy: n("gira", .3) + this.yaw, zoom: this.zoom * n("escala", 1) * co.k, x: n("pos_x", 0) + this.panX + co.x, y: n("pos_y", 0) + this.panY + co.y }); try { R.clearDepth(); } catch (e) {} this.RM.Render(O.Scene, O.cam); if (ex) this.dicho.dibujar((E, C) => this.RM.Render(E, C));
   }
