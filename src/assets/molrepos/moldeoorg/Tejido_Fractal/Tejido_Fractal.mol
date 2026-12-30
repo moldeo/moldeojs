@@ -116,6 +116,14 @@
             </VAL>
             <VAL>
                 <D type="TXT">particlesfractal</D>
+                <D type="TXT">articulacion_elementos</D>
+                <D type="TXT">articulacion_elementos</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">K</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
                 <D type="TXT">musculo_elementos</D>
                 <D type="TXT">musculo_elementos</D>
                 <D type="NUM">0</D>
