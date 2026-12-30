@@ -71,13 +71,13 @@ export class Follaje {
   /** `e` = la especie · `q` = el individuo · `m` = su malla (comparte uniformes, posición y viento) · `ramas` = las obras y su punta, en metros · `dibujo(rama)` = { p, c } o null si todavía no está */
   /** cuánto agranda o achica todas las hojas (la perilla «Tamaño de hojas»); las flores no */
   static talla = 1;
-  constructor(private R: any, private e: any, private q: any, private m: any, private gira: number, private esc: number, private ramas: any[], private semilla: number, private dibujo: (r: any) => any) { this.talla0 = esc; m.add(this.grupo); this.grupo.name = "follaje"; }
+  constructor(private R: any, private e: any, private q: any, private m: any, private gira: number, private esc: number, private ramas: any[], private semilla: number, private dibujo: (r: any) => any, private tono: number[] = null) { this.talla0 = esc; m.add(this.grupo); this.grupo.name = "follaje"; }
   /** arma la copa de a pedazos: cada `yield` es un lugar donde puede esperar al cuadro que sigue */
   private *armar(): any {
     const { e, q, esc } = this, a = Math.max(.01, e.num("ancho", 1)) * esc, r = azar(this.semilla * 7919 + 13), c = Math.cos(this.gira), s = Math.sin(this.gira), n2 = q.hist.width, M = q.hist.height, col = e.columnas(M);
     const F = [.70, .77, .83, .88, .92, .955, .985].map((x) => Math.min(M - 1, Math.floor(x * M))), pos: Float32Array[] = []; for (const j of F) { const b = new Float32Array(n2 * 4); this.R.readRenderTargetPixels(q.hist, 0, j, n2, 1, b); pos.push(b); yield; }
     const punto = (f: number, k: number) => { const b = pos[f], x = b[k * 4] * a, z = b[k * 4 + 2] * a; return [x * c - z * s, b[k * 4 + 1] * a, x * s + z * c]; };
-    const D = this.ramas.map((o) => this.dibujo(o)), pro = this.color = colorDe(D, this.semilla), tinta = (x: number[], u: number) => { const l = .82 + .18 * u; return x.map((y, z) => Math.min(1, (.88 * pro[z] + .12 * y) * l)); }, T: number[][] = this.ramas.map((o) => o.punta), copa = Math.max(1, q.vasto * esc), cerca = Math.min(1.5, .22 * copa + .35);
+    const D = this.ramas.map((o) => this.dibujo(o)), pro = this.color = this.tono && this.tono.length == 3 && this.tono.every((x) => isFinite(x)) ? this.tono : colorDe(D, this.semilla), tinta = (x: number[], u: number) => { const l = .82 + .18 * u; return x.map((y, z) => Math.min(1, (.88 * pro[z] + .12 * y) * l)); }, T: number[][] = this.ramas.map((o) => o.punta), copa = Math.max(1, q.vasto * esc), cerca = Math.min(1.5, .22 * copa + .35);
     const nH = Math.max(0, Math.min(40000, Math.round(e.num("hojas", 14000)))), por = Math.max(0, Math.min(60, Math.round(e.num("flores", 12)))), H: any[] = [], W: any[] = [];
     /** cuelga algo de la rama más próxima al lugar pedido */
     const cuelga = (P: number[]) => { let m = 1e9, f = 0, k = 0; for (let j = 2; j < F.length; j++) for (let i = 0; i < n2; i += 3) { const o = punto(j, i), d = (o[0] - P[0]) ** 2 + (o[1] - P[1]) ** 2 + (o[2] - P[2]) ** 2; if (d < m) { m = d; f = j; k = i; } } return { f, k, o: punto(f, k) }; };

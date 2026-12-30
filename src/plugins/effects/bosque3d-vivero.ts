@@ -65,7 +65,7 @@ export class Vivero {
     for (const o of T) this.colgar(o);
   }
   private colgar(o: any) {
-    const A = o.A, q = o.d.pf, I = q.copa.i, r = azar(o.d.semilla * 17 + 3); if (!I.listo) return; if (q.mayor && !A.vida) escalar(A, 1.35);
+    const A = o.A, q = o.d.pf, I = q.copa.i, r = azar(o.d.semilla * 17 + 3); if (!I.listo) return; if (q.mayor && !A.vida) escalar(A, 1.35); const ta = +o.d.talla; if (ta > 0) escalar(A, Math.max(.3, Math.min(2.5, ta)));   // el .json puede pedirlo más grande o más chico
     const s = A.alto / I.alto, c = Math.cos(q.gira), d = Math.sin(q.gira), giro = (x: number, y: number, z: number) => [(x * c - z * d) * s, y * s, (x * d + z * c) * s]; A.vasto = I.vasto * s;
     const elegir = (L: any[], P: Float32Array, k: number, dy: number, vasto: number, aire: number) => {
       const C: number[][] = []; for (let i = 0; i < P.length; i += 3) { const p = giro(P[i] * k, P[i + 1] * k + dy, P[i + 2] * k); C.push(p); } const U: number[][] = [];
@@ -87,7 +87,7 @@ export class Vivero {
     };
     pone(q.copa, s, V.hoja || E.colorHoja, V.corteza || E.colorTronco, 0, false);
     if (raiz && !o.A.brote) q.copa.e.colgarAereas(this.M[this.M.length - 1].o, q.copa.i);
-    if (raiz && q.copa.e.num("follaje", 0) > 0) { const m = this.M[this.M.length - 1]; m.mayor = q.n == "gomero"; m.hojas = new Follaje(q.copa.e.R, q.copa.e, q.copa.i, m.o, q.gira + giraMas, s, o.A.ramas, o.d.semilla, (r) => this.dibujo(o, r)); }
+    if (raiz && q.copa.e.num("follaje", 0) > 0) { const m = this.M[this.M.length - 1]; m.mayor = q.n == "gomero"; m.hojas = new Follaje(q.copa.e.R, q.copa.e, q.copa.i, m.o, q.gira + giraMas, s, o.A.ramas, o.d.semilla, (r) => this.dibujo(o, r), o.d.tono); }
     if (raiz && q.raiz && q.raiz.i.listo && !o.A.brote) { const k = this.kRaiz(o) * s; pone(q.raiz, k, E.colorRaiz, E.colorRaiz, q.raiz.i.base * k, true); this.M[this.M.length - 1].o.userData.haz = () => q.copa.e.grosor() * s / k * 1.15 / Math.sqrt(Math.max(1, q.raiz.e.repite.length)); this.M[this.M.length - 1].o.userData.tronco = () => q.copa.e.grosor() * s / k; this.M[this.M.length - 1].o.userData.de = q.copa.e; }   // mismo grosor total que el tronco
   }
   /** llevar un árbol a otro lado del cuarto, sin rehacerlo */
