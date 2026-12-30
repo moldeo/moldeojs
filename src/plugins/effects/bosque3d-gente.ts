@@ -8,10 +8,14 @@ import { EN_METROS } from "../../app/mo-profundidad";
  * sólo lo que el casco mide bastante antes que esa forma. Sin cuarto escaneado no se usa. Lo real se cuenta un poco más lejos de lo medido, para que el ruido no muerda lo que lo toca.
  * Los menús y los carteles no miran la profundidad: se ven siempre. En la nave lo hace `bosque3d-nave.ts`, que además tiene que abrir el bosque.
  */
-const VS = `varying vec4 d; uniform mat4 uD; void main() { d = uD * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const FS = `precision highp float; precision highp sampler2DArray; varying vec4 d; uniform mat4 uP; uniform sampler2DArray uT; uniform float uCapa; uniform vec3 uK; ${EN_METROS}
+const LADOS = 24;   // paredes del cuarto donde está parada la persona
+const VS = `varying vec4 d; varying vec3 l; uniform mat4 uD; void main() { l = position; d = uD * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const FS = `precision highp float; precision highp sampler2DArray; varying vec4 d; varying vec3 l; uniform vec3 uO; uniform vec4 uE[${LADOS}]; uniform float uN; uniform mat4 uP; uniform sampler2DArray uT; uniform float uCapa; uniform vec3 uK; ${EN_METROS}
 void main() { vec2 u = d.xy / d.w * 0.5 + 0.5; if (d.w <= 0.0 || any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) discard;
-  float z = metros(texture(uT, vec3(u, uCapa)).r, uK); if (z < 0.0 || z > d.w - max(0.22, 0.08 * d.w)) discard; z = z * 1.06 + 0.08; gl_FragDepth = clamp((uP[3][2] / z - uP[2][2]) * 0.5 + 0.5, 0.0, 1.0); gl_FragColor = vec4(0.0); }`;
+  float z = metros(texture(uT, vec3(u, uCapa)).r, uK); float m = max(0.22, 0.08 * z); if (z < 0.0 || z > d.w - max(0.22, 0.08 * d.w)) discard;
+  // en un cuarto con entrantes, una pared que sobresale también queda antes que la forma: el punto medido no puede estar sobre ninguna pared
+  vec2 q = mix(uO, l, z / d.w).xz; for (int i = 0; i < ${LADOS}; i++) { if (float(i) >= uN) break; vec2 a = uE[i].xy, e = uE[i].zw - a, p = q - a; p -= e * clamp(dot(p, e) / max(dot(e, e), 1e-6), 0.0, 1.0); if (dot(p, p) < m * m) discard; }
+  z = z * 1.06 + 0.08; gl_FragDepth = clamp((uP[3][2] / z - uP[2][2]) * 0.5 + 0.5, 0.0, 1.0); gl_FragColor = vec4(0.0); }`;
 export class Gente {
   malla: any = null; private clave = ""; private cab = new THREE.Vector3();
   /** el cuarto como caja cerrada: paredes, piso y techo */
@@ -23,11 +27,12 @@ export class Gente {
     va = va && !!vr && vr.real && vr.personas && !!vr.vivo; if (va) vr.usaVivo = true; let c: any = null;
     if (va && vr.vivo.hay && vr.cuartos) { const p = vr.rig.worldToLocal(this.cab.copy(cam.position)); c = vr.cuartos.filter((q: any) => q.P && q.P.length > 2 && adentro(p.x, p.z, q.P))[0]; } if (!c) { if (this.malla) this.malla.visible = false; return; }
     if (!this.malla) {
-      const U = { uD: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uT: { value: null as any }, uCapa: { value: 0 }, uK: { value: new THREE.Vector3() } }, m: any = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, side: THREE.DoubleSide, colorWrite: false, depthTest: true, depthWrite: true });
+      const U = { uD: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uT: { value: null as any }, uCapa: { value: 0 }, uK: { value: new THREE.Vector3() }, uO: { value: new THREE.Vector3() }, uE: { value: Array.from({ length: LADOS }, () => new THREE.Vector4()) }, uN: { value: 0 } }, m: any = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, side: THREE.DoubleSide, colorWrite: false, depthTest: true, depthWrite: true });
       const o: any = this.malla = new THREE.Mesh(new THREE.BufferGeometry(), m); o.name = "gente"; o.frustumCulled = false; o.renderOrder = -4999;
-      o.onBeforeRender = (_R: any, _s: any, q: any) => { const V = (window as any).moSalidaVR.vivo; if (!V) return; const i = q.viewport && q.viewport.x > 0 ? 1 : 0; U.uD.value = V.mira[i]; U.uP.value.copy(q.projectionMatrix); U.uCapa.value = V.capa[i]; U.uK.value = V.clave; U.uT.value = V.textura; m.uniformsNeedUpdate = true; };
+      o.onBeforeRender = (_R: any, _s: any, q: any) => { const V = (window as any).moSalidaVR.vivo; if (!V) return; const i = q.viewport && q.viewport.x > 0 ? 1 : 0; U.uD.value = V.mira[i]; U.uP.value.copy(q.projectionMatrix); (window as any).moSalidaVR.rig.worldToLocal(U.uO.value.setFromMatrixPosition(q.matrixWorld)); U.uCapa.value = V.capa[i]; U.uK.value = V.clave; U.uT.value = V.textura; m.uniformsNeedUpdate = true; };
     }
-    const t = c.techo > 1.5 ? c.techo : 2.6, k = JSON.stringify([c.P, t]); if (k != this.clave) { this.clave = k; this.malla.geometry.dispose(); this.malla.geometry = this.caja(c.P, 0, t); }
+    const t = c.techo > 1.5 ? c.techo : 2.6, k = JSON.stringify([c.P, t]); if (k != this.clave) { this.clave = k; this.malla.geometry.dispose(); this.malla.geometry = this.caja(c.P, 0, t);
+      const U = this.malla.material.uniforms, P = c.P, n = P.length > 4 && P.length <= LADOS ? P.length : 0; U.uN.value = n; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; U.uE.value[i].set(a[0], a[1], b[0], b[1]); } }   // con cuatro paredes no hay entrantes: no hace falta mirarlo
     if (this.malla.parent != vr.rig) vr.rig.add(this.malla); this.malla.visible = true;
   }
 }
