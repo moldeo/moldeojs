@@ -904,7 +904,7 @@ export class moEffectBosque3d extends MO.moEffect {
       const hi = im ? Math.min(560, (W - 2 * m) * im.naturalHeight / im.naturalWidth) : 0, wi = im ? hi * im.naturalWidth / im.naturalHeight : 0; let y = m; cv.width = W; cv.height = Math.ceil(m + (im ? hi + 30 : 0) + T.reduce((s, l) => s + l.alto, 0) + 58 + m * .6);   // el aviso va en el renglón del pie: el panel no cambia de alto
       c.fillStyle = "#0b151b"; c.fillRect(0, 0, W, cv.height); c.strokeStyle = "#2f5a58"; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, cv.height - 4); c.textBaseline = "top";
       if (im) { c.drawImage(im, (W - wi) / 2, y, wi, hi); y += hi + 30; } for (const l of T) { c.font = l.f; c.fillStyle = l.color; c.fillText(l.l, m, y); y += l.alto; }
-      c.font = "400 28" + F; c.fillStyle = "#8ff0d8"; c.fillText(aviso + "Gatillo: cerrar", m, y + 18); o.scale.set(.9, .9 * cv.height / W, 1); tex.needsUpdate = true;
+      c.font = "400 28" + F; c.fillStyle = "#8ff0d8"; c.fillText(aviso + (obra ? "Gatillo sostenido: mover la obra · afuera: cerrar" : "Gatillo: cerrar"), m, y + 18); o.scale.set(.9, .9 * cv.height / W, 1); tex.needsUpdate = true;
     };
     pintar(null, obra ? "Cargando la obra… · " : "");
     const de = this.cam.position, q = a.punta || S && S.punta || new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion).add(de), dx = q.x - de.x, dz = q.z - de.z, l = Math.hypot(dx, dz) || 1;

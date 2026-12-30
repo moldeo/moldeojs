@@ -3,6 +3,7 @@ import { deRotulo, rotulo } from "./bosque3d-rotulo";
 import { Vistas } from "./bosque3d-vistas";
 import { Transito } from "./bosque3d-transito";
 import { Brota } from "./bosque3d-brota";
+import { Mando } from "./bosque3d-mando";
 import { azar } from "./bosque3d-arbol";
 import { Codigo } from "./bosque3d-codigo";
 import { entender, Habla } from "./bosque3d-habla";
@@ -203,7 +204,7 @@ export class BosqueVR {
     else if (id == "p-mas" || id == "p-menos") { const x = this.grupo().P[q.p], v = x[6] == "dia" ? (id == "p-mas" ? 14 : 23) : this.valor(x) + (id == "p-mas" ? 1 : -1) * x[5]; B.ajuste[x[0]] = Math.round(Math.max(x[3], Math.min(x[4], v)) * 1000) / 1000; q.movio = true; } else q.p = +id.slice(2);
   }
   brota: Brota; transito: Transito; vistas: Vistas;
-  constructor(private B: any) { this.vistas = new Vistas(B); this.transito = new Transito(B); this.G.add(this.transito.ficha); this.brota = new Brota(B, new Fila(.62)); this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); this.G.add(this.oido.marca); }
+  constructor(private B: any) { this.vistas = new Vistas(B); this.transito = new Transito(B); this.G.add(this.transito.ficha); this.brota = new Brota(B, new Fila(.62)); this.mando = new Mando(B); this.G.add(this.mesa.malla); this.G.add(this.aro.malla); this.G.add(this.bajo.malla); this.bajo.malla.visible = false; this.G.add(this.pie.malla); this.pie.malla.visible = false; this.G.add(this.arriba.malla); this.arriba.malla.visible = false; this.codigo = new Codigo(B); this.G.add(this.codigo.malla); this.luz.malla.visible = false; this.G.add(this.luz.malla); this.G.add(this.oido.marca); }
 
   /** ¿el servidor deja comentar a esta persona? Se pregunta una vez, sólo donde hay casco */
   private preguntar(vr: any) {
@@ -220,6 +221,7 @@ export class BosqueVR {
 
   // ------------------------------------------------------------ gatillo y rayos
   /** ¿el rayo de la mano `i` toca algo de esta interfaz? */
+  /** los controles de la obra que corre en la ficha abierta */ mando: Mando;
   rayo(vr: any, i: number, q: any): boolean {
     if (this.edita) this.edita.soltarRayo(i);
     this.sobre[i] = null; if (!this.G.parent) return false; this.conmigo(vr); this.rayo3.set(q.de, q.hacia);
@@ -234,6 +236,7 @@ export class BosqueVR {
     if (this.orienta()) { this.hacia[i] = q.hacia.clone(); vr.largo(i, 12, true); return true; }
     const f = this.com && toca(this.foto); if (f) { this.sobre[i] = { uv: f.uv }; vr.largo(i, f.distance, true); return true; }
     if (this.com) { vr.largo(i, 3, false); return true; }
+    const ob = this.codigo.prendido ? null : this.mando.rayo(this.rayo3); if (ob) { this.sobre[i] = ob; vr.largo(i, ob.l, ob.k !== ""); return true; }
     const co = toca(this.codigo.malla), ci = co && this.codigo.en(co.uv); if (co && this.codigo.cajas.length) { this.sobre[i] = { panel: true, parte: ci }; vr.largo(i, co.distance, !!ci); return true; }
     const bf = toca(this.brota.fila.malla), bi = bf && this.brota.fila.en(bf.uv), bd = bi ? null : this.brota.rayo(this.rayo3); if (bi || bd) { this.sobre[i] = bi ? { id: bi } : { brota: true, u: bd.u }; vr.largo(i, bi ? bf.distance : bd.l, true); return true; }
     { const T = this.transito, f = T.fijo && !this.codigo.prendido && toca(T.ficha); if (f) { this.sobre[i] = { astro: T.fijo, parte: T.en(f.uv) }; vr.largo(i, f.distance, true); return true; } }   // los botones de la ficha: un día más, un día menos
@@ -245,7 +248,7 @@ export class BosqueVR {
     const as = this.codigo.prendido ? "" : this.transito.apuntar(q.hacia); if (as) { this.sobre[i] = { astro: as }; vr.largo(i, 12, true); return true; } return false;
   }
   /** la palanca acerca el planeta fijo mientras se lo señala; si no, se camina como siempre */
-  acercar(v: number): boolean { return !this.com && !this.edita && this.sobre.some((s: any) => s && s.astro && this.transito.acercar(s.astro, v)); }
+  acercar(v: number): boolean { return !this.com && !this.edita && this.sobre.some((s: any) => s && s.mando && this.mando.acercar(v, s)) || !this.com && !this.edita && this.sobre.some((s: any) => s && s.astro && this.transito.acercar(s.astro, v)); }
   /** gatillo de la mano `i`; true = era para esta interfaz (no se salta ni se abre nada más) */
   tocar(i: number): boolean {
     if (this.dedo[i]) return true;   // esa mano ya está tocando un botón
@@ -255,7 +258,7 @@ export class BosqueVR {
     if (this.orienta() && !(s && s.id)) { const R = this.B.astros, q = R.senales(this.transito.lista())[R.con], v = (window as any).moSalidaVR; if (!q || !this.hacia[i]) return true; const e = R.orientar(q, this.hacia[i], v.cuartos); if (e) { this.decir(e, 8000); return true; } R.con = -1; this.decir(R.informe, 12000); return true; }
     if (this.codigo.prendido && s && s.panel) { this.codigo.elegir(s.parte); return true; } if (this.codigo.prendido && s && s.abeja) { this.codigo.fijar(s.abeja); return true; }
     if (this.codigo.prendido && !(s && s.id)) { if (this.codigo.fijarLoSenalado()) return true; if (!this.codigo.fu) this.codigo.completo = !this.codigo.completo; return true; }
-    if (!s) return false; if (s.brota) { this.brota.llevar(s.u); return true; } if (s.abeja && s.abeja.en) this.B.abrirEn({ flor: s.abeja.en }); else if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.condor) this.hacer("aguila"); else if (s.astro) { if (s.parte) this.transito.hacer(s.parte); else if (s.parte === undefined) this.transito.tocar(s.astro); } else if (s.id) this.hacer(s.id); return true;
+    if (!s) return false; if (s.mando) { this.mando.tocar(i, s); return true; } if (s.brota) { this.brota.llevar(s.u); return true; } if (s.abeja && s.abeja.en) this.B.abrirEn({ flor: s.abeja.en }); else if (s.abeja) this.B.ponerMirada(this.B.mirada ? 0 : 1); else if (s.condor) this.hacer("aguila"); else if (s.astro) { if (s.parte) this.transito.hacer(s.parte); else if (s.parte === undefined) this.transito.tocar(s.astro); } else if (s.id) this.hacer(s.id); return true;
   }
   private comprueba = false;
   private pedirSenal() { const R = this.B.astros, s = R.senales(this.transito.lista())[R.con]; this.decir(s.n == "norte" ? "Apuntá hacia el norte que marca una brújula y apretá el gatillo" : "Buscá " + (s.n == "luna" ? "la Luna" : "a " + s.t) + " en el cielo de verdad, apuntale y apretá el gatillo", 60000); }
@@ -434,7 +437,7 @@ export class BosqueVR {
     this.iba = (this.iba || new THREE.Vector3()).copy(y);
   }
   cuadro(vr: any, dt: number, now: number) {
-    this.conmigo(vr); this.brota.cuadro(this.G, dt, this.sobre);
+    this.conmigo(vr); this.brota.cuadro(this.G, dt, this.sobre); this.mando.cuadro(vr, this.G, this.sobre, performance.now());
     const B = this.B, p = B.cam.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), hay = !!(B.datos && (B.datos.sueltas || B.datos.arboles.some((a: any) => a.senales)));
     if (!this.hubo) { this.decir("Girá una mano hacia vos y mirala: ahí está el menú", 8000); this.guia = this.aviso; }
     this.hubo = true; if (this.G.parent != B.Scene) { B.Scene.add(this.G); B.Scene.add(this.enj); }
