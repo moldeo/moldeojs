@@ -15,7 +15,7 @@ const eje = (P: number[][]) => vuelta(Math.atan2(P[1][0] - P[0][0], -(P[1][1] - 
 const NORTES = "forest.nortes", leidos = (): any[] => { try { const L = JSON.parse(localStorage.getItem(NORTES) || "[]"); return Array.isArray(L) ? L.filter((q: any) => q && [q.a, q.l, q.n].every((n: any) => isFinite(n))) : []; } catch (e) { return []; } }, mismo = (q: any, c: any) => Math.abs(q.a - c.area) < .25 && Math.abs(q.l - largo(c.P)) < .12;
 export interface Senal { n: string; t: string; dir: number[] }
 export class CieloReal {
-  va = false; /** cuánto hay que girar el cielo, en grados; null = todavía no se sabe */ giro: number = null; /** se está orientando: con qué */ con = -1;
+  /** qué dio la última comprobación, para decirlo */ informe = ""; va = false; /** cuánto hay que girar el cielo, en grados; null = todavía no se sabe */ giro: number = null; /** se está orientando: con qué */ con = -1;
   malla: any; private P: any = null; private U = { uEsp: ESPACIO, uVer: { value: 0 } }; private T: Nombre[] = []; private uno = new Nombre(); private C: any = null; private Q = new THREE.Quaternion();
   constructor(padre: any) {
     const n = E.length / 9, V = new Float32Array(n * 3), M = new Float32Array(n), K = new Float32Array(n * 3), e = 23.4393 * G, d = (i: number, a: number, b: number) => parseInt(E.substr(i * 9 + a, b), 36);
@@ -31,7 +31,9 @@ export class CieloReal {
   /** se apuntó `hacia` a la seña: gira el cielo para que coincidan. Devuelve "" o por qué no */
   orientar(s: Senal, hacia: any, cuartos: any[]): string {
     const h = Math.asin(Math.max(-1, Math.min(1, hacia.y))) / G, k = Math.asin(Math.max(-1, Math.min(1, s.dir[1]))) / G; if (s.n != "norte" && Math.abs(h - k) > 12) return "Apuntaste a " + Math.round(h) + "° de altura, y " + s.t + " está a " + Math.round(k) + "°. Probá de nuevo";
-    if (Math.abs(h) > 80 || Math.abs(k) > 80) return "Está casi arriba de tu cabeza: elegí otra referencia"; this.giro = vuelta(vuelta(Math.atan2(s.dir[0], -s.dir[2]) / G) - azimut(hacia)); this.anotar(cuartos); return "";
+    if (Math.abs(h) > 80 || Math.abs(k) > 80) return "Está casi arriba de tu cabeza: elegí otra referencia"; const antes = this.giro; this.giro = vuelta(vuelta(Math.atan2(s.dir[0], -s.dir[2]) / G) - azimut(hacia)); this.anotar(cuartos);
+    // la altura no depende del norte: si la medida y la calculada coinciden, el lugar y la hora están bien (FCA #273: «¿cómo sé yo que el cielo que estoy viendo es real?»)
+    const corre = antes === null ? -1 : Math.abs(vuelta(this.giro - antes + 180) - 180), dh = Math.abs(h - k); this.informe = s.n == "norte" ? "Orientado con la brújula. Comprobalo con la Luna o un planeta" : (corre >= 0 && corre <= 4 ? "Comprobado con " + s.t + ": estaba a " + Math.round(corre) + "° de lo dibujado" : "Orientado con " + s.t + (corre > 4 ? ": el norte se corrió " + Math.round(corre) + "°" : "")) + " · altura " + Math.round(h) + "°, calculada " + Math.round(k) + "°" + (dh <= 4 ? ": lugar y hora bien" : ": revisá el lugar del cuarto"); return "";
   }
   private anotar(L: any[]) { const N = (L || []).filter((c) => c.P && c.P.length > 2); if (!N.length) return; const r = (x: number) => +x.toFixed(3); try { localStorage.setItem(NORTES, JSON.stringify(N.map((c) => ({ a: r(c.area), l: r(largo(c.P)), n: r(vuelta(this.giro + eje(c.P))) })).concat(leidos().filter((q) => !N.some((c) => mismo(q, c)))).slice(0, 24))); } catch (e) { /* sin memoria en el navegador: vale por esta visita */ } }
   /** el norte anotado para alguno de estos cuartos */

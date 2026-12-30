@@ -239,7 +239,7 @@ export class moEffectBosque3d extends MO.moEffect {
   /** en realidad mixta: un árbol por cuarto (FCA 26-dic). Sin escaneo, uno solo a 1,6 m adelante. Devuelve si el bosque está plantado en los cuartos; al salir vuelve el bosque entero */
   private enCuarto(): boolean {
     const vr = (window as any).moSalidaVR, real = !!vr && vr.real && vr.presente(); if (!real) this.nave.va = this.eligio = false;
-    if (real && !this.eligio && vr.cuartos && this.todos.length) { this.eligio = true; if (vr.cuartos.length && this.num("cuarto_nave", 1) > .5) { this.ponerNave(true); this.adentro.decir("Tu casa, en medio del bosque · con la palanca se mueve", 5000, true); } }   // al cuarto se entra en la nave; los árboles adentro de la casa quedan a un botón (FCA 29-dic, #264)
+    if (real && !this.eligio && vr.cuartos && this.todos.length) { this.eligio = true; if (vr.cuartos.length && this.num("cuarto_nave", 1) > .5) { this.ponerNave(true); this.adentro.decir(this.dichoNave(), 6000, true); } }   // al cuarto se entra en la nave; los árboles adentro de la casa quedan a un botón (FCA 29-dic, #264)
     const nv = this.nave.va, C = real && !nv ? vr.cuartos : null; if (vr) vr.penumbra = nv ? 1 : this.astros && this.astros.va ? .1 : this.ajuste.penumbra === undefined && this.eligeHora() && this.cielo ? .7 - .6 * this.cielo.dia : this.num("penumbra", .35);   // en la nave lo de atrás es cielo: sólo el piso y los muebles lo abren
     if (!C) { if (this.plantado && (nv || !(vr && vr.real))) { this.plantado = null; this.T = this.todos; this.kd = 1; this.lleva = null; this.aviseMover = false; if (this.aroPiso) this.aroPiso.visible = false; } return !!this.plantado; }
     if (this.plantado && this.plantado.C == C && this.plantado.n == this.corre) { const a = this.num("cuarto_alto", 5.5); if (a != this.plantado.alto) { this.plantado.alto = a; this.kd = a > 0 ? .7 : .42; this.vez++; } return true; } if (!this.todos.length) return false;
@@ -270,8 +270,12 @@ export class moEffectBosque3d extends MO.moEffect {
   nave = new Nave(); private eligio = false;
   ponerNave(si: boolean) {
     const vr = (window as any).moSalidaVR; if (!vr || !vr.real || !vr.cuartos || !vr.cuartos.length || si == this.nave.va) return; this.cerrar3D(); this.nave.va = si; if (!si) { this.vuela.posar(); this.volver = { x: this.pos.x, z: this.pos.z, yaw: this.yaw }; return; }
-    const v = this.volver || { x: this.pos.x, z: this.pos.z, yaw: this.yaw }, q = this.nave.posar(vr.cuartos, this.todos, v.x, v.z, v.yaw); this.volver = null; this.pos.x = q[0]; this.pos.z = q[1]; this.yaw = v.yaw; this.piso = null; this.vuelo = null;
+    const v = this.volver || { x: this.pos.x, z: this.pos.z, yaw: this.yaw }, no = this.norte(vr.cuartos); if (no !== null && no !== this.norteNave) { this.norteNave = no; v.yaw = -no * Math.PI / 180; } const q = this.nave.posar(vr.cuartos, this.todos, v.x, v.z, v.yaw); this.volver = null; this.pos.x = q[0]; this.pos.z = q[1]; this.yaw = v.yaw; this.piso = null; this.vuelo = null;
   }
+  /** cuánto está girado el cielo respecto de este piso, medido con «Orientar»; null = nunca se midió acá. La nave arranca con ese norte: el sol y los planetas quedan donde están de verdad (FCA #273) */
+  private norteNave: number = null;
+  norte(cuartos: any[]): number { if (!this.astros) this.astros = new CieloReal(this.Scene); const R = this.astros; if (R.giro === null) R.recordar(cuartos); return R.giro; }
+  dichoNave(): string { return "Tu casa, en medio del bosque · " + (this.astros && this.astros.giro !== null ? "el cielo, con tu norte" : "el cielo, sin orientar"); }
   private aroPiso: any = null; private aviseMover = false;
   private otroArbol() { this.corre = (this.corre + 1) % Math.max(1, this.todos.length); }
   /** «tráete el árbol acá» (FCA #219): el más grande viene a un paso de donde está la persona, para mirarlo desde abajo */
