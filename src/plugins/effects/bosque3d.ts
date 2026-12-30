@@ -5,6 +5,7 @@ import { Vivero } from "./bosque3d-vivero";
 import { Tunel } from "./bosque3d-tunel";
 import { Condor } from "./bosque3d-condor";
 import { Follaje } from "./particlesfractal-follaje";
+import { Rio } from "./bosque3d-rio";
 import { adentro as enPiso, lugarDe, anotarLugar } from "../../app/mo-cuarto";
 import { Relieve } from "./bosque3d-relieve";
 import { Aguila, comba } from "./bosque3d-aguila"; import { Vuelo } from "./bosque3d-vuelo";
@@ -298,7 +299,7 @@ export class moEffectBosque3d extends MO.moEffect {
   // ---------------------------------------------------------------- relieve
   /** el bosque está parado sobre un planeta de 110 m de radio: el suelo ya nace curvo (FCA 29-dic-2026: «que ese relieve sea el planeta… no otra capa») */
   get combado(): boolean { return !this.plantado && !!this.datos && this.num("un_planeta", 1) > .5 && this.aguila.puede && this.num("piso_fractal", 0) > .01; }
-  private lomas: number[][] = []; private relieve = 0; private suelo: any = null;
+  private rio: Rio = null; private lomas: number[][] = []; private relieve = 0; private suelo: any = null;
   /** altura del terreno, en metros (FCA 26-dic: «un poquito de colinas», los árboles más altos en lo más elevado). `relieve` = desnivel máximo; 0 = plano */
   public alto(x: number, z: number): number {
     const cae = this.combado ? comba(Math.hypot(x, z)) : 0; if (!this.relieve) return -cae; let s = 0, w = .12; for (const l of this.lomas) { const dx = x - l[0], dz = z - l[1], g = Math.exp(-(dx * dx + dz * dz) / 26); s += g * l[2]; w += g; }
@@ -306,13 +307,13 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   /** pone cada árbol a su altura, acuesta sus raíces sobre la ladera y dibuja el suelo con sus curvas de nivel */
   private levantar() {
-    const hs = this.T.map((o) => o.A.alto), a = Math.min.apply(null, hs), b = Math.max.apply(null, hs); this.lomas = this.T.map((o, i) => [o.x, o.z, b - a > .01 ? Math.pow((hs[i] - a) / (b - a), .8) : .5]);
+    const hs = this.T.map((o) => o.A.alto), a = Math.min.apply(null, hs), b = Math.max.apply(null, hs); this.lomas = this.T.map((o, i) => [o.x, o.z, b - a > .01 ? Math.pow((hs[i] - a) / (b - a), .8) : .5]); if (!this.plantado) this.T.forEach((o, i) => { const l = o.d.loma; if (typeof l == "number" && isFinite(l)) this.lomas[i][2] = Math.max(0, Math.min(3, l)); });
     for (const o of this.T) {
       o.y = this.alto(o.x, o.z); if (!this.relieve) continue; const A = o.A, baja = (x: number, y: number, z: number) => y > .9 ? 0 : (this.alto(o.x + x, o.z + z) - o.y) * Math.min(1, (.9 - y) / .9);
       for (const h of A.hilos) for (let i = 0; i < h.pts.length; i += 4) h.pts[i + 1] += baja(h.pts[i], h.pts[i + 1], h.pts[i + 2]);
       for (const h of A.trepadoras) for (let i = 0; i < h.pts.length; i += 3) h.pts[i + 1] += baja(h.pts[i], h.pts[i + 1], h.pts[i + 2]); for (const q of A.raices) q.punta[1] += baja(q.punta[0], q.punta[1], q.punta[2]);
     }
-    if (this.suelo) { this.Scene.remove(this.suelo); this.limpiar(this.suelo); this.suelo = null; } if (this.plantado) return; const s: number[] = [], G = this.suelo = new THREE.Group(), R = 42;
+    if (this.suelo) { this.Scene.remove(this.suelo); this.limpiar(this.suelo); this.suelo = null; } if (this.plantado) { if (this.rio) this.rio.soltar(); return; } if (this.datos && this.datos.rio) (this.rio = this.rio || new Rio(this.un)).trazar(this.datos.rio, (x, z) => this.alto(x, z), this.Scene); else if (this.rio) this.rio.soltar(); const s: number[] = [], G = this.suelo = new THREE.Group(), R = 42;
     for (let i = 0; i < 9000; i++) { const a = i * 2.39996, d = R * Math.sqrt(i / 9000), x = Math.cos(a) * d, z = Math.sin(a) * d; s.push(x, this.alto(x, z) + .05 * Math.sin(d * 2 + a), z); }
     G.add(new THREE.Points(this.geo({ position: [s, 3] }), new THREE.PointsMaterial({ color: 0x1d4650, size: .03, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }))); G.name = "suelo"; this.Scene.add(G); if (!this.relieve) return;
     // cuadrados que marchan: cada celda cortada por un nivel da un tramo de su curva
@@ -517,7 +518,7 @@ export class moEffectBosque3d extends MO.moEffect {
     this.plantaUno();
     if (this.datos && clave != this.clave && now - this.armado > 250) { this.clave = clave; this.armado = now; Object.assign(this.E, f); this.relieve = real ? 0 : re; const fo = this.Scene.children.filter((x: any) => x.name == "fondo")[0]; if (fo) fo.visible = !real; try { this.construir(); if (this.T.length && !(this.num("arboles_fractales", 0) > .5)) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
     if (this.num("arboles_fractales", 0) > .5 && this.datos && this.T.length && this.construidos && !this.avisado && (this.viv.quieto() && this.clave == clave || this.viv.tarde(now)) && this.aguila.preparado(this.RM.m_Renderer) && this.nubesListas()) { this.avisado = true; this.viv.espera = false; this.entrada("listo"); }
-    this.renovar(); this.burbujas.cuadro(dt); this.dirigir(R); this.verRelieve(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045)) / (1 + .12 * this.vuela.alza);   // más alto, menos bruma: siempre se ve el suelo que se deja
+    this.renovar(); this.burbujas.cuadro(dt); this.dirigir(R); if (this.rio) this.rio.cuadro(Math.max(0, Math.min(1, this.num("realista", 0))), this.escena.entorno, !this.plantado && this.aguila.tapa < 1); this.verRelieve(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045)) / (1 + .12 * this.vuela.alza);   // más alto, menos bruma: siempre se ve el suelo que se deja
     const a = Math.max(0, this.num("alpha", 1)); let c: any = null; try { c = this.m_Config.EvalColor("color"); } catch (e) {}
     this.un.tinte.value.set(c && c.r >= 0 ? c.r * a : a, c && c.g >= 0 ? c.g * a : a, c && c.b >= 0 ? c.b * a : a);
     this.Scene.visible = a > .001;

@@ -87,5 +87,6 @@ export function sembrar(B) {
   const grupos: any[] = Object.keys(por).map(k => por[k]).sort((a, b) => (solo(a) ? 1 : 0) - (solo(b) ? 1 : 0) || a[0].proyecto - b[0].proyecto), T = [];
   grupos.forEach((g, k) => { const r = azar(g[0].proyecto * 101), a = k * 2.39996 + .5 * r(), d = 6.2 * Math.sqrt(k + .35) + (solo(g) ? 3.2 : 0);
     g.forEach((p, i) => { const b = i / g.length * 6.283 + r() * 6, s = g.length > 1 ? 1.25 : 0; T.push({ d: p, x: Math.cos(a) * d + Math.cos(b) * s, z: Math.sin(a) * d + Math.sin(b) * s }); }); });
+  for (const t of T) { const s = t.d.sitio; if (s && isFinite(s[0]) && isFinite(s[1])) { const l = Math.max(1, Math.hypot(s[0], s[1]) / 32); t.x = s[0] / l; t.z = s[1] / l; } }   // el .json puede decir dónde va cada uno
   return T;
 }
