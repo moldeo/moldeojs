@@ -32,6 +32,6 @@ export class Vuelo {
   }
   /** cuánto se avanza en este cuadro: `av` y `la` = palanca, `g` = hacia dónde mira */
   paso(dt: number, av: number, la: number, g: number): [number, number] {
-    const v = 1.5 + .45 * this.alza, q = 1 - Math.exp(-dt * 2.5); this.vx += ((-Math.sin(g) * av + Math.cos(g) * la) * v - this.vx) * q; this.vz += ((-Math.cos(g) * av - Math.sin(g) * la) * v - this.vz) * q; const x = this.vx * dt, z = this.vz * dt, A = this.B.aguila; A.mover(x, z); if (this.B.cielo) this.B.cielo.avanza(x, z, A.nubesAlto); return A.llena ? [0, 0] : [x, z];
+    const v = (1.5 + .45 * this.alza) * Math.max(.4, Math.min(3, this.B.num("vuelo_veloz", 1))), q = 1 - Math.exp(-dt * 2.5); this.vx += ((-Math.sin(g) * av + Math.cos(g) * la) * v - this.vx) * q; this.vz += ((-Math.cos(g) * av - Math.sin(g) * la) * v - this.vz) * q; const x = this.vx * dt, z = this.vz * dt, A = this.B.aguila; A.mover(x, z); if (this.B.cielo) this.B.cielo.avanza(x, z, A.nubesAlto); return A.llena ? [0, 0] : [x, z];
   }
 }
