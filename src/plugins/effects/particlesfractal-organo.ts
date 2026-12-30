@@ -139,6 +139,13 @@ export class Organo {
       U.tV.value = this.v[this.i].texture; U.tE.value = this.e[this.i].texture; if (eran != this.paso || k != this.eje) { this.eje = k; this.pinta(this.mT, this.tira[0]); U.tTira.value = this.tira[0].texture; this.pinta(this.mS, this.tira[1]); } this.aliviar(p);
     } finally { R.setRenderTarget(antes); R.autoClear = ac; }
   }
+  /** CUÁNTO HAY DE CADA ELEMENTO, contado de las células vivas: suma de tierra, agua, aire y fuego (cada célula aporta 1 en total). La placa junta de a 16 × 16 y después todo; acá se lee un solo punto */
+  private junta: any[] = null; private cuando = -1e9; cuenta: number[] = null;
+  contar(cada = 2): number[] {
+    const ya = performance.now(); if (this.obra || !this.pts.visible || ya - this.cuando < cada * 1000) return this.cuenta; this.cuando = ya; const { W, H } = this.K, a = Math.ceil(W / 16), b = Math.ceil(H / 16), R = this.R;
+    if (!this.junta) { const rt = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false }), m = (nx: number, ny: number, w: number, h: number) => new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: `precision highp float; uniform sampler2D t; void main() { vec2 o = floor(gl_FragCoord.xy) * vec2(${nx}.0, ${ny}.0); vec4 s = vec4(0.0); for (int y = 0; y < ${ny}; y++) for (int x = 0; x < ${nx}; x++) { vec2 q = o + vec2(float(x), float(y)); if (q.x < ${w}.0 && q.y < ${h}.0) s += texture2D(t, (q + 0.5) / vec2(${w}.0, ${h}.0)); } gl_FragColor = s; }`, depthTest: false, depthWrite: false, blending: THREE.NoBlending }); this.junta = [rt(a, b), rt(1, 1), m(16, 16, W, H), m(a, b, a, b)]; }
+    const [r1, r2, m1, m2] = this.junta, antes = R.getRenderTarget(), ac = R.autoClear, s = new Float32Array(4); R.autoClear = false; try { m1.uniforms.t.value = this.e[this.i].texture; this.pinta(m1, r1); m2.uniforms.t.value = r1.texture; this.pinta(m2, r2); R.readRenderTargetPixels(r2, 0, 0, 1, 1, s); } finally { R.setRenderTarget(antes); R.autoClear = ac; } return this.cuenta = Array.from(s);
+  }
   /** cuántas células de ancho */ get ancho(): number { return this.pata ? 58 : this.K.NX * .8; }
   /** cuántas células de largo */ get largo(): number { return this.K.NZ; }
   /** dentro de otra escena, con su cámara: `k` = metros por célula, `alto` = pixels de alto que abarca esa cámara */
@@ -153,5 +160,5 @@ export class Organo {
   leer(): number[][] { const { NX, NY, NZ, W, H } = this.K; const f = this.forma.image.data; const a = new Float32Array(W * H * 4), b = new Float32Array(W * H * 4); this.R.readRenderTargetPixels(this.v[this.i], 0, 0, W, H, a); this.R.readRenderTargetPixels(this.e[this.i], 0, 0, W, H, b); return this.lugares.map((i) => [i, a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3], f[i * 4 + 3]]); }
   /** cuánto está doblado, en grados, y dónde: [grados en la punta, rebanada del medio de la curva] */ doblado(): number[] { const N = this.K.NZ, b = new Float32Array(N * 4); this.R.readRenderTargetPixels(this.tira[1], 0, 0, N, 1, b); const f = b[N * 4 - 1]; let k = 0; while (k < N - 1 && Math.abs(b[k * 4 + 3]) < Math.abs(f) / 2) k++; return [f * 180 / Math.PI, k]; }
   /** el largo de cada rebanada ahora (1 = quieta) */ largos(): number[] { const NZ = this.K.NZ; const b = new Float32Array(NZ * 4); this.R.readRenderTargetPixels(this.tira[1], 0, 0, NZ, 1, b); return Array.from({ length: NZ }, (_, i) => b[i * 4]); }
-  soltar() { for (const x of this.v.concat(this.e, this.tira, [this.mT, this.mS, this.forma, this.pts.geometry, this.pts.material, this.mV, this.mE, this.quad.geometry])) x.dispose(); }
+  soltar() { for (const x of this.junta || []) x.dispose(); for (const x of this.v.concat(this.e, this.tira, [this.mT, this.mS, this.forma, this.pts.geometry, this.pts.material, this.mV, this.mE, this.quad.geometry])) x.dispose(); }
 }

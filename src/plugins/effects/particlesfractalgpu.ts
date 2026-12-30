@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { SOMBRA } from "./bosque3d-sombra";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
 import { aereas } from "./particlesfractal-aereas";
-import { Tejido } from "./particlesfractal-tejido"; import { Organo } from "./particlesfractal-organo";
+import { Tejido } from "./particlesfractal-tejido"; import { Organo } from "./particlesfractal-organo"; import { TextoOrgano, cualEs } from "./particlesfractal-organo-texto";
 import { Crianza } from "./particlesfractal-crianza";
 import { Oido } from "./oido";
 import { Gesto } from "./gesto";
@@ -1824,11 +1824,12 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const total = L.reduce((a: number, q: number[]) => a + q[0], 0); if (para || this.needReset) this.guionT = 0; else this.guionT = (this.guionT + dt) % total; let t = this.guionT, i = 0; while (i < L.length - 1 && t >= L[i][0]) t -= L[i++][0];
     const q = L[i], x = Math.min(1, t / q[0]), e = x * x * (3 - 2 * x); return { momento: q[1] + (q[2] - q[1]) * x, gira: q[3] + (q[4] - q[3]) * x, escala: q[5] + (q[6] - q[5]) * e };
   }
-  /** un órgano solo, con los cuatro elementos adentro (particlesfractal-organo.ts) */ public organo: Organo = null;
+  /** un órgano solo, con los cuatro elementos adentro (particlesfractal-organo.ts) */ public organo: Organo = null; /** lo que explica, escrito al lado (`explica` 1) */ public dicho: TextoOrgano = null;
   private organizar(R: any) {
     const n = (k: string, d: number) => this.num(k, d), tr = (window as any).moTransport || "play", now = performance.now(), dt = this.lastT ? Math.min(.1, (now - this.lastT) / 1000) : 1 / 60, rs = new THREE.Vector2(); this.lastT = now; this.drawT = now; R.getDrawingBufferSize(rs); if (this.P.orbita) this.bindOrbit(R);
     const pata = n("elemento", 0) > 3.5; if (this.organo && this.organo.pata != pata) { this.organo.soltar(); this.organo = null; } const O = this.organo || (this.organo = new Organo(R, pata)), nuevo = this.needReset; this.needReset = false; O.cuadro({ semilla: Math.round(n("semilla", 7)), elemento: n("elemento", 0), corte: n("corte", 1), mezcla: n("mezcla", 1), rompe: Math.max(0, n("rompe", 0)), aviso: Math.max(0, n("aviso", 0)), latido: Math.max(0, n("latido", 0)), lamina: n("lamina", 1) > .5 ? 1 : 0, momento: tr == "stop" ? 0 : n("momento", -1), alpha: Math.max(0, Math.min(1, n("alpha", 1))), nuevo }, tr == "play" ? dt : 0);
-    O.vestir(rs.x, rs.y, { gx: n("inclina", .3) + this.pitch, gy: n("gira", .3) + this.yaw, zoom: this.zoom * n("escala", 1), x: n("pos_x", 0) + this.panX, y: n("pos_y", 0) + this.panY }); try { R.clearDepth(); } catch (e) {} this.RM.Render(O.Scene, O.cam);
+    const ex = n("explica", 0) > .5; let co = { x: 0, y: 0, k: 1 }; if (ex) { const T = this.dicho || (this.dicho = new TextoOrgano()), c = O.contar(); if (c) T.poner(cualEs(n("elemento", 0), n("lamina", 1)), c, Math.round(c[0] + c[1] + c[2] + c[3]), n("aviso", 0) > 0, n("latido", 0) > 0); co = T.enPantalla(rs.x, rs.y); }
+    O.vestir(rs.x, rs.y, { gx: n("inclina", .3) + this.pitch, gy: n("gira", .3) + this.yaw, zoom: this.zoom * n("escala", 1) * co.k, x: n("pos_x", 0) + this.panX + co.x, y: n("pos_y", 0) + this.panY + co.y }); try { R.clearDepth(); } catch (e) {} this.RM.Render(O.Scene, O.cam); if (ex) this.dicho.dibujar((E, C) => this.RM.Render(E, C));
   }
   private tejer(R: any) {
     let gu: { [k: string]: number } | null = null; const n = (k: string, d: number) => gu && k in gu ? gu[k] : this.num(k, d), c: any = this.m_Config.EvalColor("color"), tr = (window as any).moTransport || "play", now = performance.now(), dt = this.lastT ? Math.min(.1, (now - this.lastT) / 1000) : 1 / 60; this.lastT = now;
@@ -2034,7 +2035,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       // luces (18-nov): titila 0..1 (amplitud del prende/apaga por célula), titila_vel (rad/s), glow 0 disco · 1 sprite de luz
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"],
       // TEJIDO (29-dic, particlesfractal-tejido.ts): 1 = una célula que se vuelve tela, tubo y animal
-      ["organo", "0"], ["elemento", "0"], ["corte", "1"], ["mezcla", "1"], ["rompe", "0"], ["aviso", "0"], ["latido", "0"], ["lamina", "1"],   // particlesfractal-organo.ts: un órgano solo, con tierra, agua, aire y fuego adentro
+      ["organo", "0"], ["elemento", "0"], ["corte", "1"], ["mezcla", "1"], ["rompe", "0"], ["aviso", "0"], ["latido", "0"], ["lamina", "1"], ["explica", "0"],   // particlesfractal-organo.ts: un órgano solo, con tierra, agua, aire y fuego adentro
       ["tejido", "0"], ["ciclos", "16"], ["maximo", "900"], ["alarga", "0.72"], ["lugar", "7"], ["pasadas", "140"], ["muta", "0"], ["junta", "21"], ["criar", "0"], ["cambio", "1"], ["ve_sustancia", "0.8"], ["momento", "-1"], ["repite", "1"], ["abre", "62"], ["brote_largo", "9"], ["brote_grueso", "1.9"], ["cae", "0.8"], ["anda", "0.32"], ["sangre", "1"], ["vaso_cuesta", "0"], ["nervio", "0.998"], ["recuerdo", "0"], ["linaje", "0"], ["apuro", "0"], ["onda", "0.16"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
