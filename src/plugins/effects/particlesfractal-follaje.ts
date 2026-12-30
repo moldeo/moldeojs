@@ -5,7 +5,7 @@ import { BRISA, FRENTE } from "./particlesfractalgpu";
 /**
  * LA CANOPEA (FCA 27-dic-2026: «encarar el follaje como un modo voxel, como la canopea… quizás follaje y flores sean dos subsistemas de partícula»; «esa imagen alimenta la distribución de cómo se distribuyen las hojas y las flores dentro de cada rama»).
  * Dos subsistemas que brotan del mismo recorrido de Partículas Fractales que dibuja el árbol, y se mueven con el mismo viento: HOJAS y FLORES.
- *  1. brotar: cada hoja elige un punto de una rama fina. Las que quedan cerca de una obra se acomodan sobre el DIBUJO de esa obra; sus flores toman los colores del dibujo.
+ *  1. brotar: cada hoja elige un punto de una rama fina. Las que quedan cerca de una obra se acomodan sobre el DIBUJO de esa obra; sus flores van del color del proyecto (colorDe), apenas matizadas por el dibujo.
  *  2. la copa como volumen: las hojas llenan una grilla de vóxeles; de ahí sale cuánto sol, cuánta luna y cuánto cielo le llega a cada una.
  *  3. dibujar: una hoja son cuatro triángulos opacos. De lejos se dibujan menos y más grandes: la misma masa.
  * En el .cfg de la especie: follaje (0–1), hojas (cuántas), hoja_tamano (m), flores (por obra).
@@ -59,6 +59,13 @@ function flor(): any {
 }
 const azar = (s: number) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 
+const deTono = (h: number, s: number, v: number) => [5, 3, 1].map((n) => { const k = (n + h * 6) % 6; return v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))); });
+/** EL COLOR DEL PROYECTO (FCA 29-dic-2026, #269: «el color de las flores según el color del proyecto»): el tono que más pesa en los dibujos de sus obras. El verde no cuenta: es el de las hojas. Sin imágenes, o todas grises, uno propio por su semilla */
+export function colorDe(D: any[], semilla: number): number[] {
+  const N = 36, B = new Float32Array(N); for (const d of D) if (d && !d.gen) { const n = d.p.length / 2; for (let i = 0; i < n; i++) { const r = d.c[i * 3], g = d.c[i * 3 + 1], b = d.c[i * 3 + 2], M = Math.max(r, g, b), c = M - Math.min(r, g, b); if (c < .12) continue; const h = (M == r ? ((g - b) / c + 6) % 6 : M == g ? (b - r) / c + 2 : (r - g) / c + 4) / 6; if (h > .20 && h < .46) continue; B[Math.floor(h * N) % N] += c / n; } }
+  let m = .02, t = -1; for (let i = 0; i < N; i++) { const x = B[i] + .6 * (B[(i + 1) % N] + B[(i + N - 1) % N]); if (x > m) { m = x; t = i; } }
+  const h = t >= 0 ? (t + .5) / N : (.46 + .74 * ((semilla * .618034) % 1)) % 1; return deTono(h, .88, .80);   // hondo: el sol lo multiplica por más de uno y, claro, quedaba blanco
+}
 export class Follaje {
   grupo = new THREE.Group(); private S: any[] = []; private luzDe = new THREE.Vector3(0, 9, 0); private lunaDe = new THREE.Vector3(0, 9, 0); private desde = -1; private brota = 0; private talla0: number; armado = false; cuantas = [0, 0];
   /** `e` = la especie · `q` = el individuo · `m` = su malla (comparte uniformes, posición y viento) · `ramas` = las obras y su punta, en metros · `dibujo(rama)` = { p, c } o null si todavía no está */
@@ -70,7 +77,7 @@ export class Follaje {
     const { e, q, esc } = this, a = Math.max(.01, e.num("ancho", 1)) * esc, r = azar(this.semilla * 7919 + 13), c = Math.cos(this.gira), s = Math.sin(this.gira), n2 = q.hist.width, M = q.hist.height, col = e.columnas(M);
     const F = [.70, .77, .83, .88, .92, .955, .985].map((x) => Math.min(M - 1, Math.floor(x * M))), pos: Float32Array[] = []; for (const j of F) { const b = new Float32Array(n2 * 4); this.R.readRenderTargetPixels(q.hist, 0, j, n2, 1, b); pos.push(b); yield; }
     const punto = (f: number, k: number) => { const b = pos[f], x = b[k * 4] * a, z = b[k * 4 + 2] * a; return [x * c - z * s, b[k * 4 + 1] * a, x * s + z * c]; };
-    const D = this.ramas.map((o) => this.dibujo(o)), T: number[][] = this.ramas.map((o) => o.punta), copa = Math.max(1, q.vasto * esc), cerca = Math.min(1.5, .22 * copa + .35);
+    const D = this.ramas.map((o) => this.dibujo(o)), pro = this.color = colorDe(D, this.semilla), tinta = (x: number[], u: number) => { const l = .82 + .18 * u; return x.map((y, z) => Math.min(1, (.88 * pro[z] + .12 * y) * l)); }, T: number[][] = this.ramas.map((o) => o.punta), copa = Math.max(1, q.vasto * esc), cerca = Math.min(1.5, .22 * copa + .35);
     const nH = Math.max(0, Math.min(40000, Math.round(e.num("hojas", 14000)))), por = Math.max(0, Math.min(60, Math.round(e.num("flores", 12)))), H: any[] = [], W: any[] = [];
     /** cuelga algo de la rama más próxima al lugar pedido */
     const cuelga = (P: number[]) => { let m = 1e9, f = 0, k = 0; for (let j = 2; j < F.length; j++) for (let i = 0; i < n2; i += 3) { const o = punto(j, i), d = (o[0] - P[0]) ** 2 + (o[1] - P[1]) ** 2 + (o[2] - P[2]) ** 2; if (d < m) { m = d; f = j; k = i; } } return { f, k, o: punto(f, k) }; };
@@ -81,15 +88,15 @@ export class Follaje {
       if (!L) continue; yield; for (let k = 0; k < n; k++) { const j = Math.floor(r() * L), b = bola(), Q = en(j, (r() - .5) * .35).map((x, w) => x + b[w] * .05); H.push(nace(g.f, g.k, g.o, Q, .62 + .3 * r(), { n: [Z[0] * .7 + b[0] * .8, -.25 + b[1] * .5, Z[2] * .7 + b[2] * .8], h: .35 + .5 * r() })); }
       yield; // flores: en los puntos más vivos del dibujo
       const V = Array.from({ length: por * 6 }, () => Math.floor(r() * L)).map((j) => { const x = d.c.slice(j * 3, j * 3 + 3); return { j, x, w: (Math.max(x[0], x[1], x[2]) - Math.min(x[0], x[1], x[2])) + .1 * r() }; }).sort((x, y) => y.w - x.w).slice(0, por);
-      for (const w of V) { const b = bola(), Q = en(w.j, .18 + .1 * r()), m = Math.max(w.x[0], w.x[1], w.x[2], .01), vivo = [0, 1, 2].map((z) => Math.min(1, .25 + .75 * Math.pow(w.x[z] / m, 1.5))); W.push(nace(g.f, g.k, g.o, Q, .8 + .5 * r(), { n: [Z[0] + b[0] * .5, .35 + b[1] * .4, Z[2] + b[2] * .5], c: d.gen ? [.95, .80, .84] : vivo })); }
+      for (const w of V) { const b = bola(), Q = en(w.j, .18 + .1 * r()), m = Math.max(w.x[0], w.x[1], w.x[2], .01), vivo = [0, 1, 2].map((z) => Math.min(1, .25 + .75 * Math.pow(w.x[z] / m, 1.5))); W.push(nace(g.f, g.k, g.o, Q, .8 + .5 * r(), { n: [Z[0] + b[0] * .5, .35 + b[1] * .4, Z[2] + b[2] * .5], c: tinta(d.gen ? [1, .96, .92] : vivo, b[1]) })); }
     }
     // y las demás, por toda la copa: en racimos, más hacia las puntas
     for (let i = H.length; i < nH; i++) { if (i % 300 == 0) yield; const f = Math.min(F.length - 1, Math.floor(Math.pow(r(), .55) * F.length)), k = col(F[f], Math.floor(r() * n2)), O = punto(f, k), b = bola(), l = (.04 + .26 * Math.pow(r(), .7)) * Math.min(1.4, .5 + copa * .12), P = [O[0] + b[0] * l, O[1] + b[1] * l * .8 + .02, O[2] + b[2] * l], q = Math.hypot(O[0], O[2]) + .01; H.push(nace(f, k, O, P, .7 + .6 * r(), { n: [b[0] + .5 * O[0] / q, b[1] * .6 - .15, b[2] + .5 * O[2] / q], h: r() })); }
     // flores sueltas, en ramilletes, en la cara de afuera de la copa: con los colores de la obra más cercana
     yield; const val = new Float32Array(H.length); H.forEach((x, i) => { val[i] = (x.p[0] ** 2 + x.p[2] ** 2 + .6 * x.p[1] ** 2) * (.6 + .4 * x.fa); }); yield; const corte = val.slice().sort()[Math.floor(H.length * .7)]; yield; const afuera = H.filter((_, i) => val[i] >= corte);
     for (let i = 0, n = Math.min(160, T.length ? por * 6 : 0), A = afuera; i < n; i++) {
-      if (i % 10 == 0) yield; const h = A[Math.floor(r() * A.length)]; let m = 1e9, w = 0; T.forEach((P, j) => { const d = (P[0] - h.p[0]) ** 2 + (P[1] - h.p[1]) ** 2 + (P[2] - h.p[2]) ** 2; if (d < m) { m = d; w = j; } }); const d = D[w], l = Math.hypot(h.p[0], h.p[1] * .5, h.p[2]) + .01, L = d ? d.p.length / 2 : 0, z = Math.floor(r() * L), x = L && !d.gen ? d.c.slice(z * 3, z * 3 + 3) : [.95, .80, .84], v = Math.max(x[0], x[1], x[2], .01), q = [h.p[0] / l, .5 * h.p[1] / l, h.p[2] / l];
-      for (let k = 0, c = 2 + Math.floor(r() * 4); k < c; k++) { const b = bola(); W.push(Object.assign({}, h, { o: h.o.map((y: number, a: number) => y + q[a] * .12 + b[a] * .16), p: h.p, ta: .7 + .6 * r(), fa: r(), n: [q[0] + b[0] * .5, q[1] + .3 + b[1] * .4, q[2] + b[2] * .5], c: x.map((y: number) => Math.min(1, .3 + .7 * Math.pow(y / v, 1.4))) })); }
+      if (i % 10 == 0) yield; const h = A[Math.floor(r() * A.length)]; let m = 1e9, w = 0; T.forEach((P, j) => { const d = (P[0] - h.p[0]) ** 2 + (P[1] - h.p[1]) ** 2 + (P[2] - h.p[2]) ** 2; if (d < m) { m = d; w = j; } }); const d = D[w], l = Math.hypot(h.p[0], h.p[1] * .5, h.p[2]) + .01, L = d ? d.p.length / 2 : 0, z = Math.floor(r() * L), x = L && !d.gen ? d.c.slice(z * 3, z * 3 + 3) : [1, .96, .92], v = Math.max(x[0], x[1], x[2], .01), q = [h.p[0] / l, .5 * h.p[1] / l, h.p[2] / l];
+      for (let k = 0, c = 2 + Math.floor(r() * 4); k < c; k++) { const b = bola(); W.push(Object.assign({}, h, { o: h.o.map((y: number, a: number) => y + q[a] * .12 + b[a] * .16), p: h.p, ta: .7 + .6 * r(), fa: r(), n: [q[0] + b[0] * .5, q[1] + .3 + b[1] * .4, q[2] + b[2] * .5], c: tinta(x.map((y: number) => Math.min(1, .3 + .7 * Math.pow(y / v, 1.4))), b[1]) })); }
     }
     yield; for (let i = H.length - 1; i > 0; i--) { if (i % 4000 == 0) yield; const j = Math.floor(r() * (i + 1)), x = H[i]; H[i] = H[j]; H[j] = x; }   // barajadas: con la mitad se ve la misma copa
     for (const [A, B, k] of [[H, hoja(), 0], [W, flor(), 1]] as any[]) {
@@ -125,7 +132,7 @@ export class Follaje {
   pide(nivel: number, calidad: number): number { return Math.max(0, Math.min(40000, this.e.num("hojas", 14000))) * [1, .5, .22][Math.min(2, nivel)] * calidad; }
   /** cada cuadro. `cuanto` = follaje 0–1 · `reparto` = cuánto de lo que pide le toca · `puede` = este cuadro le toca trabajar. Devuelve si trabajó */
   /** las flores que ya salieron, de 0 a 1: cuando el árbol crece a la vista van después de las hojas (FCA #221) */
-  florece = 1;
+  florece = 1; /** el color de sus flores */ color: number[] = null;
   cuadro(dt: number, ahora: number, cuanto: number, calidad: number, nivel: number, E: any, reparto = 1, puede = true): boolean {
     const re = Math.max(0, Math.min(1, this.e.realista || 0)), f = Math.max(0, Math.min(1, cuanto * this.e.num("follaje", 0))); this.grupo.visible = f > .01 && re > .001; if (!this.grupo.visible) return false; let hizo = false;
     if (!this.armado) { if (this.desde < 0) this.desde = ahora; if (ahora - this.desde < 9000 && !this.tarea && this.ramas.some((o) => !this.dibujo(o))) return false; if (!puede) return false; if (!this.tarea) this.tarea = this.armar(); this.avanzar(1.5); return true; }
