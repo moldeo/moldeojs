@@ -11,7 +11,7 @@ import { Relieve } from "./bosque3d-relieve";
 import { Aguila, comba } from "./bosque3d-aguila"; import { Vuelo } from "./bosque3d-vuelo";
 import * as MO from "moldeojs";
 import * as THREE from "three";
-import { rotulo } from "./bosque3d-rotulo"; import { Nave } from "./bosque3d-nave";
+import { rotulo, deRotulo } from "./bosque3d-rotulo"; import { Nave } from "./bosque3d-nave";
 import { moCacheBust } from "../../app/mo-cache-bust";
 import { arbol, colonia, sembrar, escalar, azar, ESPECIE } from "./bosque3d-arbol";
 import { MEMO, pfGenealogia } from "./particlesfractalgpu";
@@ -522,7 +522,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const real = this.enCuarto(), clave = JSON.stringify(f) + re + (real ? "cuarto" + this.vez : "") + (this.fractal() ? this.viv.firma() : "");
     this.plantaUno();
     if (this.datos && clave != this.clave && now - this.armado > 250) { this.clave = clave; this.armado = now; Object.assign(this.E, f); this.relieve = real ? 0 : re; const fo = this.Scene.children.filter((x: any) => x.name == "fondo")[0]; if (fo) fo.visible = !real; try { this.construir(); if (this.T.length && !(this.num("arboles_fractales", 0) > .5)) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
-    if (this.num("arboles_fractales", 0) > .5 && this.datos && this.T.length && this.construidos && !this.avisado && (this.viv.quieto() && this.clave == clave || this.viv.tarde(now)) && this.aguila.preparado(this.RM.m_Renderer) && this.nubesListas()) { this.avisado = true; this.viv.espera = false; this.entrada("listo"); }
+    if (this.num("arboles_fractales", 0) > .5 && this.datos && this.T.length && this.construidos && !this.avisado && (this.viv.quieto() && this.clave == clave || this.viv.tarde(now)) && this.aguila.preparado(this.RM.m_Renderer) && this.nubesListas() && this.chicosListos()) { this.avisado = true; this.viv.espera = false; this.entrada("listo"); }
     this.renovar(); this.burbujas.cuadro(dt); this.dirigir(R); if (this.rio) this.rio.cuadro(Math.max(0, Math.min(1, this.num("realista", 0))), this.escena.entorno, !this.plantado && this.aguila.tapa < 1); this.verRelieve(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045)) / (1 + .12 * this.vuela.alza);   // más alto, menos bruma: siempre se ve el suelo que se deja
     const a = Math.max(0, this.num("alpha", 1)); let c: any = null; try { c = this.m_Config.EvalColor("color"); } catch (e) {}
     this.un.tinte.value.set(c && c.r >= 0 ? c.r * a : a, c && c.g >= 0 ? c.g * a : a, c && c.b >= 0 ? c.b * a : a);
@@ -825,6 +825,17 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   /** qué árbol señala cada mano: el tronco más cercano al rayo, con un margen de unos 5° */
   private nubePrep = 0;
+  /** los materiales simples del casco (rayos, discos, letreros, aviso de comentar): se dibujan un cuadro, diminutos, mientras se espera, para que no se compilen en plena sesión */
+  private chicos: any = null; private nChicos = 0;
+  private chicosListos(): boolean {
+    if (this.nChicos > 2) return true; if (this.nChicos++ == 0) {
+      const M = THREE, D = M.DoubleSide, map = new M.DataTexture(new Uint8Array(4), 1, 1, M.RGBAFormat), t = { transparent: true, opacity: 0, depthWrite: false }, g = this.chicos = new M.Group(), G = new M.PlaneBufferGeometry(1, 1), l = new M.BufferGeometry(); map.needsUpdate = true;
+      l.setAttribute("position", new M.BufferAttribute(new Float32Array(6), 3)); l.setAttribute("color", new M.BufferAttribute(new Float32Array(6), 3));
+      for (const m of [new M.MeshBasicMaterial(t), new M.MeshBasicMaterial(Object.assign({ side: D }, t)), new M.MeshBasicMaterial(Object.assign({ side: D, map }, t)), deRotulo(new M.MeshBasicMaterial(Object.assign({ side: D, map }, t)))]) g.add(new M.Mesh(G, m)); for (const m of [new M.LineBasicMaterial(t), new M.LineBasicMaterial(Object.assign({ vertexColors: M.VertexColors as any }, t))]) g.add(new M.Line(l, m));
+      for (const x of g.children) x.frustumCulled = false; g.scale.setScalar(1e-4); g.position.set(0, -50, 0); this.Scene.add(g); return false;
+    }
+    if (this.nChicos > 2 && this.chicos) { this.Scene.remove(this.chicos); this.chicos.children.forEach((x: any) => { x.geometry.dispose(); if (x.material.map) x.material.map.dispose(); x.material.dispose(); }); this.chicos = null; } return this.nChicos > 2;
+  }
   private nubesListas(): boolean { if (this.nubePrep > 3 || !this.cielo) return true; try { this.cielo.volumen.preparar(this.RM.m_Renderer, this.nubePrep++); } catch (e) { this.nubePrep = 9; } return this.nubePrep > 3; }
   private apuntar(vr: any) {
     const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null]; const mias = this.organo.manos(vr);
