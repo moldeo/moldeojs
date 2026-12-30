@@ -23,14 +23,28 @@ const MARCO = `precision highp float; varying vec3 w; varying float s; void main
 const ANCHO = .022;
 export class Nave {
   va = false; private G: any = null; private L: any[] = []; private clave = "";
+  /** LA CASA ES UNA SOLA NAVE (FCA #273: «no tiene noción de el departamento completo como nave»): donde hay una puerta o una ventana, el vidrio de la pared se recorta. Por ahí se ven el piso y los muebles de verdad del otro cuarto.
+   *  `p` = la pared · `O` = puertas y ventanas. Devuelve los rectángulos a recortar, en las medidas de la pared: [x0, y0, x1, y1] */
+  private vanos(p: any, O: any[]): number[][] {
+    const I = new THREE.Matrix4().getInverse(new THREE.Matrix4().fromArray(p.m)), X = p.P.map((q: number[]) => q[0]), Y = p.P.map((q: number[]) => q[1]), e = .01, a = Math.min(...X) + e, b = Math.max(...X) - e, c = Math.min(...Y) + e, d = Math.max(...Y) - e; let R: number[][] = [];
+    for (const o of O) {
+      const M = I.clone().multiply(new THREE.Matrix4().fromArray(o.m)), Q = o.P.map((q: number[]) => new THREE.Vector3(q[0], 0, q[1]).applyMatrix4(M)); if (Q.some((q: any) => Math.abs(q.y) > .35)) continue;   // de otra pared, o de una que la cruza
+      let r = [Math.max(a, Math.min(...Q.map((q: any) => q.x))), Math.max(c, Math.min(...Q.map((q: any) => q.z))), Math.min(b, Math.max(...Q.map((q: any) => q.x))), Math.min(d, Math.max(...Q.map((q: any) => q.z)))]; if (r[2] - r[0] < .15 || r[3] - r[1] < .15) continue;
+      R = R.filter((q) => { const pisa = q[0] <= r[2] + e && r[0] <= q[2] + e && q[1] <= r[3] + e && r[1] <= q[3] + e; if (pisa) r = [Math.min(q[0], r[0]), Math.min(q[1], r[1]), Math.max(q[2], r[2]), Math.max(q[3], r[3])]; return !pisa; }); R.push(r);   // la misma puerta suele venir dos veces, una por cuarto
+    }
+    return R;
+  }
   /** qué se arma con cada parte que leyó el casco */
   private armar(c: any) {
     const V: number[] = [], H: number[] = [], M: number[] = [], S: number[] = [], W: any[] = [], v3 = (m: number[], x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(new THREE.Matrix4().fromArray(m)), pon = (A: number[], ...q: any[]) => { for (const p of q) A.push(p.x, p.y, p.z); };
-    const L = c.planos.map((p: any) => ({ l: ("" + (p.q.semanticLabel || "")).toLowerCase(), v: p.q.orientation == "vertical", m: p.m, P: Array.from(p.q.polygon as any[]).map((q: any) => [q.x, q.z]) })).filter((p: any) => p.P.length > 2), pisos = L.filter((p: any) => p.l == "floor").map((p: any) => p.m[13]), suelo = pisos.length ? Math.min(...pisos) : 0;
+    const L = c.planos.map((p: any) => ({ l: ("" + (p.q.semanticLabel || "")).toLowerCase(), v: p.q.orientation == "vertical", m: p.m, P: Array.from(p.q.polygon as any[]).map((q: any) => [q.x, q.z]) })).filter((p: any) => p.P.length > 2), pisos = L.filter((p: any) => p.l == "floor").map((p: any) => p.m[13]), suelo = pisos.length ? Math.min(...pisos) : 0, O = L.filter((p: any) => p.l == "door" || p.l == "window");
     for (const p of L) {
       const cara = p.l == "wall" || p.l == "ceiling" || (!p.l && (p.v || p.m[13] > 1.9)), hueco = !p.v && !cara, Q = p.P.map((q: number[]) => v3(p.m, q[0], 0, q[1])), T = THREE.ShapeUtils.triangulateShape(p.P.map((q: number[]) => new THREE.Vector2(q[0], q[1])), []);
       if (cara && p.v) { let a = Q[0], b = Q[0], m = -1; for (const x of Q) for (const y of Q) { const l = Math.hypot(x.x - y.x, x.z - y.z); if (l > m) { m = l; a = x; b = y; } } W.push(new THREE.Vector4(a.x, a.z, b.x, b.z)); }
-      if (cara || hueco) for (const t of T) pon(cara ? V : H, Q[t[0]], Q[t[1]], Q[t[2]]);
+      const N = cara && p.v && O.length ? this.vanos(p, O) : []; if (N.length) {
+        const v2 = (x: number, y: number) => new THREE.Vector2(x, y), F = p.P.map((q: number[]) => v2(q[0], q[1])), K = N.map((r) => [v2(r[0], r[1]), v2(r[2], r[1]), v2(r[2], r[3]), v2(r[0], r[3])]); if (THREE.ShapeUtils.isClockWise(F)) F.reverse(); for (const k of K) if (!THREE.ShapeUtils.isClockWise(k)) k.reverse();
+        const Z = [].concat(F, ...K).map((q: any) => v3(p.m, q.x, 0, q.y)); for (const t of THREE.ShapeUtils.triangulateShape(F, K)) pon(V, Z[t[0]], Z[t[1]], Z[t[2]]);
+      } else if (cara || hueco) for (const t of T) pon(cara ? V : H, Q[t[0]], Q[t[1]], Q[t[2]]);
       if (hueco && p.l != "floor" && p.m[13] > suelo + .1) Q.forEach((a: any, i: number) => { const b = Q[(i + 1) % Q.length], a0 = a.clone().setY(suelo), b0 = b.clone().setY(suelo); pon(H, a, b, a0, b, b0, a0); });
       if (cara || p.l == "door" || p.l == "window") {   // el marco: una barra a cada lado del borde
         const ce = Q.reduce((s: any, q: any) => s.add(q), new THREE.Vector3()).multiplyScalar(1 / Q.length); Q.forEach((a: any, i: number) => { const b = Q[(i + 1) % Q.length], d = b.clone().sub(a), l = d.length(); if (l < .02) return; d.divideScalar(l); const e = ce.clone().sub(a); e.addScaledVector(d, -e.dot(d)).normalize().multiplyScalar(ANCHO); const a1 = a.clone().sub(e), a2 = a.clone().add(e), b1 = b.clone().sub(e), b2 = b.clone().add(e); pon(M, a1, b1, a2, b1, b2, a2); S.push(-1, -1, 1, -1, 1, 1); });
