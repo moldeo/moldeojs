@@ -8,6 +8,7 @@ import * as THREE from "three";
  */
 export const PIDE: any = { depthSensing: { usagePreference: ["gpu-optimized"], dataFormatPreference: ["unsigned-short", "float32"], formatPreference: ["unsigned-short", "float32"], matchDepthView: true } };
 export class Profundidad {
+  /** false = este casco no la da */ get sirve(): boolean { return this.fallas <= 20; }
   hay = false; textura: any = null; capa = [0, 1]; mira = [new THREE.Matrix4(), new THREE.Matrix4()]; clave = new THREE.Vector3(); lado = new THREE.Vector2(1, 1);
   private lazo: any = null; private dicho = false; private anda = true; private fallas = 0; private inv = new THREE.Matrix4();
   constructor(private R: any, private s: any, private avisar: (t: string) => void) {

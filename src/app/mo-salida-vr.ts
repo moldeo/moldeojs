@@ -3,6 +3,7 @@ import { Fondo } from "../plugins/effects/bosque3d-fondo";
 import { calzar, leerCuartos, moCuarto, por } from "./mo-cuarto";
 import { moMano } from "./mo-manos";
 import { dejarDeMedir, medirSola } from "./mo-medida";
+import { guardarPersonas, pidePersonas } from "./mo-gl2";
 import { PIDE, Profundidad } from "./mo-profundidad";
 
 /**
@@ -144,7 +145,12 @@ export class moSalidaVR {
   /** ¿este casco le da al navegador la profundidad en vivo? Hace falta para que una persona que se mueve no quede cortada (FCA #262): el escaneo sólo tiene muebles.
    * Se pregunta una vez por navegador, porque tenerla prendida cuesta cuadros. Al server va sólo qué contestó (modo, formato y tamaño), ninguna imagen ni medida del cuarto */
   /** la profundidad en vivo, sólo en el cuarto y con gl2=1 · `usaVivo` = la obra la está usando */
-  vivo: Profundidad = null; usaVivo = false;
+  vivo: Profundidad = null; usaVivo = false; personas = pidePersonas();
+  /** prender o apagar ver a la gente del cuarto. Devuelve qué decirle a quien lo tocó */
+  verPersonas(si: boolean): string {
+    this.personas = si; const g = guardarPersonas(si); if (!si) return "Sin personas"; if (this.vivo) return this.vivo.sirve ? "Quien pase delante de una pared se ve entero" : "Este casco no da la distancia en vivo";
+    return g ? "Listo. Salí y volvé a abrir el bosque para que se vean" : "Este navegador no deja guardarlo";
+  }
   private faltaSonda(): boolean { try { return localStorage.getItem("moProfundidad") !== "1"; } catch (e) { return false; } }
   private sondear(s: any) {
     const lee = (n: string) => { try { return String(s[n] || "-"); } catch (e) { return "no"; } }, fin = (t: string) => { if (listo) return; listo = true; try { localStorage.setItem("moProfundidad", "1"); } catch (e) { /* se vuelve a preguntar */ } this.avisar("profundidad=" + lee("depthUsage") + " " + lee("depthDataFormat") + " " + t); }; let listo = false, n = 0;

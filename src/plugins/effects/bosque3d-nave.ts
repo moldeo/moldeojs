@@ -69,7 +69,7 @@ export class Nave {
   }
   /** cada cuadro. `crudo` = lo que lee el casco ahora */
   cuadro(vr: any) {
-    const c = this.va && vr && vr.real ? vr.crudo : null; if (vr) vr.usaVivo = !!c; if (this.delante) this.delante.visible = !!(vr && vr.vivo && vr.vivo.hay); if (!c || !c.planos.length) { if (this.G) this.G.visible = false; return; } if (!this.G) { this.G = new THREE.Group(); this.G.name = "nave"; } if (this.G.parent != vr.rig) vr.rig.add(this.G); this.G.visible = true;
+    const c = this.va && vr && vr.real ? vr.crudo : null; if (vr) vr.usaVivo = !!c && vr.personas; if (this.delante) this.delante.visible = !!(vr && vr.vivo && vr.vivo.hay); if (!c || !c.planos.length) { if (this.G) this.G.visible = false; return; } if (!this.G) { this.G = new THREE.Group(); this.G.name = "nave"; } if (this.G.parent != vr.rig) vr.rig.add(this.G); this.G.visible = true;
     const k = c.planos.map((p: any) => p.q.semanticLabel + [0, 2, 12, 13, 14].map((i) => Math.round(p.m[i] * 50)).join() + (p.q.polygon.length || 0)).join(";") + c.mallas.length; if (k == this.clave) return; this.clave = k; this.vaciar(); const { V, E, H, M, S, W } = this.armar(c);
     // primero el vidrio, que anota su distancia; después lo que está de este lado: los muebles de otro cuarto no agujerean la pared
     if (V.length) this.malla(V, null, VIDRIO, "0.0", 14, SOBRE);
