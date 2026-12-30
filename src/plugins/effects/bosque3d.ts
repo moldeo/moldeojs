@@ -132,7 +132,13 @@ export class moEffectBosque3d extends MO.moEffect {
     let t = ""; try { t = ("" + P.m_Values[Math.max(0, P.GetIndexValue())].m_List[0].m_Text).trim(); } catch (e) {}
     return t == "default" ? "" : t;
   }
+  /** el bosque al que se voló (bosque3d-aguila.ts, cruzar): reemplaza al de la dirección */ private otroBosque = "";
+  traerBosque(url: string): Promise<any> { return this.bajar(this.completa(url)).then((j: any) => { if (!j || !Array.isArray(j.arboles) || !j.arboles.length) throw new Error("vacío"); return j; }); }
+  cambiarBosque(url: string, j: any) {
+    this.cerrar(); this.cerrar3D(); this.otroBosque = this.datosUrl = url; this.nuevas = null; this.pedido = performance.now(); this.T = this.todos = sembrar(j); this.plantado = null; this.lleva = null; this.viaje = this.vuelo = null; this.quiere = null; this.datos = j; this.clave = ""; this.armado = -1e9; this.huella = new Huella(j.huella); this.apuntado = [null, null]; this.piezaAp = [null, null];
+  }
   private urlDatos(): string {
+    if (this.otroBosque) return this.otroBosque;
     try { const q = new URLSearchParams(window.location.search).get("bosque"); if (q) return q; } catch (e) {}
     return this.txt("datos");
   }
@@ -520,7 +526,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (this.viva && this.viva.abierta && performance.now() > this.viva.t) { this.lastT = 0; this.EndDraw(); return; }   // la obra ya tapa todo: el bosque descansa
     const R: any = this.RM.m_Renderer, now = performance.now(); this.retener(R); const dt = this.lastT ? Math.min(.05, (now - this.lastT) / 1000) : 0; this.lastT = now; this.drawT = now;
     if (!this.Scene) { this.Scene = new MO.moSceneNode(); this.fondo(); }
-    const url = this.urlDatos(); if (url !== this.datosUrl) this.cargar(url);
+    this.aguila.cambiar(); const url = this.urlDatos(); if (url !== this.datosUrl) this.cargar(url);
     // los parámetros de FORMA rehacen el bosque (como mucho 4 veces por segundo, por si vienen animados)
     const lim = (n: string, d: number, a: number, b: number) => Math.round(Math.max(a, Math.min(b, this.num(n, d))) * 50) / 50;
     const f = { tronco: lim("tronco", .7, .2, 1.4), apertura: lim("apertura", 2.9, .5, 6), torsion: lim("torsion", 2.6, -8, 8), hilosPorPieza: Math.round(lim("hilos", 110, 10, 200)) }, re = lim("relieve", 2.4, 0, 12);

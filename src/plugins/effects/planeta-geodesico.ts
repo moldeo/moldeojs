@@ -112,7 +112,7 @@ void main() {
     e /= e2; f /= e2; float di = abs(fract(e - 0.5) - 0.5), d2 = abs(fract(e * 0.5 - 0.5) - 0.5), li = mix(1.0 - smoothstep(go * 0.5, go * 0.5 + 1.0, di / f), 1.0 - smoothstep(go * 0.5, go * 0.5 + 1.0, d2 / (f * 0.5)), pa), hu = uClaro.w > 0.0 ? smoothstep(0.78, 1.0, acos(clamp(dot(d, uClaro.xyz), -1.0, 1.0)) / uClaro.w) : 1.0;
     if (ti > 0.5) { float o = 1.0 - smoothstep(1.0, 2.4, abs(h.x) / max(fwidth(h.x), 1e-6)); li = mar ? o * 1.3 : max(li * 0.7, o * 1.3); if (mar) di = 9.0; }   // la Tierra: el mar liso y la costa marcada, para reconocerla
     col = mix(uCurva * (li * 0.75 + exp(-di * 9.0) * 0.10 * uOrg) * hu * (0.35 + 0.65 * smoothstep(0.0, 0.5, dot(d, V))), col, smoothstep(0.0, 0.8, uRe)); }
-  if (uLuces > 0.0 && uTipo > 0.5 && uTipo < 1.5) for (int i = 0; i < ${NP}; i++) { if (uQ[i].z < 0.5) continue; vec3 e = d - uP[i].xyz; float r = 0.014 + 0.09 * uQ[i].x, k = dot(e, e) / (r * r); col += uLuces * vec3(1.0, 0.72, 0.30) * (exp(-k * 9.0) + 0.45 * exp(-k)); }   // cada proyecto, una luz en su lugar
+  if (uLuces > 0.0 && uTipo > 0.5 && uTipo < 1.5) for (int i = 0; i < ${NP}; i++) { if (uQ[i].z < 0.5) break; vec3 e = d - uP[i].xyz; float r = 0.014 + 0.09 * uQ[i].x, k = dot(e, e) / (r * r); col += uLuces * vec3(1.0, 0.72, 0.30) * (exp(-k * 9.0) + 0.45 * exp(-k)); }   // cada proyecto, una luz en su lugar
   if (uBru > 0.0) col = mix(uHori, col, exp(-max(0.0, l * uBo.z * 0.8 - 6.0) * uBru));   // la misma bruma que el bosque
   gl_FragColor = vec4(col, uK); }`;
 /** el suelo del bosque, sobre los mismos triángulos */
@@ -144,7 +144,7 @@ export class Planeta {
   /** alto y color de cada isla, de 0 a 1. La cantidad no cambia: para otra cantidad, otro Planeta */
   setIslas(L: moIsla[], donde: any[] = null) {   // `donde` = el lugar de cada una (la Tierra); sin eso, repartidas
     const n = L.length; this.islas = L; this.lugares = donde ? donde : L.map((_, i) => { const y = .72 - 1.44 * (i + .5) / n, a = i * 2.39996 + .5, q = Math.sqrt(1 - y * y); return V3(q * Math.cos(a), y, q * Math.sin(a)); });
-    this.U.uP.value = n ? this.lugares.map((v, i) => new THREE.Vector4(v.x, v.y, v.z, .30 + .16 * Math.sqrt(L[i].alto))) : [new THREE.Vector4(0, 1, 0, .01)]; this.U.uQ.value = n ? L.map((x) => new THREE.Vector4(.115 * Math.sqrt(x.alto), x.color, donde ? 1 : 0, 0)) : [new THREE.Vector4()];
+    this.U.uP.value = n ? this.lugares.map((v, i) => new THREE.Vector4(v.x, v.y, v.z, .30 + .16 * Math.sqrt(L[i].alto))) : [new THREE.Vector4(0, 1, 0, .01)]; this.U.uQ.value = n ? L.map((x) => new THREE.Vector4(.115 * Math.sqrt(x.alto), x.color, donde && !(x as any).nada ? 1 : 0, 0)) : [new THREE.Vector4()];
   }
   /** radio del suelo en la dirección `d`: la misma cuenta que dibuja, leyendo un punto de la placa */
   suelo(R: any, d: any): number { const m = this.medir, v = R.getRenderTarget(); m.u.p.value.copy(d); R.setRenderTarget(m.rt); R.render(m.e, m.c); R.readRenderTargetPixels(m.rt, 0, 0, 1, 1, m.b); R.setRenderTarget(v); return m.b[0]; }

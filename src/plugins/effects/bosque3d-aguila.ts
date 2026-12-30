@@ -9,7 +9,7 @@ import { Planeta } from "./planeta-geodesico"; import { alrededorDe, costas, lug
  * Avanzar es siempre lo mismo: arriba, donde el planeta entra entero en la vista, avanzar ES hacerlo girar. Se baja sobre la isla que se tenga debajo, al lado de su árbol.
  * Mientras se sube, el planeta se corre de abajo hacia adelante, para no tener que mirarse los pies. `tierra` 1 = el planeta es la Tierra, con sus costas y montañas, el norte adonde está el norte del cielo y el día y la noche de esa hora (FCA #208); cada proyecto es una luz, alrededor de `latitud` y `longitud` mientras no tenga su lugar. 0 = una isla por proyecto. `aguila` 1 en el .cfg lo prende; 0 (por defecto) = no existe: no crea ni calcula nada.
  */
-const SU = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, MAX = 24, RP = 110, DESDE = 40, HASTA = 62, CUBRE = 100, TAPA = 128, SUELO = 1.12, Y = new THREE.Vector3(0, 1, 0);
+const SU = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, MAX = 24, OTROS = 8, RP = 110, DESDE = 40, HASTA = 62, CUBRE = 100, TAPA = 128, SUELO = 1.12, Y = new THREE.Vector3(0, 1, 0);
 /** cuánto baja el suelo a `r` metros del centro del bosque, por la curva del planeta. La misma cuenta que comba() en particlesfractalgpu.ts y alB() en planeta-geodesico.ts */
 export const comba = (r: number) => { const k = Math.min(.9, r / RP); return (1 - Math.sqrt(1 - k * k)) * RP * SU(9, 26, r); };
 export class Aguila {
@@ -39,8 +39,11 @@ export class Aguila {
   private mostrar(si: boolean) { const S = this.B.Scene, G = [this.grupo, ...this.nombres]; for (const x of G) if (si && x.parent != S) S.add(x); else if (!si && x.parent) x.parent.remove(x); if (!si && this.caja) this.caja.style.display = "none"; }
   private islas() {
     const L = this.B.todos.slice().sort((a: any, b: any) => b.d.piezas.length - a.d.piezas.length).slice(0, MAX), m = Math.max(1, ...L.map((o: any) => o.d.piezas.length)), s = Math.max(1, ...L.map((o: any) => (o.d.senales || []).length)), I = L.map((o: any) => ({ alto: o.d.piezas.length / m, color: (o.d.senales || []).length / s }));
+    // OTROS BOSQUES DEL PLANETA (FCA #274: el valle de Meli «me gustaría tenerlo reincorporado… en América Latina debería haber los bosques»): los manda el servidor en `otros`, a quien puede verlos. Son un lugar más; al elegirlo se vuela hasta ahí y se cambia de bosque (cruzar)
+    const ot = (this.B.datos && this.B.datos.otros || []).filter((x: any) => x && x.datos && x.nombre).slice(0, OTROS); for (const x of ot) { L.push({ d: { nombre: x.nombre, detalle: x.detalle || "", piezas: [], senales: [], lugar: x.lugar || this.dejado[x.datos] || null }, pasa: x.datos }); I.push({ alto: .35, color: 0 }); }
     this.L = L; const ti = this.tierra, g = Math.PI / 180, la = this.B.num("latitud", -34.6), lo = this.B.num("longitud", -58.4); this.norte.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (la - 90) * g).multiply(new THREE.Quaternion().setFromAxisAngle(Y, -lo * g)); const D = ti ? this.lugaresDe(L, la, lo) : null, c = JSON.stringify([ti && [la, lo, this.costa.value, L.map((o: any) => o.d.lugar)], I, L.map((o: any) => o.d.nombre + o.d.piezas.length)]); if (this.P && c == this.claveI) return; this.claveI = c;
-    if (this.P && this.P.islas.length != L.length) { this.mostrar(false); this.P.soltar(); this.P = null; } if (!this.P) { const P = this.P = new Planeta(I, 130000); P.tope = 24000; P.ms = 2; this.grupo = P.grupo; P.fundir(0); } this.P.tipo = ti ? 1 : 0; this.P.setIslas(I, D);
+    const nP = ti ? MAX + OTROS : L.length; while (I.length < nP) { I.push({ alto: 0, color: 0, nada: true } as any); if (D) D.push(new THREE.Vector3(0, 1, 0)); }   // en la Tierra siempre los mismos lugares, aunque sobren: si no, cambiar de bosque era armar otro planeta
+    if (this.P && this.P.islas.length != nP) { this.mostrar(false); this.P.soltar(); this.P = null; } if (!this.P) { const P = this.P = new Planeta(I, 130000); P.tope = 24000; P.ms = 2; this.grupo = P.grupo; P.fundir(0); } this.P.tipo = ti ? 1 : 0; this.P.setIslas(I, D); this.P.lugares = this.P.lugares.slice(0, L.length);
     for (const n of this.nombres) { if (n.parent) n.parent.remove(n); n.material.map.dispose(); n.material.dispose(); } this.nombres = L.map((o: any) => this.letrero(o.d.nombre, this.cuantas(o))); this.botonera();
   }
   /** dónde va cada uno: en su lugar; si dos comparten ciudad, al lado; el que no dijo dónde, alrededor de (la, lo) */
@@ -48,7 +51,7 @@ export class Aguila {
     const R: any[] = [], lejos = (v: any, g: number) => R.every((p) => !p || p.angleTo(v) > g * Math.PI / 180), pon = (lat: number, lon: number, g: number) => { const C = alrededorDe(lat, lon, 80, g); return C.find((v) => lejos(v, g * .8)) || C[0]; };
     L.forEach((o, i) => { const l = o.d.lugar; R[i] = l && isFinite(l.lat) && isFinite(l.lon) ? (lejos(lugarDe(l.lat, l.lon), 1.2) ? lugarDe(l.lat, l.lon) : pon(l.lat, l.lon, 1.7)) : null; }); L.forEach((o, i) => { if (!R[i]) R[i] = pon(la, lo, 8); }); return R;
   }
-  private cuantas(o: any): string { const n = o.d.piezas.length; return n == 1 ? "1 obra" : n + " obras"; }
+  private cuantas(o: any): string { if (o.pasa) return o.d.detalle; const n = o.d.piezas.length; return n == 1 ? "1 obra" : n + " obras"; }
   private letrero(a: string, b: string): any {
     const c = document.createElement("canvas"), g = c.getContext("2d"), F = "600 44px system-ui,sans-serif", G = "400 34px system-ui,sans-serif"; g.font = F; const w = g.measureText(a).width; g.font = G; c.width = Math.ceil(Math.max(w, g.measureText(b).width)) + 48; c.height = 122;
     g.fillStyle = "rgba(5,10,16,.72)"; const r = 22, W = c.width, H = c.height; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill(); g.textAlign = "center"; g.fillStyle = "#f1fbf8"; g.font = F; g.fillText(a, W / 2, 54); g.font = G; g.fillText(b, W / 2, 100);
@@ -77,18 +80,33 @@ export class Aguila {
   private afuera(dt: number, al: number) {
     const B = this.B, ojo = B.cam.position; this.hace += dt; if (!this.sale) { this.fuera = Math.max(0, this.fuera - dt / .8); if (this.llena && this.movido) { this.sale = 1; this.fuera = 1; } return; }
     this.fuera = Math.min(1, this.fuera + dt / .7); if (!this.llena) return; this.movido = true; const i = this.destino >= 0 ? this.destino : this.debajo(), v = this.P.lugares[i].clone().applyQuaternion(this.q), cerca = v.angleTo(this.aqui(0, 0)) * RP;
-    if (this.sale == 1) { if (!B.vuela.va || this.destino >= 0 || al < 9 && cerca < 26 && this.hace > 2) { this.sale = 2; this.llega = i; this.hace = 0; } else { this.inclinar(0, 0, 1 - Math.exp(-dt * 1.6)); return; } }
-    if (this.destino >= 0) this.llega = this.destino; const o = this.L[this.llega], pi = B.escena.entorno.piso; if (!o || !o.A || !pi) { this.sale = 1; return; } const p0 = pi.grupo.getWorldPosition(new THREE.Vector3()), P = this.parada(this.llega), k = 1 - Math.exp(-dt * Math.min(4, 1.2 + this.hace)), tope = (6 + .9 * al) * dt * Math.min(1, this.hace / 1.2) /* metros por cuadro: arranca de a poco y va más rápido cuanto más alto */, f = this.inclinar(p0.x - P[0], p0.z - P[1], k, tope);
+    if (this.sale == 1) { if (!B.vuela.va || this.destino >= 0 || al < 9 && cerca < 26 && this.hace > 2 && !this.L[i].pasa) { this.sale = 2; this.llega = i; this.hace = 0; } else { this.inclinar(0, 0, 1 - Math.exp(-dt * 1.6)); return; } }
+    if (this.destino >= 0) this.llega = this.destino; const o = this.L[this.llega], pi = B.escena.entorno.piso; if (o && o.pasa) { this.cruzar(dt, o, al); return; } if (this.nuevo && o && !o.A) return; this.nuevo = false; if (!o || !o.A || !pi) { this.sale = 1; return; } const p0 = pi.grupo.getWorldPosition(new THREE.Vector3()), P = this.parada(this.llega), k = 1 - Math.exp(-dt * Math.min(4, 1.2 + this.hace)), tope = (6 + .9 * al) * dt * Math.min(1, this.hace / 1.2) /* metros por cuadro: arranca de a poco y va más rápido cuanto más alto */, f = this.inclinar(p0.x - P[0], p0.z - P[1], k, tope);
     // la isla, adonde va a estar su árbol: medida desde el centro del planeta
     const w = this.P.lugares[this.llega].clone().applyQuaternion(this.q), d = new THREE.Vector3(o.x - P[0] + ojo.x - this.base.x, RP * this.su, o.z - P[1] + ojo.z - this.base.z).normalize(), e = w.angleTo(d), g = new THREE.Quaternion().setFromUnitVectors(w, d); this.q.premultiply(new THREE.Quaternion().slerp(g, Math.min(1, Math.max(k, .15 * dt / Math.max(1e-4, e)), tope / RP / Math.max(1e-6, e)))).normalize();
     if (f < .004 && e < .004 && al <= 30) this.muda = { x: P[0] - ojo.x, z: P[1] - ojo.z, p0 };
   }
+  /** dónde quedó cada bosque del que se salió, para volver */
+  private dejado: any = {}; private cruza: any = null; /** el bosque de acá abajo recién llegó y se está plantando */ private nuevo = false;
+  /** VOLANDO A OTRO BOSQUE: el planeta gira hasta que ese lugar queda debajo, mientras sus datos bajan. Con las dos cosas listas se cambia el bosque, que desde acá arriba no se ve, y se baja como a cualquier isla */
+  private cruzar(dt: number, o: any, al: number) {
+    const B = this.B, u = o.pasa; if (!this.cruza || this.cruza.u != u) { const c: any = this.cruza = { u, j: null, mal: false }; B.traerBosque(u).then((j: any) => { c.j = j; }, () => { c.mal = true; }); this.decir("Volando a " + o.d.nombre, 4000); }
+    if (this.cruza.mal) { this.cruza = null; this.sale = 1; this.hace = 0; this.destino = -1; if (!B.vuela.va) B.vuela.poner(true, Math.max(12, al)); this.decir("No se pudo abrir " + o.d.nombre, 5000); return; }
+    const v = this.P.lugares[this.llega].clone().applyQuaternion(this.q), d = this.aqui(0, 0), e = v.angleTo(d), g = new THREE.Quaternion().setFromUnitVectors(v, d), t = (12 + .9 * al) * dt * Math.min(1, this.hace / 1.2) / RP; if (e > 1e-4) this.q.premultiply(new THREE.Quaternion().slerp(g, Math.min(1, 1 - Math.exp(-dt * 1.6), t / e))).normalize();
+    this.cruza.ya = e <= .05 && !!this.cruza.j;
+  }
+  /** el cambio en sí, ANTES de empezar un cuadro: nadie llega a ver árboles sin armar */
+  cambiar() {
+    if (!this.cruza || !this.cruza.ya) return; const B = this.B, u = this.cruza.u, v = new THREE.Vector3(), d = this.aqui(0, 0), j = this.cruza.j, de = B.datosUrl, w = Y.clone().applyQuaternion(this.q0.clone().inverse()), G = 180 / Math.PI; this.cruza = null; this.dejado[de] = { lat: Math.asin(Math.max(-1, Math.min(1, w.y))) * G, lon: Math.atan2(w.x, w.z) * G };
+    B.cambiarBosque(u, j); this.destino = -1; this.islas(); this.mostrar(true); this.nuevo = true; let m = -2, i = 0; this.P.lugares.forEach((p, k) => { const y = this.L[k].pasa ? -2 : v.copy(p).applyQuaternion(this.q).dot(d); if (y > m) { m = y; i = k; } }); this.llega = i; this.hace = 0; this.sale = 2; this.otra = -1; this.visto = []; B.vuela.bajar(); B.botones();
+  }
+  private decir(t: string, ms: number) { const vr = (window as any).moSalidaVR; if (this.B.enVR && vr) this.B.adentro.decir(t, ms); }
   /** estar en otro lado del bosque se resuelve ANTES de ubicar la cámara: a mitad de un cuadro, en el casco, ese cuadro se dibuja desde el lugar viejo (se ve un destello) y al final la posición se pierde */
   private muda: any = null;
   mudar() { const m = this.muda; if (!m) return; this.muda = null; if (!this.puesto) return; const B = this.B; B.pos.x += m.x; B.pos.z += m.z; B.viaje = B.vuelo = null; this.piso0(); if (m.p0) { this.base.copy(m.p0); this.sale = 0; } this.movido = false; this.destino = -1; }
   private piso0() { this.B.piso = null; }
   /** bajar hasta el árbol de esa isla */
-  ir(i: number) { if (i < 0 || !this.L[i]) return; this.destino = i; this.movido = true; this.B.vuela.bajar(); this.B.botones(); }
+  ir(i: number) { if (i < 0 || !this.L[i]) return; this.destino = i; this.movido = true; if (this.L[i].pasa) { this.sale = 2; this.llega = i; this.hace = 0; this.fuera = 1; } else this.B.vuela.bajar(); this.B.botones(); }
   /** el árbol `o` del bosque, si tiene isla */
   irA(o: any) { this.ir(this.L.indexOf(o)); }
   /** se avanzó (x, z) metros: la tierra pasa por debajo */
@@ -142,7 +160,7 @@ export class Aguila {
     const ojo = this.B.cam.position, ver = SU(108, 132, al) * this.k, v = new THREE.Vector3(), e0 = ojo.clone().sub(this.c).normalize(), sitio: any[] = []; this.caja.style.display = !vr && ver > .5 ? "" : "none"; const r = vr ? null : (this.B.RM.m_Renderer.domElement as HTMLElement).getBoundingClientRect();
     this.P.lugares.forEach((p, i) => { v.copy(p).applyQuaternion(O); const de = e0.dot(v), si = ver > .02 && de > .42; v.multiplyScalar(this.R * (1.05 + this.P.U.uQ.value[i].x * 1.1)).add(this.c); sitio.push(si ? v.clone() : null); });
     if (this.tierra) {   // en la Tierra están cerca unos de otros: se escribe primero el que tiene más obras, y los demás a medida que se baja
-      const C = this.B.cam, qi = C.quaternion.clone().inverse(), T: number[][] = [], u = vr ? 1 : h / 2 / Math.tan(C.fov * Math.PI / 360); sitio.forEach((p, i) => { if (!p) { this.visto[i] = false; return; } v.copy(p).sub(ojo).applyQuaternion(qi); const z = Math.max(.01, -v.z), x = v.x / z * u, y = v.y / z * u, b = this.caja.children[i] as HTMLElement, f = this.visto[i] ? .9 : 1.08, a = (vr ? .026 * this.nombres[i].userData.ar : (b.offsetWidth || 120) / 2) * f, c = (vr ? .026 : (b.offsetHeight || 44) / 2) * f; if (T.some((t) => Math.abs(t[0] - x) < t[2] + a && Math.abs(t[1] - y) < t[3] + c)) { sitio[i] = null; this.visto[i] = false; } else { T.push([x, y, a, c]); this.visto[i] = true; } });
+      const C = this.B.cam, qi = C.quaternion.clone().inverse(), T: number[][] = [], u = vr ? 1 : h / 2 / Math.tan(C.fov * Math.PI / 360); sitio.map((_, i) => i).sort((x, y) => (this.L[y].pasa ? 1 : 0) - (this.L[x].pasa ? 1 : 0) || x - y).forEach((i) => { const p = sitio[i]; /* primero los otros bosques: son la puerta para ir y para volver */ if (!p) { this.visto[i] = false; return; } v.copy(p).sub(ojo).applyQuaternion(qi); const z = Math.max(.01, -v.z), x = v.x / z * u, y = v.y / z * u, b = this.caja.children[i] as HTMLElement, f = this.visto[i] ? .9 : 1.08, a = (vr ? .026 * this.nombres[i].userData.ar : (b.offsetWidth || 120) / 2) * f, c = (vr ? .026 : (b.offsetHeight || 44) / 2) * f; if (T.some((t) => Math.abs(t[0] - x) < t[2] + a && Math.abs(t[1] - y) < t[3] + c)) { sitio[i] = null; this.visto[i] = false; } else { T.push([x, y, a, c]); this.visto[i] = true; } });
     }
     if (vr) vr.rayos().forEach((q: any, m: number) => { if (!q || ver < .5 || this.B.adentro.rayo(vr, m, q)) return; let mejor = .075; sitio.forEach((p, j) => { if (!p) return; const a = v.copy(p).sub(q.de).normalize().angleTo(q.hacia); if (a < mejor) { mejor = a; this.ap[m] = j; } }); vr.largo(m, this.ap[m] >= 0 ? sitio[this.ap[m]].distanceTo(q.de) : 3, this.ap[m] >= 0); });
     sitio.forEach((p, i) => { const e = this.nombres[i], b = this.caja.children[i] as HTMLElement; e.visible = !!vr && !!p; if (vr) { if (p) { const l = p.distanceTo(ojo), on = this.ap.indexOf(i) >= 0, t = .052 * l * (on ? 1.3 : 1); e.position.copy(p); e.position.y += .035 * l; e.scale.set(t * e.userData.ar, t, 1); e.material.opacity = on ? 1 : ver; } return; }
@@ -157,7 +175,7 @@ export class Aguila {
   private q0 = new THREE.Quaternion(); private C0 = new THREE.Vector3(); private hayAncla = false; private mueve: any = null; private otra = -1; private otraT = 0; private misma = true; private ojoB: any = null; private movido0 = false; private som = -1;
   get conserva(): boolean { return this.hayAncla && this.unico; }
   private apoyar(dt: number) {
-    this.mueve = null; if (!this.llena || !this.conserva) { this.otra = -1; return; } const G = this.grupo, c = G.position, k = G.scale.x / RP, R = G.quaternion.clone().multiply(this.q0.clone().inverse()), b = this.C0.clone(); b.y += RP * this.su; let g = 1;
+    this.mueve = null; if (this.nuevo || !this.llena || !this.conserva) { this.otra = -1; return; } const G = this.grupo, c = G.position, k = G.scale.x / RP, R = G.quaternion.clone().multiply(this.q0.clone().inverse()), b = this.C0.clone(); b.y += RP * this.su; let g = 1;
     const o = this.sale == 2 && this.llega >= 0 ? this.L[this.llega] : null; if (o && o.A) {
       const w = this.P.lugares[this.llega].clone().applyQuaternion(G.quaternion), d = new THREE.Vector3(o.x - b.x, RP * this.su, o.z - b.z).normalize(), N = new THREE.Quaternion().setFromUnitVectors(d, w); if (this.otra != this.llega) { this.otra = this.llega; this.otraT = 0; this.misma = R.angleTo(N) < .6; } this.otraT += dt;
       if (this.misma) R.slerp(N, SU(0, 2.5, this.otraT)); else { R.copy(N); g = Math.max(.001, SU(0, 1.8, this.otraT)); }
@@ -186,7 +204,7 @@ export class Aguila {
   /** cuánto cielo de espacio, de 0 a 1 */
   get espacio(): number { return this.puesto ? SU(40, 150, this.B.vuela.alza) * (this.k > 0 ? 1 : 0) : 0; }
   /** se volvió al suelo, o se fue a otro lado: no queda nada */
-  soltar() { this.hayAncla = false; this.mueve = null; this.sale = this.fuera = 0; this.muda = null; const E = this.B.escena.entorno; E.funde.value = 0; if (E.despeja) E.despeja.value = 0; if (E.piso) E.piso.esfera = false; if (E.comba) E.comba.value = this.B.combado ? 1 / RP : 0; if (this.B.cielo && !(this.B.astros && this.B.astros.va)) this.B.cielo.malla.quaternion.set(0, 0, 0, 1); this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.capa) this.capa.apagar(); if (this.grupo) this.mostrar(false); }
+  soltar() { this.cruza = null; this.nuevo = false; this.hayAncla = false; this.mueve = null; this.sale = this.fuera = 0; this.muda = null; const E = this.B.escena.entorno; E.funde.value = 0; if (E.despeja) E.despeja.value = 0; if (E.piso) E.piso.esfera = false; if (E.comba) E.comba.value = this.B.combado ? 1 / RP : 0; if (this.B.cielo && !(this.B.astros && this.B.astros.va)) this.B.cielo.malla.quaternion.set(0, 0, 0, 1); this.puesto = false; this.k = this.tapa = this.listo = this.antes = 0; this.destino = -1; this.movido = false; if (this.P) this.P.fundir(0); if (this.capa) this.capa.apagar(); if (this.grupo) this.mostrar(false); }
   /** lo último antes de dibujar: con el planeta entero, el bosque no se dibuja; al cuadro siguiente se le devuelve lo que tenía */
   esconder(deja: any[]) { const re = this.B.astros && this.B.astros.va; if (!this.llena && !re) return;   // con el cielo real tampoco: el árbol del cuarto taparía lo que se sale a mirar
     const bo = this.mueve && !re ? this.B.bosque : null; if (bo) {
