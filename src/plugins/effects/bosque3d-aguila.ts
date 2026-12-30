@@ -93,8 +93,8 @@ export class Aguila {
   irA(o: any) { this.ir(this.L.indexOf(o)); }
   /** se avanzó (x, z) metros: la tierra pasa por debajo */
   mover(x: number, z: number) { if (!this.puesto || !(x || z) || !this.llena) return; if (this.llena) { this.movido = true; this.destino = -1; } this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), x / RP)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -z / RP)).normalize(); }
-  /** el planeta gira sobre el punto que se tiene debajo */
-  girar(a: number) { if (this.puesto && a) this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(Y, a)).normalize(); }
+  /** el mundo da vuelta alrededor de quien vuela: `a` positivo = lo que se ve se corre a la izquierda, igual que al girar la cabeza a la derecha (FCA #274: iba al revés que en el bosque, y alrededor del bosque) */
+  girar(a: number) { if (!this.puesto || !a) return; const r = new THREE.Quaternion().setFromAxisAngle(Y, a), o = this.B.cam.position, x = this.base.x - o.x, z = this.base.z - o.z, c = Math.cos(a), s = Math.sin(a); this.q.premultiply(r).normalize(); this.base.x = o.x + x * c + z * s; this.base.z = o.z + z * c - x * s; this.movido = true; }
   /** la isla que se tiene debajo */
   private debajo(): number { let m = -2, i = 0; const v = new THREE.Vector3(), u = this.aqui(0, 0); this.P.lugares.forEach((p, j) => { const y = v.copy(p).applyQuaternion(this.q).dot(u); if (y > m) { m = y; i = j; } }); return i; }
   /** cómo está puesto el planeta, para volver a la misma vista (bosque3d-vistas.ts) */
