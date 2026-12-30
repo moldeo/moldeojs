@@ -10,7 +10,7 @@ import { adentro as enPiso, lugarDe, anotarLugar } from "../../app/mo-cuarto";
 import { Relieve } from "./bosque3d-relieve";
 import { Aguila, comba } from "./bosque3d-aguila"; import { Vuelo } from "./bosque3d-vuelo";
 import * as MO from "moldeojs";
-import * as THREE from "three";
+import * as THREE from "three"; import { Espera, arrancar } from "./bosque3d-espera";
 import { rotulo, deRotulo } from "./bosque3d-rotulo"; import { Nave, materialesNave } from "./bosque3d-nave";
 import { moCacheBust } from "../../app/mo-cache-bust";
 import { arbol, colonia, sembrar, escalar, azar, ESPECIE } from "./bosque3d-arbol";
@@ -144,7 +144,7 @@ export class moEffectBosque3d extends MO.moEffect {
     return this.txt("datos");
   }
   /** el aviso de index.html mientras baja el player (sólo con ?bosque=) */
-  private entrada(q: string) { const f = (window as any).moEntrada; if (f) f(q); }
+  private entrada(q: string) { const f = (window as any).moEntrada, vr = (window as any).moSalidaVR; if (f) f(q); if (q == "listo" && vr && vr.casco && !this.soySalida && this.datos && this.datos.url_obra && this.T.some((o: any) => o.d.piezas.some((x: any) => x.mol))) this.espera.pedir(); }
   private completa(url: string): string { let base = ""; try { base = "" + this.m_pResourceManager.GetDataMan().GetDataPath(); } catch (e) {} return /^(https?:)?\/\//.test(url) || url[0] == "/" ? url : base + url; }
   /** pestaña vieja: el casco la reabre de memoria con el player anterior. Si el servidor ya tiene otra versión, se entra de nuevo por su dirección (una vez por versión, y nunca con la sesión del casco abierta) */
   private vieja(j: any): boolean {
@@ -602,17 +602,17 @@ export class moEffectBosque3d extends MO.moEffect {
   /** la obra VIVA de una pieza: un iframe con `&salida=bosque`. Cerrada = chiquita e invisible, su cuadro es la textura de la punta de la rama; abierta = pantalla completa. Es siempre la misma: no se reinicia */
   private prender(a: any) {
     this.apagar(); const u = this.urlObra(a.ficha); if (!u) return;
-    const d = document.createElement("div"), f = document.createElement("iframe");
+    const es = this.enVR ? this.espera.tomar() : null, d = es ? es.d : document.createElement("div"), f = es ? es.f : document.createElement("iframe"), url = u + (u.indexOf("?") < 0 ? "?" : "&") + "salida=bosque";
     d.id = "bosque3d-obra"; d.style.cssText = "position:fixed;inset:0;z-index:60;background:#04070b;opacity:0;visibility:visible;pointer-events:none";
-    f.title = a.ficha.n; f.tabIndex = -1; f.setAttribute("aria-hidden", "true"); f.allow = "autoplay; fullscreen; xr-spatial-tracking"; f.style.cssText = "position:absolute;left:0;top:0;border:0"; f.src = u + (u.indexOf("?") < 0 ? "?" : "&") + "salida=bosque";
-    const v: any = this.viva = { a, d, f, w: this.ancho(), h: this.ancho() / 2, cuadro: -1, luz: 0, malla: null, abierta: false }; this.chica(v); d.appendChild(f); document.body.appendChild(d);
-    f.onload = () => { try { f.contentWindow.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); }); } catch (e) {} };
+    f.title = a.ficha.n; f.tabIndex = -1; f.setAttribute("aria-hidden", "true"); f.allow = "autoplay; fullscreen; xr-spatial-tracking"; f.style.cssText = "position:absolute;left:0;top:0;border:0"; if (!es) f.src = url;
+    const v: any = this.viva = { a, d, f, w: this.ancho(), h: this.ancho() / 2, cuadro: -1, luz: 0, malla: null, abierta: false }; this.chica(v); if (!es) { d.appendChild(f); document.body.appendChild(d); } else arrancar(f, url, () => this.viva == v);
+    const tecla = () => { try { f.contentWindow.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key == "Escape") this.cerrarObra(); }); } catch (e) {} }; f.onload = tecla; if (es) tecla();
   }
-  private aguila = new Aguila(this); private enVR = false; private adentro = new BosqueVR(this);
+  private espera = new Espera(); private aguila = new Aguila(this); private enVR = false; private adentro = new BosqueVR(this);
   /** pixels de la obra viva. En el casco nace ya grande: allí el navegador puede no avisarle a la obra que cambió de tamaño */
   private ancho(): number { return this.enVR ? 1024 : 512; }
   private chica(v: any) { v.f.style.width = v.w + "px"; v.f.style.height = v.h + "px"; }
-  private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.memo && v.memo.dispose(); if (v.nitida) { v.nitida.parent && v.nitida.parent.remove(v.nitida); v.nitida.geometry.dispose(); v.nitida.material.dispose(); } v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); }
+  private apagar() { const v = this.viva; if (!v) return; this.viva = null; if (v.malla) { v.malla.parent && v.malla.parent.remove(v.malla); v.memo && v.memo.dispose(); if (v.nitida) { v.nitida.parent && v.nitida.parent.remove(v.nitida); v.nitida.geometry.dispose(); v.nitida.material.dispose(); } v.malla.geometry.dispose(); v.malla.material.uniforms.map.value.dispose(); v.malla.material.dispose(); } v.f.src = "about:blank"; v.d.remove(); if (this.enVR) this.espera.pedir(1); }
   /** qué obra vive: la de la pieza más cercana que se está mirando (una sola a la vez, para no fundir la máquina). Con el casco, sólo la de la ficha abierta: encenderla es cargar un Moldeo entero, y hacerlo por mirar dejaba la imagen clavada al girar (#264) */
   private injertar(dt: number, now: number) {
     if (now - this.elegidaT > 400 && !(this.viva && this.viva.abierta)) {
