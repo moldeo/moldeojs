@@ -500,7 +500,7 @@ export class BosqueVR {
       const lejos = (f: any) => (Math.hypot(f.F.position.x - b.x, f.F.position.z - b.z) + (f.o == b.de ? 0 : 6) + (this.abejas.some((q: any) => q != b && q.en == f) ? 5 : 0)) * (f.sin ? .6 : 1);
       b.en = F.reduce((m: any, f: any) => lejos(f) < lejos(m) ? f : m); b.hasta = Infinity; b.llego = false; if (b.h === undefined) b.h = this.B.alto(b.x, b.z) + b.y;
     }
-    const q = b.en.F.position, alto = Math.max(q.y + .16, this.B.alto(q.x, q.z) + (this.B.plantado ? Math.min(b.y, 1.6) : 3.2)), x = q.x - b.x, y = alto - b.h, z = q.z - b.z, l = Math.hypot(x, y, z), paso = Math.min(l, dt * b.ve * Math.min(1.5, .25 + l * .9)); if (l > .001) { b.x += x / l * paso; b.h += y / l * paso; b.z += z / l * paso; }
+    const q = b.en.F.position, su = this.B.alto(q.x, q.z), alto = this.B.plantado ? Math.max(su + Math.min(b.y, 1.6), Math.min(q.y + .16, su + (b.de.c && b.de.c.techo || 2.4) - .4)) : Math.max(q.y + .16, su + 3.2), x = q.x - b.x, y = alto - b.h, z = q.z - b.z, l = Math.hypot(x, y, z), paso = Math.min(l, dt * b.ve * Math.min(1.5, .25 + l * .9)); if (l > .001) { b.x += x / l * paso; b.h += y / l * paso; b.z += z / l * paso; }
     if (!b.llego && l < .12) { b.llego = true; b.hasta = b.t + 5 + 8 * b.en.hu; } return b.en;
   }
   /** un hilo fino de cada una a lo que está visitando */
