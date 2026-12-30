@@ -20,7 +20,7 @@ import { dibujoDe } from "./bosque3d-dibujo";
 import { BosqueVR, materialesAbeja } from "./bosque3d-vr";
 import { OrganoBosque } from "./bosque3d-organo";
 import { Burbujas, gajo } from "./bosque3d-burbuja";
-import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO, capullo, fruto, tallo, estadoDe, comoVa, COLOR, TINTA } from "./bosque3d-senderos";
+import { red, ruta, rizoma, flor, perfume, Huella, COLOR_SENDERO, capullo, fruto, tallo, estadoDe, comoVa, contestado, COLOR, TINTA } from "./bosque3d-senderos";
 
 /**
  * bosque3d — «Entrar al Forest» (FCA 22-dic-2026): los proyectos de un autor como un bosque que se camina en primera persona.
@@ -509,7 +509,7 @@ export class moEffectBosque3d extends MO.moEffect {
         const e = add(m.k == "video" ? "video" : "audio", "", "display:block;width:100%;margin:8px 0;border-radius:8px" + borde); e.controls = true; e.preload = m.k == "video" ? "metadata" : "none"; e.setAttribute("playsinline", ""); e.setAttribute("aria-label", (m.k == "video" ? "Video" : "Audio") + " del comentario"); e.src = m.url; if (m.x && q.texto) add("p", "«" + m.x + "»", "margin:4px 0;overflow-wrap:anywhere" + borde);
       } };
       add("p", this.dicho(s), "margin:14px 0 2px;color:#f1fbf8;font-size:15px;overflow-wrap:anywhere;white-space:pre-line"); add("p", [s.q, fecha(s.f), s.donde].filter((x) => x).join(" · "), gris); if (s.cita) add("p", s.cita, gris); ver(s, "");
-      for (const r of s.resp || []) { add("p", r.q + ": " + this.dicho(r), "margin:6px 0 6px 14px;overflow-wrap:anywhere"); ver(r, ";margin-left:14px;width:calc(100% - 14px)"); } add("p", comoVa(s), "margin:4px 0;color:" + TINTA[estadoDe([s])]);
+      for (const r of s.resp || []) { add("p", r.q + ": " + this.dicho(r), "margin:6px 0 6px 14px;overflow-wrap:anywhere;white-space:pre-line"); ver(r, ";margin-left:14px;width:calc(100% - 14px)"); } add("p", comoVa(s), "margin:4px 0;color:" + TINTA[estadoDe([s])]);
     }
     const pant = !f.o && /^\/[^\/<\\][^<\\]*$/.test(s0.n || ""), u = s0.pieza !== undefined ? this.urlPieza({ id: s0.pieza }) : pant ? s0.n : /^\/my\/tasks\/\d+$/.test(s0.url || "") ? s0.url : ""; if (u) { const l = add("a", pant ? "Abrir esa pantalla" : s0.url ? "Abrir la tarea" : "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u; l.target = "_blank"; l.rel = "noopener"; }
     document.body.appendChild(p); this.panel = p;
@@ -895,7 +895,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (S) {   // mirada abeja: lo comentado, con sus respuestas (las 3 últimas conversaciones)
       poner((S.tarea ? S.L[0].ticket ? "Ticket de " : "Tarea de " : S.L[0].pieza ? "Pieza de " : "Proyecto ") + S.o.d.nombre, "400 34" + F, "#a9c6c2", 52);
       for (const s of S.L.slice(-3)) { if (s.t == "tarea") { poner(s.ticket ? ESPERA(s) : s.atendida ? "Asignada" : "Sin asignar", "400 34" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 52); continue; }
-        poner(this.dicho(s), "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of (s.resp || []).slice(-2)) poner(q.q + ": " + this.dicho(q), "400 34" + F, "#d6efe9", 46, 4); poner(comoVa(s), "600 32" + F, TINTA[estadoDe([s])], 60); }
+        poner(this.dicho(s), "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of contestado(s, (r: any) => this.dicho(r))) poner(q.t, "400 34" + F, q.eq ? TINTA[2] : "#d6efe9", 46, q.eq ? 6 : 4); poner(comoVa(s), "600 32" + F, TINTA[estadoDe([s])], 60); }
     } else poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);
     if (!a.raiz && !S) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); }
     const tex = rotulo(cv);

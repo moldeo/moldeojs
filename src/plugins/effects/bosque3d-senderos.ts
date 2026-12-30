@@ -57,6 +57,8 @@ export function flor(semilla, petalos = 5) {
 /** en qué anda lo comentado: 0 sin responder = capullo · 1 respondido o con tarea = flor · 2 resuelto = fruto */
 export function estadoDe(L) { return L.some((s) => !s.atendida && !s.resuelta) ? 0 : L.some((s) => !s.resuelta) ? 1 : 2; }
 export const COLOR = [[1, .38, .30], [1, .86, .36], [.92, .72, 1.35]], TINTA = ["#ffb3a4", "#ffe59a", "#d6c8ff"];
+/** Lo contestado, para leer de un vistazo: de la gente, lo último; lo que se entendió y lo que se hizo (`eq`, #280), cada cosa en su párrafo y entera. */
+export function contestado(s, dicho) { const R = s.resp || [], eq = R.filter((r) => r.eq).pop(), G = R.filter((r) => !r.eq).slice(eq ? -1 : -2).map((r) => ({ t: r.q + ": " + dicho(r), eq: false })); return eq ? G.concat(eq.texto.split("\n").map((t) => ({ t, eq: true }))) : G; }
 export function comoVa(s) { return s.resuelta ? "Resuelto" : s.tarea ? "Ya tiene una tarea" : s.atendida ? "Respondido" : "Sin responder"; }
 /** la flor todavía cerrada: pétalos apretados hacia arriba y el cáliz */
 export function capullo(semilla) {
