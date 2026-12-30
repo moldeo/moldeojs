@@ -6,6 +6,8 @@ import * as THREE from "three";
  *  · `mira[ojo]` = de un punto del cuarto (metros, el mismo espacio que los planos del casco) al lugar de la textura; la w de ese resultado es la distancia hacia adelante.
  *  · `clave` = cómo se pasa a metros: (cerca, lejos, 0) si viene como una profundidad de placa (lejos 0 = infinito), o (0, 0, escala) si es una distancia.
  */
+/** de lo que dice la textura a metros hacia adelante, con `clave`; -1 = ahí el casco no midió */
+export const EN_METROS = `float metros(float r, vec3 k) { if (r <= 0.0 || r >= 1.0 && k.x > 0.0) return -1.0; return k.x > 0.0 ? (k.y > 0.0 ? k.x * k.y / (k.y - r * (k.y - k.x)) : k.x / (1.0 - r)) : r * k.z; }`;
 export const PIDE: any = { depthSensing: { usagePreference: ["gpu-optimized"], dataFormatPreference: ["unsigned-short", "float32"], formatPreference: ["unsigned-short", "float32"], matchDepthView: true } };
 export class Profundidad {
   /** false = este casco no la da */ get sirve(): boolean { return this.fallas <= 20; }

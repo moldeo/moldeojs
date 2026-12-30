@@ -12,6 +12,7 @@ import { Aguila, comba } from "./bosque3d-aguila"; import { Vuelo } from "./bosq
 import * as MO from "moldeojs";
 import * as THREE from "three"; import { Espera, arrancar } from "./bosque3d-espera";
 import { rotulo, deRotulo } from "./bosque3d-rotulo"; import { Nave, materialesNave } from "./bosque3d-nave";
+import { Gente } from "./bosque3d-gente";
 import { moCacheBust } from "../../app/mo-cache-bust";
 import { arbol, colonia, sembrar, escalar, azar, ESPECIE } from "./bosque3d-arbol";
 import { MEMO, pfGenealogia } from "./particlesfractalgpu";
@@ -277,7 +278,7 @@ export class moEffectBosque3d extends MO.moEffect {
     this.aroPiso.visible = true; this.aroPiso.position.set(o.x, .02, o.z);
   }
   /** el cuarto como nave de vidrio (bosque3d-nave.ts) */
-  nave = new Nave(); private eligio = false;
+  gente = new Gente(); nave = new Nave(); private eligio = false;
   ponerNave(si: boolean) {
     const vr = (window as any).moSalidaVR; if (!vr || !vr.real || !vr.cuartos || !vr.cuartos.length || si == this.nave.va) return; this.cerrar3D(); this.nave.va = si; if (!si) { this.vuela.posar(); this.volver = { x: this.pos.x, z: this.pos.z, yaw: this.yaw }; return; }
     const v = this.volver || { x: this.pos.x, z: this.pos.z, yaw: this.yaw }, no = this.norte(vr.cuartos); if (no !== null && no !== this.norteNave) { this.norteNave = no; v.yaw = -no * Math.PI / 180; } const q = this.nave.posar(vr.cuartos, this.todos, v.x, v.z, v.yaw); this.volver = null; this.pos.x = q[0]; this.pos.z = q[1]; this.yaw = v.yaw; this.piso = null; this.vuelo = null;
@@ -553,7 +554,7 @@ export class moEffectBosque3d extends MO.moEffect {
       this.cerrar(); this.cerrarObra();   // la ficha y la obra a pantalla completa son HTML: dentro del casco no se ven
       const q = vr.espacio(this.Scene, pie.x, pie.z, this.yaw, pie.y, (this.piso || 0) + this.vuela.alza); this.un.px.value = q.px / 900; this.un.fino.value = Math.max(.25, Math.min(1.5, q.px / 900));   // hilos de 1 pixel: con menos pixels por ojo se amontonan y se queman
      
-      this.nave.cuadro(vr); q.matriz.decompose(this.cam.position, this.cam.quaternion, new THREE.Vector3()); this.cam.fov = 100; this.cam.aspect = 1; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.pos.copy(this.cam.position);
+      this.nave.cuadro(vr); q.matriz.decompose(this.cam.position, this.cam.quaternion, new THREE.Vector3()); this.cam.fov = 100; this.cam.aspect = 1; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.pos.copy(this.cam.position); this.gente.cuadro(vr, this.cam, !!this.plantado && !this.nave.va);
       this.aguila.cuadro(dt, 2 * Math.tan(Math.PI / 6) / q.px, vr, w, h); if (this.aguila.tapa > .5) { this.apuntado = [null, null]; this.piezaAp = [null, null]; } else this.apuntar(vr);
       if (!this.tunel) this.Scene.add((this.tunel = new Tunel()).malla); this.tunel.cuadro(dt, this.vuela.alza, this.num("tunel", 1), !this.plantado);
     } else if (this.ficha3d || this.apuntado[0] || this.apuntado[1] || this.piezaAp[0] || this.piezaAp[1]) { this.apuntado = [null, null]; this.piezaAp = [null, null]; this.cerrar3D(); }

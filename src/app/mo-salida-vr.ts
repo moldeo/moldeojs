@@ -148,7 +148,7 @@ export class moSalidaVR {
   vivo: Profundidad = null; usaVivo = false; personas = pidePersonas();
   /** prender o apagar ver a la gente del cuarto. Devuelve qué decirle a quien lo tocó */
   verPersonas(si: boolean): string {
-    this.personas = si; const g = guardarPersonas(si); if (!si) return "Sin personas"; if (this.vivo) return this.vivo.sirve ? "Quien pase delante de una pared se ve entero" : "Este casco no da la distancia en vivo";
+    this.personas = si; const g = guardarPersonas(si); if (!si) return "Sin personas"; if (this.vivo) return this.vivo.sirve ? "La gente del cuarto se ve entera" : "Este casco no da la distancia en vivo";
     return g ? "Listo. Salí y volvé a abrir el bosque para que se vean" : "Este navegador no deja guardarlo";
   }
   private faltaSonda(): boolean { try { return localStorage.getItem("moProfundidad") !== "1"; } catch (e) { return false; } }

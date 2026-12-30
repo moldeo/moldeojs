@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { adentro } from "../../app/mo-cuarto";
+import { EN_METROS } from "../../app/mo-profundidad";
 /**
  * EL CUARTO COMO NAVE DE VIDRIO (FCA #225, 28-dic-2026: «que todas las paredes sean como de vidrio… como si el departamento esté en el medio del bosque… como una especie de nave que después se pueda mover»).
  * El bosque se dibuja entero y a tamaño real, como cuando se camina por él, en la sesión que deja ver la habitación. Encima va lo que el casco escaneó:
@@ -23,8 +24,8 @@ const MARCO = `precision highp float; varying vec3 w; varying float s; void main
 /* LO QUE ESTÁ DE ESTE LADO DE LA PARED Y NO ES LA PARED (FCA #262): una persona, el gato, un mueble que no se escaneó. Donde el casco mide algo más cerca que el vidrio, se ve lo de verdad.
    Así la persona queda entera y no sólo donde detrás tiene un mueble. El margen crece con la distancia porque el casco mide peor lejos; el borde se promedia entre cuatro puntos. */
 const VIVO_VS = VS.replace("BIAS", "0.00003").replace("varying vec3 w;", "varying vec3 w; varying vec4 d; uniform mat4 uD;").replace("s = aS;", "s = aS; d = uD * vec4(position, 1.0);");
-const VIVO_FS = `precision highp float; precision highp sampler2DArray; varying vec4 d; uniform sampler2DArray uT; uniform float uCapa; uniform vec3 uK; uniform vec2 uL;
-float de(vec2 u, float pared, float m) { float r = texture(uT, vec3(u, uCapa)).r; if (r <= 0.0 || r >= 1.0 && uK.x > 0.0) return 0.0; float z = uK.x > 0.0 ? (uK.y > 0.0 ? uK.x * uK.y / (uK.y - r * (uK.y - uK.x)) : uK.x / (1.0 - r)) : r * uK.z; return smoothstep(m, m * 1.5, pared - z); }
+const VIVO_FS = `precision highp float; precision highp sampler2DArray; varying vec4 d; uniform sampler2DArray uT; uniform float uCapa; uniform vec3 uK; uniform vec2 uL; ${EN_METROS}
+float de(vec2 u, float pared, float m) { float r = texture(uT, vec3(u, uCapa)).r; float z = metros(r, uK); return z < 0.0 ? 0.0 : smoothstep(m, m * 1.5, pared - z); }
 void main() { vec2 u = d.xy / d.w * 0.5 + 0.5; if (d.w <= 0.0 || any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) discard; float m = max(0.18, 0.08 * d.w); vec2 q = 0.5 / uL; float a = 0.25 * (de(u + q, d.w, m) + de(u - q, d.w, m) + de(u + vec2(q.x, -q.y), d.w, m) + de(u + vec2(-q.x, q.y), d.w, m)); a = smoothstep(0.2, 0.8, a); if (a < 0.01) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, a); }`;
 const ANCHO = .022, SOBRE: any = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
 const deNave = (fs: string, bias: string, mezcla: any) => new THREE.ShaderMaterial({ vertexShader: VS.replace("BIAS", bias), fragmentShader: fs, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true, ...mezcla }), deAntes = (W: any[], n: number) => new THREE.ShaderMaterial({ vertexShader: ANTES_VS, fragmentShader: ANTES_FS, uniforms: { uM: { value: W }, uN: { value: n } }, side: THREE.DoubleSide, colorWrite: false, depthTest: true, depthWrite: true });
