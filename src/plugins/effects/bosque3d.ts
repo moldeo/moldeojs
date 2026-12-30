@@ -94,6 +94,7 @@ const VD = `attribute vec3 c;attribute float salto;uniform float t,luz,ver;varyi
 const v2 = (n: number) => (n || 0).toFixed(1);
 /** con el cielo real no se dibuja nada opaco: ni aire, ni nubes, ni los dibujos de la noche */
 const SOLO_ASTROS: any = { planetas_tamano: 5, cielo: 1, realista: 0, nubes: 0, espiral: 0, hora: -1, tiempo: 0 };
+const ESPERA = (s: any) => s.atendida ? "Respondido" : "Espera respuesta";   // un ticket: de quién es la última palabra
 export class moEffectBosque3d extends MO.moEffect {
   RM: MO.moRenderManager; GL: MO.moGLManager; Scene: any;
   public datos: any = null; public datosUrl: string = null; public error = ""; public construidos = 0;
@@ -229,7 +230,7 @@ export class moEffectBosque3d extends MO.moEffect {
       }
       this.cartel(o.d.nombre, "#f1fbf8", .2, o.x, o.c ? Math.min(o.c.techo - .12, Math.max(A.alto, ...A.ramas.map((q: any) => q.punta[1])) + .3) : o.y + A.alto + (A.brote ? .35 : pf ? .7 : 1.9), o.z, 60, { ir: o });
       for (const x of A.ramas) this.cartel(x.n, "#d6efe9", .14, o.x + x.punta[0], o.y + x.punta[1] + .5 * this.kd, o.z + x.punta[2], 9, { ficha: Object.assign({}, x, this.piezaDe(o.d, x)), de: o.d, punta: new THREE.Vector3(o.x + x.punta[0], o.y + x.punta[1], o.z + x.punta[2]) });
-      if (o.d.raices.length) for (const x of A.raices) this.cartel(x.n.length > 38 ? x.n.slice(0, 36).trim() + "…" : x.n, "#e9b888", .12, o.x + x.punta[0], Math.max(this.alto(o.x + x.punta[0], o.z + x.punta[2]) + .12, o.y + x.punta[1]), o.z + x.punta[2], 5.5, { ficha: x, de: o.d, raiz: true });
+      if (o.d.raices.length && !(o.d.senales || []).some((x: any) => x.ticket)) for (const x of A.raices) this.cartel(x.n.length > 38 ? x.n.slice(0, 36).trim() + "…" : x.n, "#e9b888", .12, o.x + x.punta[0], Math.max(this.alto(o.x + x.punta[0], o.z + x.punta[2]) + .12, o.y + x.punta[1]), o.z + x.punta[2], 5.5, { ficha: x, de: o.d, raiz: true });
       for (let i = n0; i < this.carteles.length; i++) { const s = this.carteles[i], u = s.userData; if (u.max == 60) continue; u.o = o; u.p0 = s.position.clone(); if (u.accion && u.accion.punta) u.punta0 = u.accion.punta.clone(); }
     };
     const vr = (window as any).moSalidaVR, c = this.cam.position, lejos = (o: any) => Math.hypot(o.x - c.x, o.z - c.z), fin = [() => this.sembrarSenderos(), () => { this.florecer(); this.botones(); this.construidos++; }];
@@ -394,20 +395,21 @@ export class moEffectBosque3d extends MO.moEffect {
         const pz = s.pieza !== undefined && o.A.ramas.find((x: any) => x.id == s.pieza), rz = s.raiz !== undefined && o.A.raices.find((x: any) => x.id == s.raiz), e = pz || rz, k = pz ? "p" + s.pieza : rz ? "r" + s.raiz : "x";
         const y = e ? e.punta : [.5, o.A.brote ? .5 : 1.1, .5]; (G[k] = G[k] || { L: [], x: o.x + y[0], y: pz ? o.y + y[1] + .12 : Math.max(this.alto(o.x + y[0], o.z + y[2]) + .22, o.y + y[1]), z: o.z + y[2], tarea: !!rz, k: pz ? pz.k : -1, id: s.pieza }).L.push(s);
       }
+      const tk = Object.keys(G).filter((k) => G[k].tarea && G[k].L[0].ticket), ro = .95 + .11 * tk.length; tk.forEach((k, i) => { const q = G[k], a = (i + .5) / tk.length * Math.PI * 2; q.x = o.x + Math.sin(a) * ro; q.z = o.z + Math.cos(a) * ro; q.y = this.alto(q.x, q.z) + .3; });   // los tickets, en ronda: al pie de un árbol chico no se distinguían
       Object.keys(G).forEach((k, i) => {
         const q = G[k], L: any[] = q.L, sin = L.filter((s) => !s.atendida).length, hu = Math.min(1, L.reduce((a, s) => a + perfume(s, hoy), 0) / 4), largo = L.reduce((a, s) => a + (s.largo || 60), 0);
-        const tam = (q.tarea ? .13 : .20) + .16 * Math.min(1, Math.log(1 + largo / 60) / 3), c = q.tarea ? [1, .66, .28] : sin ? [1, .38, .30] : [1, .86, .36], u = { c: { value: new THREE.Vector3(c[0], c[1], c[2]) }, f: { value: (o.d.semilla * .37 + i * .29) % 1 } };
+        const tam = (q.tarea ? .13 : .20) + .16 * Math.min(1, Math.log(1 + largo / 60) / 3), c = q.tarea && !L[0].ticket ? [1, .66, .28] : sin ? [1, .38, .30] : [1, .86, .36], u = { c: { value: new THREE.Vector3(c[0], c[1], c[2]) }, f: { value: (o.d.semilla * .37 + i * .29) % 1 } };
         const mf = this.mat(VF, FH, 0), ma = this.mat(VA, FP, 0); Object.assign(mf.uniforms, u); Object.assign(ma.uniforms, u);
         const F: any = new THREE.LineSegments(this.geo({ position: [flor(o.d.semilla * 7 + i, q.tarea ? 4 : 5).pos, 3] }), mf), n = Math.round(6 + 34 * hu), r = azar(o.d.semilla + i * 91), P: number[] = [], K: number[] = [];
         for (let j = 0; j < n; j++) { P.push((r() - .5) * .5, (r() - .5) * .3, (r() - .5) * .5); K.push(r()); }
         const N: any = new THREE.Points(this.geo({ position: [P, 3], f: [K, 1] }), ma); F.position.set(q.x, q.y, q.z); N.position.copy(F.position); F.scale.setScalar(this.plantado ? tam * .7 : tam); F.renderOrder = N.renderOrder = 7; F.frustumCulled = N.frustumCulled = false; this.bosque.add(F); this.bosque.add(N);
         const nc = this.num("hojas_comentario", 1) > .5 && !q.tarea ? L.reduce((a, s) => a + (s.t == "comentario" ? 1 + (s.resp || []).length : 0), 0) : 0, H: any = nc ? gajo(nc, this.un.t) : null; if (H) F.add(H);   // cada comentario y cada respuesta, una hoja
-        const fl = { o, L, sin, k: q.k, id: q.id, tarea: q.tarea, F, N, H, hu, punta: F.position }; this.flores.push(fl);
+        const fl = { o, L, sin, k: q.k, id: q.id, tarea: q.tarea, ticket: q.tarea && !!L[0].ticket, F, N, H, hu, punta: F.position }; this.flores.push(fl);
         this.cartel(this.resumen(fl), sin ? "#ffb3a4" : "#ffe59a", .13, q.x, q.y - tam - .20, q.z, 11, { flor: fl }); const cu = this.carteles[this.carteles.length - 1]; cu.userData.abeja = true; if (!q.tarea) { cu.userData.o = o; cu.userData.p0 = cu.position.clone(); cu.userData.flor0 = F.position.clone(); }
       });
     }
   }
-  private resumen(f: any): string { const n = f.L.length; if (!f.tarea && n == 1) return f.sin ? "1 comentario sin responder" : "1 comentario respondido"; return f.tarea ? "tarea: " + (f.L[0].n.length > 30 ? f.L[0].n.slice(0, 28).trim() + "…" : f.L[0].n) : n + (n == 1 ? " comentario" : " comentarios") + (f.sin ? " · " + f.sin + " sin responder" : ""); }
+  private resumen(f: any): string { const n = f.L.length; if (!f.tarea && n == 1) return f.sin ? "1 comentario sin responder" : "1 comentario respondido"; return f.tarea ? (f.L[0].ticket ? "ticket: " : "tarea: ") + (f.L[0].n.length > 30 ? f.L[0].n.slice(0, 28).trim() + "…" : f.L[0].n) : n + (n == 1 ? " comentario" : " comentarios") + (f.sin ? " · " + f.sin + " sin responder" : ""); }
   /** los nombres, las flores y las puntas de las ramas van con el viento */
   private mecer() {
     const k = this.un.viento.value = Math.max(0, Math.min(2, this.num("viento", .35) + this.oye.viento)), t = this.un.t.value, sopla = this.fractal() ? brisa : soplo;
@@ -456,7 +458,7 @@ export class moEffectBosque3d extends MO.moEffect {
     for (const { s, f } of todas.slice(0, 40)) {
       const x = nuevo("button", "display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;min-height:44px;color:inherit;font:inherit;cursor:pointer", "", p); x.onmouseenter = () => x.style.background = "rgba(255,255,255,.07)"; x.onmouseleave = () => x.style.background = "none";
       const t = s.t == "tarea" ? s.n : this.dicho(s); nuevo("span", "display:block;color:#f1fbf8", t.length > 84 ? t.slice(0, 82).trim() + "…" : t, x);
-      nuevo("span", "display:block;font-size:12.5px;color:" + (s.atendida ? "#a9c6c2" : "#ffb3a4"), (s.t == "tarea" ? "Tarea" + (s.atendida ? "" : " sin asignar") : s.atendida ? "Respondido" : "Sin responder") + " · " + (f ? (s.t == "tarea" ? f.o.d.nombre : s.n) : "Pantalla " + s.n), x);
+      nuevo("span", "display:block;font-size:12.5px;color:" + (s.atendida ? "#a9c6c2" : "#ffb3a4"), (s.ticket ? "Ticket · " + ESPERA(s) : s.t == "tarea" ? "Tarea" + (s.atendida ? "" : " sin asignar") : s.atendida ? "Respondido" : "Sin responder") + " · " + (f ? (s.t == "tarea" ? f.o.d.nombre : s.n) : "Pantalla " + s.n), x);
       x.onclick = () => { if (f) this.volar(f); this.hilo(s, f); };
     }
     if (this.huella && this.huella.hay()) { const x = nuevo("button", "background:none;border:0;color:#a9c6c2;font:inherit;font-size:12.5px;padding:10px;min-height:44px;cursor:pointer;text-decoration:underline", "Borrar mis huellas", p); x.title = "Los senderos que marcaste al caminar se guardan sólo en este navegador"; x.onclick = () => { this.huella.borrar(); x.remove(); }; }
@@ -485,9 +487,9 @@ export class moEffectBosque3d extends MO.moEffect {
     p.setAttribute("role", "dialog"); p.id = "bosque3d-ficha"; p.style.cssText = "position:fixed;right:20px;top:20px;width:min(340px,calc(100vw - 40px));max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;background:#0b151b;color:#d6efe9;border-radius:12px;padding:18px 20px 20px;font:400 14px/1.45 system-ui,sans-serif;z-index:50";
     const c = add("button", "×", "position:absolute;right:4px;top:4px;width:44px;height:44px;background:none;border:0;color:inherit;font-size:20px;cursor:pointer"); c.setAttribute("aria-label", "Cerrar"); c.onclick = () => { this.cerrar(); if (this.lista) this.lista.style.display = ""; };
     const s0 = f.L[0]; add("h2", s0.n, "margin:0 32px 6px 0;font-size:19px;line-height:1.25;font-weight:650;color:#f1fbf8;overflow-wrap:anywhere"); p.setAttribute("aria-label", s0.n);
-    if (f.o) add("p", (f.tarea ? "Tarea de " : f.L[0].pieza ? "Pieza de " : "Proyecto ") + f.o.d.nombre, gris);
+    if (f.o) add("p", (f.tarea ? s0.ticket ? "Ticket de " : "Tarea de " : f.L[0].pieza ? "Pieza de " : "Proyecto ") + f.o.d.nombre, gris);
     for (const s of f.L) {
-      if (s.t == "tarea") { add("p", (s.atendida ? "Asignada" : "Sin asignar") + (fecha(s.f) ? " · creada el " + fecha(s.f) : ""), gris); continue; }
+      if (s.t == "tarea") { add("p", (s.ticket ? ESPERA(s) : s.atendida ? "Asignada" : "Sin asignar") + (fecha(s.f) ? (s.ticket ? " · abierto el " : " · creada el ") + fecha(s.f) : ""), gris); continue; }
       const ver = (q: any, borde: string) => { for (const m of this.adjuntos(q)) {
         if (m.k == "capture") { const l = add("a", "", "display:block;margin:8px 0" + borde), i = document.createElement("img"); l.href = m.url; l.target = "_blank"; l.rel = "noopener"; i.src = m.url; i.alt = "Foto del comentario: abrir más grande"; i.style.cssText = "display:block;width:100%;border-radius:8px"; l.appendChild(i); continue; }
         const e = add(m.k == "video" ? "video" : "audio", "", "display:block;width:100%;margin:8px 0;border-radius:8px" + borde); e.controls = true; e.preload = m.k == "video" ? "metadata" : "none"; e.setAttribute("playsinline", ""); e.setAttribute("aria-label", (m.k == "video" ? "Video" : "Audio") + " del comentario"); e.src = m.url; if (m.x && q.texto) add("p", "«" + m.x + "»", "margin:4px 0;overflow-wrap:anywhere" + borde);
@@ -854,8 +856,8 @@ export class moEffectBosque3d extends MO.moEffect {
     const T: any[] = [], poner = (t: string, f: string, color: string, alto: number, max = 2) => { if (t) for (const l of partir(t, f, max)) T.push({ l, f, color, alto }); };
     poner(x.n, "650 54" + F, "#f1fbf8", 66, 3);
     if (S) {   // mirada abeja: lo comentado, con sus respuestas (las 3 últimas conversaciones)
-      poner((S.tarea ? "Tarea de " : S.L[0].pieza ? "Pieza de " : "Proyecto ") + S.o.d.nombre, "400 34" + F, "#a9c6c2", 52);
-      for (const s of S.L.slice(-3)) { if (s.t == "tarea") { poner(s.atendida ? "Asignada" : "Sin asignar", "400 34" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 52); continue; }
+      poner((S.tarea ? S.L[0].ticket ? "Ticket de " : "Tarea de " : S.L[0].pieza ? "Pieza de " : "Proyecto ") + S.o.d.nombre, "400 34" + F, "#a9c6c2", 52);
+      for (const s of S.L.slice(-3)) { if (s.t == "tarea") { poner(s.ticket ? ESPERA(s) : s.atendida ? "Asignada" : "Sin asignar", "400 34" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 52); continue; }
         poner(this.dicho(s), "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of (s.resp || []).slice(-2)) poner(q.q + ": " + this.dicho(q), "400 34" + F, "#d6efe9", 46, 4); poner(s.atendida ? "Respondido" : "Sin responder", "600 32" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 60); }
     } else poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);
     if (!a.raiz && !S) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); }
@@ -869,7 +871,7 @@ export class moEffectBosque3d extends MO.moEffect {
     };
     pintar(null, obra ? "Cargando la obra… · " : "");
     const de = this.cam.position, q = a.punta || S && S.punta || new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion).add(de), dx = q.x - de.x, dz = q.z - de.z, l = Math.hypot(dx, dz) || 1;
-    o.position.set(de.x + dx / l * 1.4, Math.max(.7, de.y - (obra ? .4 : .05)), de.z + dz / l * 1.4); o.rotation.y = Math.atan2(-dx, -dz); this.Scene.add(o); const f: any = this.ficha3d = { a, o, obra, p: null, pintar, vineta: false }; if (obra) this.elegidaT = 0;
+    o.position.set(de.x + dx / l * 1.4, Math.max(this.alto(de.x, de.z) + .7, de.y - (obra ? .4 : .05)), de.z + dz / l * 1.4); o.rotation.y = Math.atan2(-dx, -dz); this.Scene.add(o); const f: any = this.ficha3d = { a, o, obra, p: null, pintar, vineta: false }; if (obra) this.elegidaT = 0;
     if (x.vineta && !obra) { let u: URL; try { u = new URL(x.vineta, window.location.href); } catch (e) { return; } if (u.origin != window.location.origin) return; const im = new Image(); im.onload = () => { if (this.ficha3d == f && im.naturalWidth) { pintar(im, ""); f.vineta = true; } }; im.src = u.href; }
   }
   /** fuera del modo Edit, sobre el lienzo y sólo si se está dibujando */

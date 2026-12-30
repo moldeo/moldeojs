@@ -481,8 +481,8 @@ export class BosqueVR {
     const B = this.B, n = (k: string, d: number, a: number, b: number) => Math.max(a, Math.min(b, B.num(k, d))), ap = n("abeja_apertura", 28, 2, 90), ge = Math.round(n("abeja_generaciones", 6, 2, 8)), cu = n("abejas", 1, 0, 4), cm = n("mariposas", 1, 0, 4), cc = n("colibries", 1, 0, 4), k = [ap.toFixed(1), ge, cu.toFixed(2), cm.toFixed(2), cc.toFixed(2), B.construidos].join();
     if (this.bosqueAb === k) return; this.bosqueAb = k; for (const b of this.abejas) { this.enj.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.moldes) for (const e of Object.keys(this.moldes)) { this.moldes[e].hilos.dispose(); this.moldes[e].puntas.dispose(); } this.moldes = {}; if (cu + cm + cc <= 0) return;
     const r = azar(37), Q: any[] = []; for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) for (let i = 0; i < Math.round(c); i++) Q.push({ e, de: null, rad: 1.9 + r() * 1.4, y: (e == "colibri" ? 3.2 : e == "mariposa" ? 3.5 : 4.1) + i * .6 });
-    // alrededor de los árboles: los comentarios traen abejas y las tareas mariposas, hasta que cada persona les ponga su palabra
-    for (const o of B.T) for (const [e, c] of [["abeja", cu], ["mariposa", cm]] as [Especie, number][]) { const a = B.flores.filter((f: any) => f.o == o && !!f.tarea == (e == "mariposa")).reduce((s: number, f: any) => s + .4 + 2.2 * f.hu, 0); for (let i = 0; i < Math.min(e == "abeja" ? 4 : 2, Math.ceil(a * c)); i++) Q.push({ e, de: o, rad: .9 + r() * 1.3, y: Math.max(3, o.A.alto * (.7 + .35 * r())) }); }
+    // alrededor de los árboles: los comentarios traen abejas y las tareas mariposas y los tickets colibríes, hasta que cada persona les ponga su palabra
+    for (const o of B.T) for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) { const a = B.flores.filter((f: any) => f.o == o && DE(f) == e).reduce((s: number, f: any) => s + .4 + 2.2 * f.hu, 0); for (let i = 0; i < Math.min(e == "abeja" ? 4 : 2, Math.ceil(a * c)); i++) Q.push({ e, de: o, rad: .9 + r() * 1.3, y: Math.max(3, o.A.alto * (.7 + .35 * r())) }); }
     if (B.plantado) for (const q of Q) { q.y = Math.min(q.y, (B.T[0] ? B.T[0].c.techo : 2.4) - .5) - .5 * r(); q.rad *= .5; }   // en el cuarto vuelan debajo del techo
     for (const q of Q.slice(0, 24)) {
       const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, tarde: { value: 0 }, luz: { value: 1 }, px: B.un.px }, mat = (fs: string, es: string) => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: AV.replace("ES", es), fragmentShader: fs });
@@ -490,10 +490,10 @@ export class BosqueVR {
       const i = this.abejas.length; this.abejas.push({ o, U, e: q.e, M, de: q.de, a: i * 2.4 + r() * .5, rad: q.rad, y: q.y, w: (.16 + r() * .14) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, fo: .4, x: q.de ? q.de.x : p.x, z: q.de ? q.de.z : p.z, t: 0 });
     }
   }
-  /** a qué comentario (abejas) o tarea (mariposas) va cada una: primero los de su árbol, después los cercanos; los sin responder tiran más. Se queda más cuanto más reciente es la actividad */
+  /** a qué comentario (abejas), tarea (mariposas) o ticket (colibríes) va cada una: primero los de su árbol, después los cercanos; los sin responder tiran más. Se queda más cuanto más reciente es la actividad */
   private visita(b: any, dt: number): any {
     if (!b.de || this.B.num("abejas_visitan", 1) < .5) { b.en = null; return null; }
-    const vale = (f: any) => f.F.visible && !!f.tarea == (b.e == "mariposa");
+    const vale = (f: any) => f.F.visible && DE(f) == b.e;
     if (b.en && (b.t > b.hasta || !vale(b.en))) { b.vio.push(b.en); b.en = null; }
     if (!b.en) {
       b.vio = b.vio || []; let F = this.B.flores.filter((f: any) => vale(f) && b.vio.indexOf(f) < 0); if (!F.length) { const u = b.vio[b.vio.length - 1]; b.vio = []; F = this.B.flores.filter(vale); if (F.length > 1) F = F.filter((f: any) => f != u); } if (!F.length) return null;
@@ -528,5 +528,6 @@ export class BosqueVR {
     if (this.rot) { const m = this.rot.malla; m.visible = !!vista; if (vista) { this.rot.pintar([{ id: "", t: NOMBRE[vista.e] + " · " + (this.codigo.prendido ? "gatillo: cómo está " + HECHO[vista.e] : vista.en ? this.B.resumen(vista.en) + " · gatillo: abrir" : B_T(this.B.mirada)) }], []); this.rot.medir(); m.position.copy(vista.o.position); m.position.y -= .26; m.rotation.set(0, Math.atan2(p.x - m.position.x, p.z - m.position.z), 0); m.scale.multiplyScalar(this.escalaRot(m.position.distanceTo(p))); } }
   }
 }
+const DE = (f: any) => f.ticket ? "colibri" : f.tarea ? "mariposa" : "abeja";   // cada cosa, su animal
 const LEJOS = 8;   // más lejos una abeja se ve, pero no tapa lo que se quiere señalar
 const B_T = (mirada: number) => mirada ? "gatillo: volver a todo" : "gatillo: modo abeja";
