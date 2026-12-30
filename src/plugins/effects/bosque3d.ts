@@ -91,7 +91,7 @@ const VD = `attribute vec3 c;attribute float salto;uniform float t,luz,ver;varyi
 
 const v2 = (n: number) => (n || 0).toFixed(1);
 /** con el cielo real no se dibuja nada opaco: ni aire, ni nubes, ni los dibujos de la noche */
-const SOLO_ASTROS: any = { cielo: 1, realista: 0, nubes: 0, espiral: 0, hora: -1, tiempo: 0 };
+const SOLO_ASTROS: any = { planetas_tamano: 5, cielo: 1, realista: 0, nubes: 0, espiral: 0, hora: -1, tiempo: 0 };
 export class moEffectBosque3d extends MO.moEffect {
   RM: MO.moRenderManager; GL: MO.moGLManager; Scene: any;
   public datos: any = null; public datosUrl: string = null; public error = ""; public construidos = 0;
