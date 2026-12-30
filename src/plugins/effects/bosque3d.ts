@@ -219,8 +219,9 @@ export class moEffectBosque3d extends MO.moEffect {
     o.traverse((c: any) => { if (c.geometry && !c.isSprite) c.geometry.dispose(); if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); } });
   }
   /** lo que falta plantar. Con el casco puesto el bosque se planta de a un árbol por cuadro, empezando por el más cercano: todo junto era un cuadro de casi medio segundo al entrar a la nave (#241) */
-  private porPlantar: any[] = [];
-  private plantaUno() { const f = this.porPlantar.shift(); if (!f) return; try { f(); } catch (e) { this.porPlantar = []; this.error = "" + e; console.error("bosque3d:", e); } }
+  private porPlantar: any[] = []; private entero(g: any) { while (!g.next().done); }
+  /** un paso por cuadro. Si el paso es largo (senderos, curvas de nivel) viene partido: se avanza hasta 4 ms y sigue en el próximo (Quest 30-dic: medio segundo clavado al llegar a un valle) */
+  private plantaUno() { const Q = this.porPlantar, f = Q[0]; if (!f) return; try { if (!f.g) { const g = f(); if (!g || !g.next) { if (this.porPlantar === Q) Q.shift(); return; } f.g = g; } const t = performance.now(); do { if (f.g.next().done) { if (this.porPlantar === Q) Q.shift(); return; } } while (performance.now() - t < 4); } catch (e) { this.porPlantar = []; this.error = "" + e; console.error("bosque3d:", e); } }
   private construir() {
     this.porPlantar = []; this.apagar(); this.cerrar3D();
     this.burbujas.soltarTodo(); if (this.bosque) { this.Scene.remove(this.bosque); this.limpiar(this.bosque); }
@@ -243,7 +244,7 @@ export class moEffectBosque3d extends MO.moEffect {
     };
     const c = this.cam.position, lejos = (o: any) => Math.hypot(o.x - c.x, o.z - c.z), fin = [() => this.sembrarSenderos(), () => { this.florecer(); this.botones(); this.construidos++; }];
     if (this.porPartes()) { this.sen = []; this.porPlantar = this.T.slice().sort((a, b) => lejos(a) - lejos(b)).map((o) => () => planta(o)).concat(fin, () => this.puntear()); return; }
-    for (const o of this.T) planta(o); for (const f of fin) f();
+    for (const o of this.T) planta(o); for (const f of fin) { const g: any = f(); if (g && g.next) this.entero(g); }
   }
   // ---------------------------------------------------------------- en el cuarto de verdad (realidad mixta)
   private todos: any[] = []; private plantado: any = null; private vez = 0; private corre = 0; private kd = 1;
@@ -323,17 +324,17 @@ export class moEffectBosque3d extends MO.moEffect {
       for (const h of A.hilos) for (let i = 0; i < h.pts.length; i += 4) h.pts[i + 1] += baja(h.pts[i], h.pts[i + 1], h.pts[i + 2]);
       for (const h of A.trepadoras) for (let i = 0; i < h.pts.length; i += 3) h.pts[i + 1] += baja(h.pts[i], h.pts[i + 1], h.pts[i + 2]); for (const q of A.raices) q.punta[1] += baja(q.punta[0], q.punta[1], q.punta[2]);
     }
-    if (this.suelo) { this.Scene.remove(this.suelo); this.limpiar(this.suelo); this.suelo = null; } if (this.plantado) { if (this.rio) this.rio.soltar(); return; } if (this.datos && this.datos.rio) (this.rio = this.rio || new Rio(this.un)).trazar(this.datos.rio, (x, z) => this.alto(x, z), this.Scene); else if (this.rio) this.rio.soltar(); if (!this.porPartes()) this.puntear();
+    if (this.suelo) { this.Scene.remove(this.suelo); this.limpiar(this.suelo); this.suelo = null; } if (this.plantado) { if (this.rio) this.rio.soltar(); return; } if (this.datos && this.datos.rio) (this.rio = this.rio || new Rio(this.un)).trazar(this.datos.rio, (x, z) => this.alto(x, z), this.Scene); else if (this.rio) this.rio.soltar(); if (!this.porPartes()) this.entero(this.puntear());
   }
   /** con el casco puesto el bosque se rehace de a partes, una por cuadro */ private porPartes(): boolean { const vr = (window as any).moSalidaVR; return this.fractal() && !!this.construidos && !!vr && !!vr.presente && !!vr.presente(); }
   /** los puntos y las curvas de nivel del suelo */
-  private puntear() {
-    if (this.plantado || this.suelo) return; const s: number[] = [], G = this.suelo = new THREE.Group(), R = 42;
-    for (let i = 0; i < 9000; i++) { const a = i * 2.39996, d = R * Math.sqrt(i / 9000), x = Math.cos(a) * d, z = Math.sin(a) * d; s.push(x, this.alto(x, z) + .05 * Math.sin(d * 2 + a), z); }
-    G.add(new THREE.Points(this.geo({ position: [s, 3] }), new THREE.PointsMaterial({ color: 0x1d4650, size: .03, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }))); G.name = "suelo"; this.Scene.add(G); if (!this.relieve) return;
+  private *puntear(): any {
+    if (this.plantado || this.suelo) return; const s: number[] = [], G = new THREE.Group(), R = 42;
+    for (let i = 0; i < 9000; i++) { const a = i * 2.39996, d = R * Math.sqrt(i / 9000), x = Math.cos(a) * d, z = Math.sin(a) * d; s.push(x, this.alto(x, z) + .05 * Math.sin(d * 2 + a), z); if (i % 500 == 499) yield; }
+    G.add(new THREE.Points(this.geo({ position: [s, 3] }), new THREE.PointsMaterial({ color: 0x1d4650, size: .03, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }))); G.name = "suelo"; if (this.suelo) return; this.suelo = G; this.Scene.add(G); if (!this.relieve) return;
     // cuadrados que marchan: cada celda cortada por un nivel da un tramo de su curva
-    const p = .7, N = Math.floor(2 * R / p), paso = Math.max(.08, this.relieve / 16), L: number[] = [], H = new Float32Array((N + 1) * (N + 1)), X = (i: number) => i * p - R; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = this.alto(X(i), X(j));
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const p = .7, N = Math.floor(2 * R / p), paso = Math.max(.08, this.relieve / 16), L: number[] = [], H = new Float32Array((N + 1) * (N + 1)), X = (i: number) => i * p - R; for (let j = 0; j <= N; j++, yield) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = this.alto(X(i), X(j));
+    for (let j = 0; j < N; j++, yield) for (let i = 0; i < N; i++) {
       if (Math.hypot(X(i), X(j)) > R - 1) continue; const q = j * (N + 1) + i, V = [[X(i), X(j), H[q]], [X(i + 1), X(j), H[q + 1]], [X(i + 1), X(j + 1), H[q + N + 2]], [X(i), X(j + 1), H[q + N + 1]]], lo = Math.min(V[0][2], V[1][2], V[2][2], V[3][2]), hi = Math.max(V[0][2], V[1][2], V[2][2], V[3][2]);
       for (let n = Math.ceil(lo / paso) * paso; n < hi; n += paso) { const C: number[][] = []; for (let k = 0; k < 4; k++) { const A = V[k], B = V[(k + 1) % 4]; if ((A[2] < n) != (B[2] < n)) { const t = (n - A[2]) / (B[2] - A[2]); C.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } } for (let k = 0; k + 1 < C.length; k += 2) L.push(C[k][0], n, C[k][1], C[k + 1][0], n, C[k + 1][1]); }
     }
@@ -369,22 +370,22 @@ export class moEffectBosque3d extends MO.moEffect {
   private alambre(): number { return this.plantado ? 1 : 1 - Math.max(0, Math.min(1, this.num("realista", 0))); }
   /** los senderos ya trazados: al volver al bosque desde el cuarto o entrar a la nave son los mismos, y recalcularlos era la cuarta parte del tirón de entrada (#241) */
   private trazas: any = {}; private sueloDe = "";
-  private sembrarSenderos() {
-    this.sen = this.plantado ? [] : red(this.T, this.datos.vinculos);
-    const suelo = this.relieve + JSON.stringify(this.E) + this.T.map((o) => [o.x, o.z, o.y, o.d.semilla, o.A ? o.A.alto : 0].join()).join(";"); if (this.sen.length && suelo != this.sueloDe) { this.sueloDe = suelo; this.trazas = {}; }
-    for (const e of this.sen) {
-      const A = this.T[e.a], B = this.T[e.b], cl = e.a + "-" + e.b + (e.principal ? "p" : ""), ya = this.trazas[cl], z = ya || rizoma(A, B, A.d.semilla * 131 + B.d.semilla * 17 + 5, e.principal ? 44 : 16); this.trazas[cl] = z; e.eje = z.eje; e.largo = z.largo; e.caja = [Math.min(A.x, B.x) - 3, Math.max(A.x, B.x) + 3, Math.min(A.z, B.z) - 3, Math.max(A.z, B.z) + 3];
-      if (!ya) for (let i = 0; i < z.pos.length; i += 3) z.pos[i + 1] += this.alto(z.pos[i], z.pos[i + 2]);
+  private *sembrarSenderos(): any {
+    this.sen = []; const sen: any[] = this.plantado ? [] : red(this.T, this.datos.vinculos);
+    const suelo = this.relieve + JSON.stringify(this.E) + this.T.map((o) => [o.x, o.z, o.y, o.d.semilla, o.A ? o.A.alto : 0].join()).join(";"); if (sen.length && suelo != this.sueloDe) { this.sueloDe = suelo; this.trazas = {}; }
+    for (const e of sen) {
+      const A = this.T[e.a], B = this.T[e.b], cl = e.a + "-" + e.b + (e.principal ? "p" : ""), ya = this.trazas[cl], z = ya || rizoma(A, B, A.d.semilla * 131 + B.d.semilla * 17 + 5, e.principal ? 44 : 16); e.eje = z.eje; e.largo = z.largo; e.caja = [Math.min(A.x, B.x) - 3, Math.max(A.x, B.x) + 3, Math.min(A.z, B.z) - 3, Math.max(A.z, B.z) + 3];
+      if (!ya) { const pos = z.pos.slice(); for (let i = 0; i < pos.length; i += 3) { pos[i + 1] += this.alto(pos[i], pos[i + 2]); if (i % 1500 == 1497) yield; } z.pos = pos; } this.trazas[cl] = z;
       const mt = this.mat(VS, FH, 1); mt.uniforms.m = { value: 0 }; mt.uniforms.c = { value: new THREE.Vector3(COLOR_SENDERO[0], COLOR_SENDERO[1], COLOR_SENDERO[2]) };
-      e.malla = new THREE.LineSegments(this.geo({ position: [z.pos, 3], u: [z.u, 1], f: [z.f, 1] }), mt); this.bosque.add(e.malla);
+      e.malla = new THREE.LineSegments(this.geo({ position: [z.pos, 3], u: [z.u, 1], f: [z.f, 1] }), mt); this.bosque.add(e.malla); this.sen.push(e); yield;
     }
-    this.apisonar();
+    yield* this.apisonar();
   }
   /** el sendero en modo realista (FCA #190): tierra pisada. Un mapa de por dónde se anda, sobre el mismo terreno; de ahí lo leen el suelo y el pasto */
-  private apisonar() {
+  private *apisonar(): any {
     const N = 512, L = 84, D = new Uint8Array(N * N * 4), S: any = this.escena.texturas; if (S.senda) S.senda.t.dispose(); S.senda = null; if (!this.sen.length) return;
     for (const e of this.sen) { const R = .34 + .42 * this.marca(e), fu = .55 + .45 * this.marca(e); for (let i = 1; i < e.eje.length; i++) for (let q = 0; q < 3; q++) { const x = e.eje[i - 1][0] + (e.eje[i][0] - e.eje[i - 1][0]) * q / 3, z = e.eje[i - 1][1] + (e.eje[i][1] - e.eje[i - 1][1]) * q / 3, a = (x / L + .5) * N - .5, b = (-z / L + .5) * N - .5, r = R * 1.6 / L * N;
-      for (let j = Math.max(0, Math.ceil(b - r)); j <= Math.min(N - 1, b + r); j++) for (let k = Math.max(0, Math.ceil(a - r)); k <= Math.min(N - 1, a + r); k++) { const d = Math.hypot(k - a, j - b) / r, v = 255 * fu * Math.pow(Math.max(0, 1 - d * d), 1.2), o = (j * N + k) * 4; if (v > D[o]) D[o] = v; } } }
+      for (let j = Math.max(0, Math.ceil(b - r)); j <= Math.min(N - 1, b + r); j++) for (let k = Math.max(0, Math.ceil(a - r)); k <= Math.min(N - 1, a + r); k++) { const d = Math.hypot(k - a, j - b) / r, v = 255 * fu * Math.pow(Math.max(0, 1 - d * d), 1.2), o = (j * N + k) * 4; if (v > D[o]) D[o] = v; } } yield; }
     const T = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); T.magFilter = T.minFilter = THREE.LinearFilter; T.needsUpdate = true; S.senda = { t: T };
   }
   /** qué tan marcado está un sendero, 0–1: lo que une + lo caminado */
