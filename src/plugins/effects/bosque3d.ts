@@ -520,7 +520,7 @@ export class moEffectBosque3d extends MO.moEffect {
 
     this.bind(R); const rs: any = new MO.moVector2(); R.getSize(rs); const w = rs.width || rs.x, h = Math.max(1, rs.height || rs.y);
     this.un.px.value = R.getPixelRatio() * h / 900; this.un.fino.value = 1;
-    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (this.volver && !(vr && vr.real && enVR)) { this.pos.x = this.volver.x; this.pos.z = this.volver.z; this.yaw = this.volver.yaw; this.volver = null; this.piso = null; } this.aguila.devolver(); if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; this.caminar(dt); }
+    const vr = (window as any).moSalidaVR, enVR = this.enVR = !!vr && vr.presente(); if (vr) this.adentro.siempre(vr, enVR); if (this.volver && !(vr && vr.real && enVR)) { this.pos.x = this.volver.x; this.pos.z = this.volver.z; this.yaw = this.volver.yaw; this.volver = null; this.piso = null; } this.aguila.devolver(); this.aguila.mudar(); if (enVR) this.caminarVR(vr, dt); else { this.vuelo = null; this.caminar(dt); }
     if (enVR && !vr.presente()) { this.EndDraw(); return; }   // «Salir» puede cerrar la sesión en este mismo cuadro
     this.camara(w / h); this.triangulos(); if (this.aguila.mira()) this.botones(); if (!enVR) this.aguila.cuadro(dt, 2 * Math.tan(this.cam.fov * Math.PI / 360) / (h * R.getPixelRatio()), null, w, h); if (this.cielo) { this.cielo.espacio = this.aguila.espacio; this.cielo.subir(this.aguila.puede ? this.vuela.alza : 0, this.aguila.nubesAlto, this.RM.m_Renderer, this.aguila.curvaNubes, this.aguila.cenit, this.cam, this.aguila.borde); }
     if (this.datos && this.huella) this.andar(dt, now); this.mecer(); this.mirar(dt); this.condor.cuadro(this, this.escena.entorno, dt);
@@ -751,7 +751,13 @@ export class moEffectBosque3d extends MO.moEffect {
       this.yaw += Math.atan2(Math.sin(g), Math.cos(g)) * Math.min(1, q * 1.6); this.pitch += ((t.alto !== undefined ? Math.atan2(t.alto - p.y, t.lejos) : o.A.brote ? -.5 : .22) - this.pitch) * q; if (Math.hypot(t.x - p.x, t.z - p.z) < .03) this.viaje = null;
     }
     if (!this.vuela.va) for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
-    const r = Math.hypot(p.x, p.z); if (r > 34) { p.x *= 34 / r; p.z *= 34 / r; }
+    this.borde(p);
+  }
+  private avisoB = 0;
+  /** a 34 m termina el bosque. Volando se sigue sobre el planeta; a pie se avisa, una vez */
+  private borde(p: any) {
+    const r = Math.hypot(p.x, p.z); if (r <= 34) return; if (this.vuela.va && this.aguila.salir() && r < 60) return; p.x *= 34 / r; p.z *= 34 / r;
+    if (!this.vuela.va && this.aguila.puede && performance.now() - this.avisoB > 25000) { this.avisoB = performance.now(); if (this.enVR) this.adentro.decir("Acá termina el bosque. En Águila podés seguir por todo el planeta.", 4500); }
   }
   private apuntado: any[] = [null, null]; private piezaAp: any[] = [null, null]; private ficha3d: any = null;
   /** en el casco: palanca = caminar hacia donde se mira, palanca derecha a los lados = girar 30° alrededor de la cabeza, gatillo = viajar al árbol apuntado
@@ -783,9 +789,9 @@ export class moEffectBosque3d extends MO.moEffect {
       if (l > k) { const X = o.x + dx / l * k, Z = o.z + dz / l * k; if (vm > 0) { this.vuelo = this.trazar(x, z, X, Z, vm); o = null; } else { x = X; z = Z; } }
     }
     const V = this.vuelo; if (V) { const a0 = V.en(V.t); V.t = Math.min(V.T, V.t + dt); const b0 = V.en(V.t); x += b0[0] - a0[0]; z += b0[1] - a0[1]; if (V.t >= V.T) this.vuelo = null; }   // se suma lo avanzado: los pasos de verdad en el cuarto siguen valiendo
-    if (alto) { const l = Math.hypot(x, z); if (l > 34) { x *= 34 / l; z *= 34 / l; } } else if (m.avanza || m.lado || o) {   // sólo al moverse con el control: el paso de verdad, en el cuarto, no se corrige (marea)
+    if (alto) { const q = { x, z }; this.borde(q); x = q.x; z = q.z; } else if (m.avanza || m.lado || o) {   // sólo al moverse con el control: el paso de verdad, en el cuarto, no se corrige (marea)
       for (const t of this.T) { if (!t.A) continue; const dx = x - t.x, dz = z - t.z, l = Math.hypot(dx, dz), q = t.A.radio * 1.8 + .3; if (l < q && l > 0) { x = t.x + dx / l * q; z = t.z + dz / l * q; } }
-      const l = Math.hypot(x, z); if (l > 34) { x *= 34 / l; z *= 34 / l; }
+      const q = { x, z }; this.borde(q); x = q.x; z = q.z;
     }
     p.x = x - h[0]; p.z = z - h[1];
   }

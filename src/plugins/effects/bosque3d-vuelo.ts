@@ -26,7 +26,8 @@ export class Vuelo {
   poner(va: boolean, h: number) { this.va = va; this.alza = va ? Math.max(MIN, Math.min(CIELO, h)) : 0; this.vx = this.vz = this.vy = 0; this.ida = null; }
   /** la altura de este cuadro. `sube` = -1 a 1: la persona siempre puede tomar el mando */
   altura(dt: number, sube: number) {
-    const i = this.ida; if (i && !(this.va && sube)) { i.u = Math.min(1, i.u + dt / i.T); const s = i.u * i.u * i.u * (i.u * (i.u * 6 - 15) + 10), b = Math.log(i.b + Z); this.alza = i.u >= 1 ? i.b : Math.exp(i.a + (b - i.a) * s) - Z; if (i.u >= 1) this.ida = null; return; }
+    const i = this.ida, A = this.B.aguila; if (A.trayendo && this.alza <= 12) { this.vy = 0; return; }   // vuelve de afuera: espera a estar sobre su árbol
+    if (i && !(this.va && sube)) { i.u = Math.min(1, i.u + dt / i.T); const s = i.u * i.u * i.u * (i.u * (i.u * 6 - 15) + 10), b = Math.log(i.b + Z); this.alza = i.u >= 1 ? i.b : Math.exp(i.a + (b - i.a) * s) - Z; if (i.u >= 1) this.ida = null; return; }
     this.ida = null; if (!this.va) { this.alza = 0; return; } this.vy += (sube * .42 - this.vy) * (1 - Math.exp(-dt * 3)); this.alza = Math.max(MIN, Math.min(this.B.aguila.puede ? CIELO : MAX, (this.alza + Z) * Math.exp(this.vy * dt) - Z));
   }
   /** cuánto se avanza en este cuadro: `av` y `la` = palanca, `g` = hacia dónde mira */
