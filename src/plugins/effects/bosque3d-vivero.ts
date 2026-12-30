@@ -13,7 +13,11 @@ export class Vivero {
   /** lo da bosque3d: el dibujo de la obra que cuelga de una rama (null = todavía no está) */
   dibujo: (o: any, r: any) => any = () => null; follaje = 1; todos = 0; tope = 24000; calidad = 1; justo = 0; /** la persona prendió las sombras a mano (0 = no) */ pideSombra = 0; /** tiene un texto delante */ lee = false; private pidio = 0; private sobra = 0; private aguante = 20; private reloj = 0; private falta = 0;
   /** si el casco no llega a sus cuadros, la copa se dibuja con menos hojas y más grandes; vuelve de a poco cuando sobra */
-  aliviar(dt: number, vr: any) {
+  /** sobre el planeta el bosque no se dibuja: si ahí falta velocidad no es por sus hojas ni por sus sombras. Se guarda cómo estaba y al volver se retoma (FCA #278: «cuando volvieron a aparecer los árboles se perdieron las sombras») */
+  private deja: number[] = null;
+  aliviar(dt: number, vr: any, lejos = false) {
+    if (lejos && vr && vr.presente && vr.presente()) { if (!this.deja) this.deja = [this.calidad, this.justo, this.aguante, vr.nitidez]; this.falta = this.sobra = 0; if (vr.puedeNitidez) vr.nitidez = Math.max(.6, Math.min(1, vr.nitidez + (vr.ritmo < .85 ? -.15 : vr.ritmo > .97 ? .02 : 0) * dt)); vr.nota = "planeta nitidez " + (vr.puedeNitidez ? vr.nitidez.toFixed(2) : "no") + " calculo " + (vr.calculo || 0).toFixed(1); return; }
+    if (this.deja) { [this.calidad, this.justo, this.aguante] = this.deja; if (vr && vr.puedeNitidez) vr.nitidez = this.deja[3]; this.deja = null; this.reloj = 0; this.falta = this.sobra = 0; }
     if (!vr || !vr.presente || !vr.presente()) { this.calidad = 1; this.reloj = this.justo = this.falta = this.sobra = this.pidio = 0; this.aguante = 20; return; } this.reloj += dt; const hay = this.M.some((m) => m.hojas && m.hojas.grupo.visible), so = this.escena.sombra.U.uSombra.value;
     // primero se baja la nitidez (la placa), después las hojas. Si el que no llega es el procesador, bajar la nitidez no sirve
     const mal = vr.ritmo < .85, placa = vr.puedeNitidez && !(vr.calculo > 11); if (this.reloj > 3 && placa) { const piso = this.lee ? .9 : .6; if (vr.nitidez < piso) vr.nitidez = Math.min(piso, vr.nitidez + 1.5 * dt); else if (mal) vr.nitidez = Math.max(piso, vr.nitidez - .15 * dt); else if (vr.ritmo > .97 && this.calidad > .95) vr.nitidez = Math.min(1, vr.nitidez + .01 * dt); }
