@@ -395,7 +395,9 @@ export class moEffectBosque3d extends MO.moEffect {
         const pz = s.pieza !== undefined && o.A.ramas.find((x: any) => x.id == s.pieza), rz = s.raiz !== undefined && o.A.raices.find((x: any) => x.id == s.raiz), e = pz || rz, k = pz ? "p" + s.pieza : rz ? "r" + s.raiz : "x";
         const y = e ? e.punta : [.5, o.A.brote ? .5 : 1.1, .5]; (G[k] = G[k] || { L: [], x: o.x + y[0], y: pz ? o.y + y[1] + .12 : Math.max(this.alto(o.x + y[0], o.z + y[2]) + .22, o.y + y[1]), z: o.z + y[2], tarea: !!rz, k: pz ? pz.k : -1, id: s.pieza }).L.push(s);
       }
-      const tk = Object.keys(G).filter((k) => G[k].tarea && G[k].L[0].ticket), ro = .95 + .11 * tk.length; tk.forEach((k, i) => { const q = G[k], a = (i + .5) / tk.length * Math.PI * 2; q.x = o.x + Math.sin(a) * ro; q.z = o.z + Math.cos(a) * ro; q.y = this.alto(q.x, q.z) + .3; });   // los tickets, en ronda: al pie de un árbol chico no se distinguían
+      const tk = Object.keys(G).filter((k) => G[k].tarea && G[k].L[0].ticket), ro = .95 + .11 * tk.length, rio = o.d.sitio && this.datos.rio && this.datos.rio.reduce((m: any, q: any) => Math.abs(q[1] - o.z) < Math.abs(m[1] - o.z) ? q : m), af = rio ? (o.x < rio[0] ? -1 : 1) : 0;
+      // los tickets: al borde del río, en dos filas hacia afuera (que no se mezclen con los del vecino); si no hay río, en ronda
+      tk.forEach((k, i) => { const q = G[k], a = (i + .5) / tk.length * Math.PI * 2; q.x = o.x + (af ? af * (.85 + .62 * Math.floor(i / 2)) : Math.sin(a) * ro); q.z = o.z + (af ? (i % 2 ? .33 : -.33) : Math.cos(a) * ro); q.y = this.alto(q.x, q.z) + .3; });
       Object.keys(G).forEach((k, i) => {
         const q = G[k], L: any[] = q.L, sin = L.filter((s) => !s.atendida).length, hu = Math.min(1, L.reduce((a, s) => a + perfume(s, hoy), 0) / 4), largo = L.reduce((a, s) => a + (s.largo || 60), 0);
         const tam = (q.tarea ? .13 : .20) + .16 * Math.min(1, Math.log(1 + largo / 60) / 3), c = q.tarea && !L[0].ticket ? [1, .66, .28] : sin ? [1, .38, .30] : [1, .86, .36], u = { c: { value: new THREE.Vector3(c[0], c[1], c[2]) }, f: { value: (o.d.semilla * .37 + i * .29) % 1 } };
