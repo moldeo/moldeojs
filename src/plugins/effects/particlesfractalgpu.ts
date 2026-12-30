@@ -1822,7 +1822,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** un órgano solo, con los cuatro elementos adentro (particlesfractal-organo.ts) */ public organo: Organo = null;
   private organizar(R: any) {
     const n = (k: string, d: number) => this.num(k, d), tr = (window as any).moTransport || "play", now = performance.now(), dt = this.lastT ? Math.min(.1, (now - this.lastT) / 1000) : 1 / 60, rs = new THREE.Vector2(); this.lastT = now; this.drawT = now; R.getDrawingBufferSize(rs); if (this.P.orbita) this.bindOrbit(R);
-    const O = this.organo || (this.organo = new Organo(R)), nuevo = this.needReset; this.needReset = false; O.cuadro({ semilla: Math.round(n("semilla", 7)), elemento: n("elemento", 0), corte: n("corte", 1), mezcla: n("mezcla", 1), rompe: Math.max(0, n("rompe", 0)), momento: tr == "stop" ? 0 : n("momento", -1), alpha: Math.max(0, Math.min(1, n("alpha", 1))), nuevo }, tr == "play" ? dt : 0);
+    const O = this.organo || (this.organo = new Organo(R)), nuevo = this.needReset; this.needReset = false; O.cuadro({ semilla: Math.round(n("semilla", 7)), elemento: n("elemento", 0), corte: n("corte", 1), mezcla: n("mezcla", 1), rompe: Math.max(0, n("rompe", 0)), aviso: Math.max(0, n("aviso", 0)), momento: tr == "stop" ? 0 : n("momento", -1), alpha: Math.max(0, Math.min(1, n("alpha", 1))), nuevo }, tr == "play" ? dt : 0);
     O.vestir(rs.x, rs.y, { gx: n("inclina", .3) - this.pitch, gy: n("gira", .3) + this.yaw, zoom: this.zoom * n("escala", 1), x: n("pos_x", 0) + this.panX, y: n("pos_y", 0) + this.panY }); try { R.clearDepth(); } catch (e) {} this.RM.Render(O.Scene, O.cam);
   }
   private tejer(R: any) {
@@ -2029,7 +2029,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       // luces (18-nov): titila 0..1 (amplitud del prende/apaga por célula), titila_vel (rad/s), glow 0 disco · 1 sprite de luz
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"],
       // TEJIDO (29-dic, particlesfractal-tejido.ts): 1 = una célula que se vuelve tela, tubo y animal
-      ["organo", "0"], ["elemento", "0"], ["corte", "1"], ["mezcla", "1"], ["rompe", "0"],   // particlesfractal-organo.ts: un órgano solo, con tierra, agua, aire y fuego adentro
+      ["organo", "0"], ["elemento", "0"], ["corte", "1"], ["mezcla", "1"], ["rompe", "0"], ["aviso", "0"],   // particlesfractal-organo.ts: un órgano solo, con tierra, agua, aire y fuego adentro
       ["tejido", "0"], ["ciclos", "16"], ["maximo", "900"], ["alarga", "0.72"], ["lugar", "7"], ["pasadas", "140"], ["muta", "0"], ["junta", "21"], ["criar", "0"], ["cambio", "1"], ["ve_sustancia", "0.8"], ["momento", "-1"], ["repite", "1"], ["abre", "62"], ["brote_largo", "9"], ["brote_grueso", "1.9"], ["cae", "0.8"], ["anda", "0.32"], ["sangre", "1"], ["vaso_cuesta", "0"], ["nervio", "0.998"], ["recuerdo", "0"], ["linaje", "0"], ["apuro", "0"], ["onda", "0.16"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));
     // medio (texturas del original, §2 del doc): altitud = relieve (z) de cada célula, medio = tinte
