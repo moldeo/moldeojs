@@ -105,9 +105,10 @@ export class Cielo {
       this.nombres[0].poner("Sol", A.sol, g * (real ? 1 : SIMBOLO) + .035, e, this.regla); this.nombres[1].poner(/^Luna/.test(f) ? f : "Luna · " + f.toLowerCase(), A.luna, Math.max(g * U.uCerca.value, re > .5 ? this.lupa.borde("luna") : 0) + .03, e, this.regla); P.forEach((o, i) => { if (o.dir) this.nombres[i + 2].poner(o.t, o.dir, (real ? .03 + this.lupa.borde(o.n) : o.baja + .035) + (o.dir[0] * A.sol[0] + o.dir[1] * A.sol[1] + o.dir[2] * A.sol[2] > .994 ? g + .055 : 0), e * fp * (real ? Math.max(this.regla, 1 - U.uDia.value * (1 - U.uEsp.value)) : 1), this.regla); }); }
     const A = this.ahora, d = U.uDia.value, oc = U.uOcaso.value, hay = pasa(-.03, .12, A.luna[1]), cl = A.fase * hay, di = E.luna.dir.value, x = (de: any, a: number[], q: number) => de.value.setRGB(de.base[0] + (a[0] - de.base[0]) * q, de.base[1] + (a[1] - de.base[1]) * q, de.base[2] + (a[2] - de.base[2]) * q);
     const v0 = v; { const v = cuarto ? 1 : v0;
-    di.set(-.46, .66, .59).lerp(new THREE.Vector3(A.luna[0] * hay, A.luna[1] * hay + (1 - hay), A.luna[2] * hay).normalize(), v).normalize(); const nk = (.22 + 1.0 * cl) * (1 - d), su = pasa(-.02, .12, A.sol[1]);
+    di.set(-.46, .66, .59).lerp(new THREE.Vector3(A.luna[0] * hay, A.luna[1] * hay + (1 - hay), A.luna[2] * hay).normalize(), v).normalize(); // de noche los árboles se tienen que distinguir: `luz_noche` sube el claro de estrellas y el aire, no el cielo
+    const ln = 1 + (Math.max(.2, num("luz_noche", 3)) - 1) * (1 - d) * (1 - oc), nk = (.22 * ln + 1.0 * cl) * (1 - d), su = pasa(-.02, .12, A.sol[1]);
     x(E.luna.col, [1.35 * nk, 1.42 * nk, 1.5 * nk], v); E.sol.dir.value.copy(U.uSol.value); x(E.sol.col, [1.9 * su, (.95 + .8 * d) * su, (.45 + 1.0 * d) * su], v);
-    U.uHorizonte.value = E.horizonte.value; x(E.ambiente, [.24 + .10 * cl + .42 * d + .30 * oc, .31 + .11 * cl + .52 * d + .16 * oc, .48 + .12 * cl + .66 * d + .16 * oc], v); x(E.horizonte, [.010 + .30 * d + .12 * oc, .015 + .39 * d + .06 * oc, .028 + .48 * d + .06 * oc], v); }
+    U.uHorizonte.value = E.horizonte.value; x(E.ambiente, [.24 * ln + .10 * cl + .42 * d + .30 * oc, .31 * ln + .11 * cl + .52 * d + .16 * oc, .48 * ln + .12 * cl + .66 * d + .16 * oc], v); x(E.horizonte, [.010 + .30 * d + .12 * oc, .015 + .39 * d + .06 * oc, .028 + .48 * d + .06 * oc], v); }
   }
   volumen = new NubesVolumen(); manto = new Manto();
   /** las nubes hechas de vóxeles: un pedazo por cuadro, antes de dibujar la escena. `e` = la especie «nube» de Partículas Fractales */
