@@ -127,7 +127,13 @@ export class Follaje {
     for (const q of this.S) q.L.needsUpdate = true; this.lista = true;
   }
   /** adelanta el trabajo pendiente sin pasarse de `ms` en este cuadro */
-  private avanzar(ms: number) { const f = performance.now() + ms; do { if (this.tarea.next().done) { this.tarea = null; return; } } while (performance.now() < f); }
+  private avanzar(ms: number) { if (Follaje.apuro) ms = 12; const f = performance.now() + ms; do { if (this.tarea.next().done) { this.tarea = null; return; } } while (performance.now() < f); }
+  /** todavía no se la puede ver con sus hojas (sin follaje no hay nada que esperar) */
+  falta(): boolean { return this.grupo.visible && !(this.armado && this.lista); }
+  /** hojas ya abiertas, sin brotar a la vista */
+  abrir() { this.brota = 1; }
+  /** apuro = nadie está mirando todavía (el velo de entrada): se trabaja más por cuadro */
+  static apuro = false;
   /** cuántas hojas quisiera dibujar a esa distancia (`nivel` = 0 cerca, 1, 2 lejos) */
   pide(nivel: number, calidad: number): number { return Math.max(0, Math.min(40000, this.e.num("hojas", 14000))) * [1, .5, .22][Math.min(2, nivel)] * calidad; }
   /** cada cuadro. `cuanto` = follaje 0–1 · `reparto` = cuánto de lo que pide le toca · `puede` = este cuadro le toca trabajar. Devuelve si trabajó */
