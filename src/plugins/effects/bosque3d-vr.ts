@@ -210,7 +210,7 @@ export class BosqueVR {
   ocupado(): boolean { return !!this.com; }
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
-    if (vr && vr.casco) this.preguntar(vr);
+    if (vr && vr.casco) { this.preguntar(vr); if (!dentro) this.adelanta(); }
     if (!dentro && this.hubo) { this.hubo = false; this.dejarEditar(); this.brota.soltar(); this.transito.soltar(); this.son.callar(); this.habla.salir(); this.hablaOk = 0; this.B.quiere = null; this.oido.apagar(); this.B.oye.viento = this.B.oye.luz = 0; this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.sola = false; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; this.salvar(); this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
   }
 
@@ -493,15 +493,21 @@ export class BosqueVR {
     this.volar(hay && !c, p, d, dt, now); this.codigo.cuadro(vr, this.sobre.map((s) => s && s.abeja), r, p, now, this.sobre.map((s) => s && s.panel ? s.parte || "-" : "")); if (c) this.codigo.malla.visible = false;
   }
   /** el cartel se lee igual de cerca que de lejos */
+  /** LOS CUERPOS SE FABRICAN UNA VEZ, de a uno por cuadro: siempre salen iguales, y rehacerlos con cada cambio del bosque era el tirón al entrar al cuarto y a la nave. Devuelve si falta alguno */
+  private moldear(): boolean {
+    const n = (k: string, d: number, a: number, b: number) => Math.max(a, Math.min(b, this.B.num(k, d))), ap = n("abeja_apertura", 28, 2, 90), ge = Math.round(n("abeja_generaciones", 6, 2, 8)), km = ap.toFixed(1) + "," + ge;
+    if (this.moldes && this.moldes.k != km && (this.nuevos || {}).k != km) this.nuevos = { k: km }; const T = this.nuevos || (this.moldes = this.moldes || { k: km });
+    for (const [e, k] of [["abeja", "abejas"], ["mariposa", "mariposas"], ["colibri", "colibries"]] as [Especie, string][]) if (n(k, 1, 0, 4) > 0 && !T[e]) { T[e] = animal(e, ap, ge); return true; } return false;
+  }
+  /** con la página a la vista y el casco todavía sin poner: lo que no depende de dónde esté la persona queda hecho, de a una cosa por cuadro */
+  private adelanta() { if (this.B.avisado && !this.moldear()) this.B.preparaAstros(); }
   private escalaRot(l: number): number { return Math.max(1, l * .9); }
   private moldes: any = null; private nuevos: any = null; private bosqueAb: any = null;
   /** arma o rehace el enjambre: dos acompañan a quien camina; las demás rondan los árboles con comentarios o tareas, más cuanta más actividad reciente */
   private enjambre(p: any) {
     const B = this.B, n = (k: string, d: number, a: number, b: number) => Math.max(a, Math.min(b, B.num(k, d))), ap = n("abeja_apertura", 28, 2, 90), ge = Math.round(n("abeja_generaciones", 6, 2, 8)), cu = n("abejas", 1, 0, 4), cm = n("mariposas", 1, 0, 4), cc = n("colibries", 1, 0, 4), k = [ap.toFixed(1), ge, cu.toFixed(2), cm.toFixed(2), cc.toFixed(2), B.construidos].join();
     if (this.bosqueAb === k || B.porPlantar.length) return;   // primero el bosque, después sus abejas
-    // LOS CUERPOS SE FABRICAN UNA VEZ, de a uno por cuadro: siempre salen iguales, y rehacerlos con cada cambio del bosque era el tirón al entrar al cuarto y a la nave
-    const km = ap.toFixed(1) + "," + ge; if (this.moldes && this.moldes.k != km && (this.nuevos || {}).k != km) this.nuevos = { k: km }; const T = this.nuevos || (this.moldes = this.moldes || { k: km });
-    for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) if (c > 0 && !T[e]) { T[e] = animal(e, ap, ge); return; }
+    if (this.moldear()) return;
     this.bosqueAb = k; for (const b of this.abejas) { this.enj.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.nuevos) { for (const e of Object.keys(this.moldes)) if (e != "k") { this.moldes[e].hilos.dispose(); this.moldes[e].puntas.dispose(); } this.moldes = this.nuevos; this.nuevos = null; } if (cu + cm + cc <= 0) return;
     const r = azar(37), Q: any[] = []; for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) for (let i = 0; i < Math.round(c); i++) Q.push({ e, de: null, rad: 1.9 + r() * 1.4, y: (e == "colibri" ? 3.2 : e == "mariposa" ? 3.5 : 4.1) + i * .6 });
     // alrededor de los árboles: los comentarios traen abejas y las tareas mariposas y los tickets colibríes, hasta que cada persona les ponga su palabra

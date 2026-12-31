@@ -297,6 +297,7 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   /** cuánto está girado el cielo respecto de este piso, medido con «Orientar»; null = nunca se midió acá. La nave arranca con ese norte: el sol y los planetas quedan donde están de verdad (FCA #273) */
   private norteNave: number = null;
+  preparaAstros() { if (!this.astros) this.astros = new CieloReal(this.Scene); }
   norte(cuartos: any[]): number { if (!this.astros) this.astros = new CieloReal(this.Scene); const R = this.astros; if (R.giro === null) R.recordar(cuartos); return R.giro; }
   dichoNave(): string { return "Tu casa, en medio del bosque · " + (this.astros && this.astros.giro !== null ? "el cielo, con tu norte" : "el cielo, sin orientar"); }
   private aroPiso: any = null; private aviseMover = false;
