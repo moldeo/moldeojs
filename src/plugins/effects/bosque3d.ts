@@ -182,7 +182,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (!url) { this.error = "sin `datos`"; return; }
     const full = this.completa(url);
     this.bajar(full)
-      .then((j: any) => { if (this.vieja(j)) return; if (this.datosUrl == url) { this.guia.nuevo = !!j && Array.isArray(j.arboles) && !j.arboles.length; if (this.guia.nuevo) j.arboles = [PRIMERO()]; this.T = this.todos = sembrar(j); this.plantado = null; this.datos = j; this.clave = ""; this.huella = new Huella(j.huella); if (!this.T.length) this.entrada("vacio"); } })
+      .then((j: any) => { if (this.vieja(j)) return; if (this.datosUrl == url) { this.guia.nuevo = !!j && Array.isArray(j.arboles) && !j.arboles.length; this.guia.crea = !(j && j.crea === false); if (this.guia.nuevo) j.arboles = [PRIMERO()]; this.T = this.todos = sembrar(j); this.plantado = null; this.datos = j; this.clave = ""; this.huella = new Huella(j.huella); if (!this.T.length) this.entrada("vacio"); } })
       .catch((e) => { this.error = "" + e; this.entrada("error"); console.warn("bosque3d: no pude leer `datos` " + full + ": " + e); });
   }
 
@@ -458,7 +458,7 @@ export class moEffectBosque3d extends MO.moEffect {
   private verTodo() { if (!this.enVR && !this.plantado) { const e = this.entrada0(); this.viaje = { x: e.x, z: e.z, yaw: 0, pitch: .1 }; } }
   /** desde dónde se ve entero. En una pantalla más alta que ancha los árboles de los costados quedaban afuera: se elige el lugar más cercano desde el que entran, hasta 27 m: más lejos la bruma los apaga */
   private entrada0(): any {
-    const as = this.tam.w / Math.max(1, this.tam.h), T = this.T.filter((o) => o.A); if (this.guia.nuevo && T.length) return { x: T[0].x, z: T[0].z + 4.5 }; if (as >= 1 || !T.length) return { x: 0, z: 19 };
+    const as = this.tam.w / Math.max(1, this.tam.h), T = this.T.filter((o) => o.A); if (this.guia.nuevo && T.length) return { x: T[0].x, z: T[0].z + 4.5 }; if (T.length == 1) return { x: T[0].x, z: Math.max(19, T[0].z + 12) };   /* uno solo: de frente, no a un costado */ if (as >= 1 || !T.length) return { x: 0, z: 19 };
     const k = Math.tan(39 * Math.PI / 180) * as * .96; let r = { x: 0, z: 1e9 };
     for (let x = -8; x <= 8; x += .5) { let z = 19; for (const o of T) z = Math.max(z, o.z + (Math.abs(o.x - x) + Math.max(.3, o.A.vasto || 0) * .7) / k); if (z + Math.abs(x) * .05 < r.z + Math.abs(r.x) * .05) r = { x, z }; }
     r.z = Math.min(r.z, 27); return r;
