@@ -87,6 +87,9 @@ export function sembrar(B) {
   const grupos: any[] = Object.keys(por).map(k => por[k]).sort((a, b) => (solo(a) ? 1 : 0) - (solo(b) ? 1 : 0) || a[0].proyecto - b[0].proyecto), T = [];
   grupos.forEach((g, k) => { const r = azar(g[0].proyecto * 101), a = k * 2.39996 + .5 * r(), d = 6.2 * Math.sqrt(k + .35) + (solo(g) ? 3.2 : 0);
     g.forEach((p, i) => { const b = i / g.length * 6.283 + r() * 6, s = g.length > 1 ? 1.25 : 0; T.push({ d: p, x: Math.cos(a) * d + Math.cos(b) * s, z: Math.sin(a) * d + Math.sin(b) * s }); }); });
+  // nadie crece adentro de otro: entre dos que se pisan se corre el más chico, hasta que las copas apenas se toquen (el tamaño se estima por sus piezas)
+  const talla = t => t.d.piezas.length ? 1.3 + .7 * Math.sqrt(t.d.piezas.length) : .6; if (!T.some(t => t.d.sitio)) for (let n = 0; n < 40; n++) { let toca = false;
+    for (let i = 0; i < T.length; i++) for (let j = 0; j < i; j++) { const chico = talla(T[i]) <= talla(T[j]) ? T[i] : T[j], g = chico === T[i] ? T[j] : T[i], dx = chico.x - g.x, dz = chico.z - g.z, d = Math.hypot(dx, dz) || .01, falta = .85 * (talla(T[i]) + talla(T[j])) - d; if (falta > .02) { toca = true; chico.x += dx / d * falta * .6; chico.z += dz / d * falta * .6; } } if (!toca) break; }
   for (const t of T) { const s = t.d.sitio; if (s && isFinite(s[0]) && isFinite(s[1])) { const l = Math.max(1, Math.hypot(s[0], s[1]) / 32); t.x = s[0] / l; t.z = s[1] / l; } }   // el .json puede decir dónde va cada uno
   return T;
 }

@@ -327,9 +327,14 @@ export class moEffectBosque3d extends MO.moEffect {
     const cae = this.combado ? comba(Math.hypot(x, z)) : 0; if (!this.relieve) return -cae; let s = 0, w = .12; for (const l of this.lomas) { const dx = x - l[0], dz = z - l[1], g = Math.exp(-(dx * dx + dz * dz) / 26); s += g * l[2]; w += g; }
     return this.relieve * (s / w * .92 + .04 * (Math.sin(x * .31 + 1.3) * Math.cos(z * .27) + 1)) - cae;
   }
+  /** ¿una loma tapa a este árbol, mirado de pie desde (x, z)? */
+  private tapado(o: any, x: number, z: number): boolean {
+    const y0 = this.alto(x, z) + 1.6, y1 = this.alto(o.x, o.z) + o.A.alto * .4; for (let k = .06; k < .97; k += .03) if (this.alto(x + (o.x - x) * k, z + (o.z - z) * k) > y0 + (y1 - y0) * k) return true; return false;
+  }
   /** pone cada árbol a su altura, acuesta sus raíces sobre la ladera y dibuja el suelo con sus curvas de nivel */
   private levantar() {
-    const hs = this.T.map((o) => o.A.alto), a = Math.min.apply(null, hs), b = Math.max.apply(null, hs); this.lomas = this.T.map((o, i) => [o.x, o.z, b - a > .01 ? Math.pow((hs[i] - a) / (b - a), .8) : .5]); if (!this.plantado) this.T.forEach((o, i) => { const l = o.d.loma; if (typeof l == "number" && isFinite(l)) this.lomas[i][2] = Math.max(0, Math.min(3, l)); else if (o.A.brote && this.T.length <= 12) this.lomas[i][2] = Math.max(this.lomas[i][2], 1); });   /* un proyecto recién nacido no queda en el pozo, detrás de los grandes: brota en su propia lomita */
+    const hs = this.T.map((o) => o.A.alto), a = Math.min.apply(null, hs), b = Math.max.apply(null, hs); this.lomas = this.T.map((o, i) => [o.x, o.z, b - a > .01 ? Math.pow((hs[i] - a) / (b - a), .8) : .5]); if (!this.plantado) this.T.forEach((o, i) => { const l = o.d.loma; if (typeof l == "number" && isFinite(l)) this.lomas[i][2] = Math.max(0, Math.min(3, l)); else if (o.A.brote && this.T.length <= 12) this.lomas[i][2] = Math.max(this.lomas[i][2], 1); });   /* un proyecto recién nacido no queda en el pozo, detrás de los grandes: brota en su propia lomita, que sube lo justo para asomar desde la entrada */
+    if (!this.plantado && this.relieve && this.T.length <= 12) this.T.forEach((o, i) => { if (o.A.brote && typeof o.d.loma != "number") for (let n = 0; n < 5 && this.tapado(o, 0, 19); n++) this.lomas[i][2] += .3; });
     for (const o of this.T) {
       o.y = this.alto(o.x, o.z); if (!this.relieve) continue; const A = o.A, baja = (x: number, y: number, z: number) => y > .9 ? 0 : (this.alto(o.x + x, o.z + z) - o.y) * Math.min(1, (.9 - y) / .9);
       for (const h of A.hilos) for (let i = 0; i < h.pts.length; i += 4) h.pts[i + 1] += baja(h.pts[i], h.pts[i + 1], h.pts[i + 2]);
@@ -462,9 +467,8 @@ export class moEffectBosque3d extends MO.moEffect {
     const as = this.tam.w / Math.max(1, this.tam.h), T = this.T.filter((o) => o.A); if (this.guia.nuevo && T.length) return { x: T[0].x, z: T[0].z + 4.5 }; if (T.length == 1) return { x: T[0].x, z: Math.min(Math.max(19, T[0].z + 12), T[0].z + Math.max(5, T[0].A.alto * 2.4)) };   /* uno solo: de frente, y tan cerca como para verlo entero según lo que creció */ if (as >= 1 && T.length > 4 || !T.length) return { x: 0, z: 19 };
     if (T.length < 5) {   /* pocos: al medio de todos, y tan cerca como para que entren enteros con su nombre */
       const X = T.map((o) => o.x), m = (Math.min(...X) + Math.max(...X)) / 2, q = Math.tan((as < 1 ? 39 : 30) * Math.PI / 180) * as * .92, tope = as < 1 ? 32 : 27; let r = null, c0 = 1e9;
-      const tapado = (o: any, x: number, z: number) => { const y0 = this.alto(x, z) + 1.6, y1 = o.y + o.A.alto * .4; for (let k = .06; k < .97; k += .03) if (this.alto(x + (o.x - x) * k, z + (o.z - z) * k) > y0 + (y1 - y0) * k) return true; return false; };
       /* y desde donde ninguna loma tape a ninguno: un proyecto recién nacido es bajito y se veía sólo su nombre */
-      for (let dx = 0; dx <= 8; dx += 1) for (const x of dx ? [m - dx, m + dx] : [m]) { const z0 = Math.min(tope, Math.max(...T.map((o) => o.z + Math.max(5, o.A.alto * 2.4, (Math.abs(o.x - x) + Math.max(as < 1 ? 2.2 : 1.6, o.A.vasto || 0)) / q)))); for (let z = z0; z <= tope; z += 1.5) { const c = z + dx * .6 + T.filter((o) => tapado(o, x, z)).length * 100; if (c < c0) { c0 = c; r = { x, z }; } } }
+      for (let dx = 0; dx <= 8; dx += 1) for (const x of dx ? [m - dx, m + dx] : [m]) { const z0 = Math.min(tope, Math.max(...T.map((o) => o.z + Math.max(5, o.A.alto * 2.4, (Math.abs(o.x - x) + Math.max(as < 1 ? 2.2 : 1.6, o.A.vasto || 0)) / q)))); for (let z = z0; z <= tope; z += 1.5) { const c = z + dx * .6 + T.filter((o) => this.tapado(o, x, z)).length * 100; if (c < c0) { c0 = c; r = { x, z }; } } }
       return r;
     }
     const k = Math.tan(39 * Math.PI / 180) * as * .96; let r = { x: 0, z: 1e9 };
