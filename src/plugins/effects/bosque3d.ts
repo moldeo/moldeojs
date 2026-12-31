@@ -450,6 +450,8 @@ export class moEffectBosque3d extends MO.moEffect {
     if (m > 1) { if (puede) { this.viaje = this.vuelo = null; this.vuela.subir(m == 3); this.baja = !this.enVR; } } else if (m == 0) { if (this.vuela.va) this.baja = !this.enVR; this.vuela.bajar(); }
     this.mirada = m == 1 ? 1 : 0; this.cerrar(); this.botones(); if (this.mirada) this.refrescar();
   }
+  /** «Ver todo el bosque»: en pantalla se vuelve a donde se entró, que es desde donde se ve entero. Al bajar del aire se quedaba en cualquier lado, a veces de espaldas a los árboles. Desde Abeja no: ahí sólo se cierra la lista */
+  private verTodo() { if (!this.enVR && !this.plantado) this.viaje = { x: 0, z: 19, yaw: 0, pitch: .1 }; }
   /** en pantalla, la vista acompaña a la altura (`inclina`), igual subiendo que bajando; se suelta apenas la persona mira por su cuenta */
   private baja = false; private vuela = new Vuelo(this);
   /** comentarios y tareas abiertas, lo sin responder primero: el mismo orden en la lista y en el casco. Se arma una vez por .json */
@@ -471,7 +473,7 @@ export class moEffectBosque3d extends MO.moEffect {
     M.forEach(([t, m]: any) => {
       const x = nuevo("button", "display:flex;align-items:center;border:0;min-height:44px;white-space:nowrap;font:inherit;cursor:pointer;" + (angosta ? "flex-direction:column;justify-content:center;gap:3px;border-radius:16px;padding:8px 6px;min-width:76px;font-size:13px;" : "gap:7px;border-radius:22px;padding:11px 16px;") + (hoy == m ? "background:#e8f7c8;color:#10200a" : "background:rgba(11,21,27,.86);color:#eef9f6"), "", b);
       x.innerHTML = '<span style="display:flex"><svg aria-hidden="true" style="position:static;display:block;width:20px;height:20px;flex:none;margin:0;transform:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + ico[m] + '"/></svg></span>'; nuevo("span", "", t + (m == 1 && sin ? " · " + sin : ""), x);
-      x.setAttribute("aria-pressed", "" + (hoy == m)); x.title = m == 3 ? "Ver todos los proyectos como islas de un planeta" : m == 2 ? "Volar sobre el bosque. W y S avanzan, Q y E o la rueda cambian la altura" : m ? "Ver comentarios y tareas abiertas" : "Ver todo el bosque"; x.onclick = () => this.ponerMirada(m);
+      x.setAttribute("aria-pressed", "" + (hoy == m)); x.title = m == 3 ? "Ver todos los proyectos como islas de un planeta" : m == 2 ? "Volar sobre el bosque. W y S avanzan, Q y E o la rueda cambian la altura" : m ? "Ver comentarios y tareas abiertas" : "Ver todo el bosque"; x.onclick = () => { const abeja = this.mirada; this.ponerMirada(m); if (!m && !abeja) this.verTodo(); };
     });
     document.body.appendChild(b); if (!this.mirada) return;
     const chico = window.innerWidth < 640, p = this.lista = nuevo("div", "position:fixed;z-index:39;background:rgba(11,21,27,.92);color:#d6efe9;border-radius:12px;padding:14px 8px 8px;box-sizing:border-box;overflow:auto;font:400 14px/1.4 system-ui,sans-serif;" + (chico ? "left:10px;right:10px;bottom:76px;max-height:34vh" : "left:18px;top:18px;width:310px;max-height:calc(100vh - 110px)"));
@@ -793,8 +795,8 @@ export class moEffectBosque3d extends MO.moEffect {
     this.guia.cuadro(this.avisado && !!this.barra && !this.enVR && !this.lista && !this.vuela.va, !this.enVR && !!(av || la || this.viaje));
     if (av || la) this.viaje = null; if (this.viaje && this.vuela.va) { this.vuela.bajar(); this.botones(); }   // se elige un árbol desde el aire: se baja junto a él
     if (this.viaje) {
-      const t = this.viaje, q = 1 - Math.exp(-dt * 1.8), o = t.o, g = Math.atan2(p.x - o.x, p.z - o.z) - this.yaw; p.x += (t.x - p.x) * q; p.z += (t.z - p.z) * q;
-      this.yaw += Math.atan2(Math.sin(g), Math.cos(g)) * Math.min(1, q * 1.6); this.pitch += ((t.alto !== undefined ? Math.atan2(t.alto - p.y, t.lejos) : o.A.brote ? -.5 : .22) - this.pitch) * q; if (Math.hypot(t.x - p.x, t.z - p.z) < .03) this.viaje = null;
+      const t = this.viaje, q = 1 - Math.exp(-dt * 1.8), o = t.o, g = (o ? Math.atan2(p.x - o.x, p.z - o.z) : t.yaw) - this.yaw; p.x += (t.x - p.x) * q; p.z += (t.z - p.z) * q;
+      this.yaw += Math.atan2(Math.sin(g), Math.cos(g)) * Math.min(1, q * 1.6); if (!o) this.pitch += (t.pitch - this.pitch) * q; else this.pitch += ((t.alto !== undefined ? Math.atan2(t.alto - p.y, t.lejos) : o.A.brote ? -.5 : .22) - this.pitch) * q; if (Math.hypot(t.x - p.x, t.z - p.z) < .03) this.viaje = null;
     }
     if (!this.vuela.va) for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
     this.borde(p);
