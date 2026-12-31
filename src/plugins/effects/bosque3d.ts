@@ -600,14 +600,17 @@ export class moEffectBosque3d extends MO.moEffect {
     this.RM.Render(this.Scene, this.cam);
     this.EndDraw();
   }
-  /** caja en pantalla de cada nombre visible; si dos se pisan queda el más cercano */
+  /** caja en pantalla de cada nombre visible; si dos se pisan queda el más cercano. El nombre de un PROYECTO no se esconde: sube hasta cuatro renglones a buscar lugar, y se desliza de a poco */
   private ordenarCarteles(w: number, h: number) {
     this.tam = { w, h }; const v = new THREE.Vector3(), foco = h / 2 / Math.tan(this.cam.fov * Math.PI / 360), puestos: any[] = [], u0 = (s: any) => s.userData.abeja && this.piezaAp.indexOf(s.userData.accion) >= 0;   // lo señalado no lo tapa otro nombre
     const vis = this.carteles.filter((s) => { s.userData.caja = null; return s.visible; }).map((s) => ({ s, d: u0(s) ? 0 : s.position.distanceTo(this.pos) })).sort((a, b) => a.d - b.d);
     for (const { s } of vis) {
-      v.copy(s.position).applyMatrix4(this.cam.matrixWorldInverse); const z = -v.z; if (z < .2) { s.visible = false; continue; }
+      const u = s.userData, pr = u.max == 60 && !!u.accion && !!u.accion.ir; if (pr) s.position.y -= u.sube || 0;
+      v.copy(s.position).applyMatrix4(this.cam.matrixWorldInverse); const z = -v.z; if (z < .2) { s.visible = false; if (pr) s.position.y += u.sube || 0; continue; }
       const c = { x: w / 2 + v.x / z * foco, y: h / 2 - v.y / z * foco, a: s.scale.x / 2 * foco / z, b: s.scale.y / 2 * foco / z };
-      if (puestos.some((o) => Math.abs(o.x - c.x) < o.a + c.a && Math.abs(o.y - c.y) < (o.b + c.b) * .8)) s.visible = false; else { puestos.push(c); s.userData.caja = c; }
+      const pisa = (y: number) => puestos.some((o) => Math.abs(o.x - c.x) < o.a + c.a && Math.abs(o.y - y) < (o.b + c.b) * .8), ren = c.b * .5; let n = 0; if (pr) while (n < 16 && pisa(c.y - n * ren)) n++;
+      if (pr) { const va = n < 16 ? n * ren * z / foco : 0, y = u.sube || 0; u.sube = u.puesto ? y + (va - y) * .12 : va; u.puesto = true; s.position.y += u.sube; }
+      if (pr ? n == 16 : pisa(c.y)) s.visible = false; else { c.y -= n * ren; puestos.push(c); u.caja = c; }
     }
   }
   /** clic o toque sin arrastrar (coordenadas del lienzo) */
