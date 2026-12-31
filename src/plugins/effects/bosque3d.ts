@@ -10,7 +10,7 @@ import { adentro as enPiso, lugarDe, anotarLugar } from "../../app/mo-cuarto";
 import { Relieve } from "./bosque3d-relieve";
 import { Aguila, comba } from "./bosque3d-aguila"; import { Vuelo } from "./bosque3d-vuelo";
 import * as MO from "moldeojs";
-import * as THREE from "three"; import { Espera, arrancar } from "./bosque3d-espera";
+import * as THREE from "three"; import { Espera, arrancar } from "./bosque3d-espera"; import { Guia } from "./bosque3d-guia";
 import { rotulo, deRotulo } from "./bosque3d-rotulo"; import { Nave, materialesNave } from "./bosque3d-nave";
 import { Gente } from "./bosque3d-gente";
 import { moCacheBust } from "../../app/mo-cache-bust";
@@ -465,11 +465,11 @@ export class moEffectBosque3d extends MO.moEffect {
     const D = this.datos; if (!D || this.soySalida || !(D.sueltas || D.arboles.some((a: any) => a.senales))) return;
     const nuevo = (t: string, css: string, txt = "", de: HTMLElement = null) => { const e: any = document.createElement(t); e.style.cssText = css; if (txt) e.textContent = txt; if (de) de.appendChild(e); return e; };
     const todas = this.pendientes(), sin = todas.filter((x: any) => !x.s.atendida).length;
-    const b = this.barra = nuevo("div", "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px;z-index:40;font:500 14px/1.2 system-ui,sans-serif"); b.id = "bosque3d-miradas"; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Cómo mirar el bosque");
+    const angosta = window.innerWidth < 560, b = this.barra = nuevo("div", "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px;z-index:40;font:500 14px/1.2 system-ui,sans-serif"); b.id = "bosque3d-miradas"; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Cómo mirar el bosque");
     const ico = ["M12 21v-7M12 14c-4 0-6-2.6-6-5.5S8.500 3 12 3s6 2.600 6 5.500S16 14 12 14z", "M9 8.500a3 3 0 0 1 6 0M8.500 9h7v6a3.500 3.500 0 0 1-7 0zM8.500 12h7M8.500 10C6 6.500 3 7.500 3.500 10s3 3 5 2M15.500 10c2.500-3.500 5.500-2.500 5 0s-3 3-5 2"];
     ico.push("M2.500 8c3.500-.5 6.500 1 8.500 4l1 2 1-2c2-3 5-4.500 8.500-4-1.500 4-4.500 6.500-8 7l-1.500 4-1.500-4c-3.500-.5-6.500-3-8-7z"); ico.push("M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM3.800 10c3 1.500 5 .5 6.500 2s-.5 3.500 1 5 3 1 3 3M12 3.700c-.5 2 1 3 3 3s3 2 5 2.500"); const hoy = this.mirada || (this.vuela.va ? this.vuela.lejos ? 3 : 2 : 0), M: any[] = [["Todo", 0], ["Abeja", 1]]; if (this.num("aguila", 0) > .5) M.push(["Águila", 2], ["Planeta", 3]);
     M.forEach(([t, m]: any) => {
-      const x = nuevo("button", "display:flex;align-items:center;gap:7px;border:0;border-radius:22px;padding:11px 16px;min-height:44px;white-space:nowrap;font:inherit;cursor:pointer;" + (hoy == m ? "background:#e8f7c8;color:#10200a" : "background:rgba(11,21,27,.86);color:#eef9f6"), "", b);
+      const x = nuevo("button", "display:flex;align-items:center;border:0;min-height:44px;white-space:nowrap;font:inherit;cursor:pointer;" + (angosta ? "flex-direction:column;justify-content:center;gap:3px;border-radius:16px;padding:8px 6px;min-width:76px;font-size:13px;" : "gap:7px;border-radius:22px;padding:11px 16px;") + (hoy == m ? "background:#e8f7c8;color:#10200a" : "background:rgba(11,21,27,.86);color:#eef9f6"), "", b);
       x.innerHTML = '<span style="display:flex"><svg aria-hidden="true" style="position:static;display:block;width:20px;height:20px;flex:none;margin:0;transform:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + ico[m] + '"/></svg></span>'; nuevo("span", "", t + (m == 1 && sin ? " · " + sin : ""), x);
       x.setAttribute("aria-pressed", "" + (hoy == m)); x.title = m == 3 ? "Ver todos los proyectos como islas de un planeta" : m == 2 ? "Volar sobre el bosque. W y S avanzan, Q y E o la rueda cambian la altura" : m ? "Ver comentarios y tareas abiertas" : "Ver todo el bosque"; x.onclick = () => this.ponerMirada(m);
     });
@@ -779,6 +779,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const v = this.num("velocidad", 3.2) * dt, p = this.pos; this.vuela.altura(dt, (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0) + this.rueda); this.rueda *= Math.exp(-dt * 4); this.pisar(dt);
     if (this.baja) { this.pitch += (this.vuela.inclina - this.pitch) * (1 - Math.exp(-dt * 3)); if (!this.vuela.va && !this.vuela.alza && Math.abs(this.vuela.inclina - this.pitch) < .02) this.baja = false; }
     if (this.vuela.va) { const d = this.vuela.paso(dt, av, la, this.yaw); p.x += d[0]; p.z += d[1]; } else { p.x += (-Math.sin(this.yaw) * av + Math.cos(this.yaw) * la) * v; p.z += (-Math.cos(this.yaw) * av - Math.sin(this.yaw) * la) * v; }
+    this.guia.cuadro(this.avisado && !!this.barra && !this.enVR && !this.lista && !this.vuela.va, !this.enVR && !!(av || la || this.viaje));
     if (av || la) this.viaje = null; if (this.viaje && this.vuela.va) { this.vuela.bajar(); this.botones(); }   // se elige un árbol desde el aire: se baja junto a él
     if (this.viaje) {
       const t = this.viaje, q = 1 - Math.exp(-dt * 1.8), o = t.o, g = Math.atan2(p.x - o.x, p.z - o.z) - this.yaw; p.x += (t.x - p.x) * q; p.z += (t.z - p.z) * q;
@@ -787,7 +788,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (!this.vuela.va) for (const o of this.T) { if (!o.A) continue; const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz), m = o.A.radio * 1.8 + .3; if (l < m && l > 0) { p.x = o.x + dx / l * m; p.z = o.z + dz / l * m; } }
     this.borde(p);
   }
-  private avisoB = 0;
+  private guia = new Guia(); private avisoB = 0;
   /** a 34 m termina el bosque. Volando se sigue sobre el planeta; a pie se avisa, una vez */
   private borde(p: any) {
     const r = Math.hypot(p.x, p.z); if (r <= 34) return; if (this.vuela.va && this.aguila.salir() && r < 60) return; p.x *= 34 / r; p.z *= 34 / r;

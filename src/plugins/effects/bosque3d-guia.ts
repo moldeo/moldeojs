@@ -1,0 +1,18 @@
+/**
+ * LA PRIMERA VEZ, CÓMO MOVERSE (31-dic-2026, antes de que entre Esteban). En pantalla común el bosque no decía que se arrastra para mirar, con qué se camina ni que un árbol se puede tocar.
+ * Un renglón sobre la barra, que se va cuando la persona ya caminó o fue hasta un árbol, y no vuelve en ese navegador. Con el casco no sale: ahí hablan los controles.
+ */
+const LLAVE = "moBosqueGuia";
+export class Guia {
+  private e: HTMLElement = null; private hecha = false;
+  constructor() { try { this.hecha = localStorage.getItem(LLAVE) == "1"; } catch (e) { /* sale */ } }
+  /** `ver` = hay bosque a la vista y nada encima; `anduvo` = ya se movió por su cuenta */
+  cuadro(ver: boolean, anduvo: boolean) {
+    if (this.hecha) return; if (anduvo) { this.hecha = true; try { localStorage.setItem(LLAVE, "1"); } catch (e) { /* sin guardar */ } this.sacar(); return; }
+    if (!ver) { this.sacar(); return; } if (this.e) return;
+    const dedo = !!window.matchMedia && window.matchMedia("(pointer:coarse)").matches, e = this.e = document.createElement("div"); e.id = "bosque3d-guia"; e.setAttribute("role", "status");
+    e.style.cssText = "position:fixed;left:50%;bottom:82px;transform:translateX(-50%);z-index:38;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:10px 16px;border-radius:12px;background:rgba(11,21,27,.86);color:#eef9f6;font:400 15px/1.45 system-ui,sans-serif;text-align:center;text-wrap:balance;pointer-events:none";
+    e.textContent = dedo ? "Arrastrá para mirar. Con dos dedos, caminás. Tocá un árbol para acercarte." : "Arrastrá para mirar. Caminá con las flechas o W A S D. Hacé clic en un árbol para acercarte."; document.body.appendChild(e);
+  }
+  sacar() { if (this.e) { this.e.remove(); this.e = null; } }
+}
