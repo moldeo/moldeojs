@@ -31,6 +31,21 @@ export class Comentar {
   enFicha(p: HTMLElement, en: any) {
     if (!this.pag || !en || !(en.arbol > 0)) return; const b = document.createElement("button"); b.textContent = "Comentar"; b.className = "bosque3d-comentar"; b.style.cssText = "display:block;margin-top:12px;min-height:44px;border:1px solid #3c5a5c;border-radius:22px;padding:8px 18px;background:none;color:#d6efe9;font:inherit;cursor:pointer"; b.onclick = () => this.abrir(en); p.appendChild(b);
   }
+  /** contestar un hilo desde su ficha. `deja` = [modelo, id] de donde cuelga: lo manda el servidor sólo a quien puede */
+  private aMedias: any = {};
+  responder(p: HTMLElement, s: any) {
+    if (!Array.isArray(s.deja)) return; const nuevo = (t: string, css: string, txt = "", de: HTMLElement = p) => { const e: any = document.createElement(t); e.style.cssText = css; if (txt) e.textContent = txt; de.appendChild(e); return e; };
+    const caja = nuevo("div", "margin:6px 0 0"), abre = nuevo("button", "min-height:44px;padding:8px 0;border:0;background:none;color:#8ff0d8;font:inherit;text-decoration:underline;cursor:pointer", "Responder", caja); abre.className = "bosque3d-responder";
+    const escribir = () => {
+      abre.style.display = "none"; const f: HTMLFormElement = nuevo("form", "margin:4px 0 0", "", caja), t: HTMLTextAreaElement = nuevo("textarea", "display:block;width:100%;box-sizing:border-box;min-height:72px;resize:vertical;margin:0 0 8px;border:1px solid #3c5a5c;border-radius:8px;background:#101e25;color:#f1fbf8;font:400 16px/1.4 system-ui,sans-serif;padding:10px", "", f); t.maxLength = 4000; t.value = this.aMedias[s.id] || ""; t.setAttribute("aria-label", "Respuesta a " + (s.q || "este comentario"));
+      const mal = nuevo("p", "margin:0 0 8px;color:#ffb3a4;display:none", "", f); mal.setAttribute("role", "alert"); const b: HTMLButtonElement = nuevo("button", "min-height:44px;border:0;border-radius:22px;padding:10px 22px;background:#e8f7c8;color:#10200a;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer", "Responder", f); b.type = "submit";
+      t.oninput = () => { this.aMedias[s.id] = t.value; b.disabled = !t.value.trim(); b.style.opacity = b.disabled ? ".5" : "1"; }; t.oninput(null); t.onkeydown = (e) => { if (e.key == "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!b.disabled) b.click(); } };
+      f.onsubmit = (e) => { e.preventDefault(); const txt = t.value.trim(); if (!txt || b.disabled) return; b.disabled = true; b.textContent = "Enviando…"; mal.style.display = "none";
+        llamar("/moldeo/editable/comment/create", { model: s.deja[0], res_id: s.deja[1], parent_id: s.id, body: txt, url: RUTA, client_info: window.innerWidth + "\u00d7" + window.innerHeight }).then(() => { delete this.aMedias[s.id]; f.remove(); abre.style.display = ""; const q = document.createElement("p"); q.style.cssText = "margin:6px 0 6px 14px;overflow-wrap:anywhere;white-space:pre-line"; q.textContent = "Vos: " + txt; caja.insertBefore(q, abre); abre.focus({ preventScroll: true }); this.avisar("Respuesta enviada"); this.B.refrescar(true); },
+          (r) => { console.warn("bosque3d: no se pudo responder: " + r); b.disabled = false; b.textContent = "Responder"; mal.textContent = "No se pudo enviar. Lo que escribiste sigue acá: probá de nuevo."; mal.style.display = ""; }); };
+    };
+    abre.type = "button"; abre.onclick = () => { escribir(); caja.querySelector("textarea").focus({ preventScroll: true }); caja.scrollIntoView({ block: "nearest" }); }; if (this.aMedias[s.id]) escribir();
+  }
   /** el árbol que se tiene enfrente */
   private enfrente(): any {
     const B = this.B; let r: any = null, m = .6; if (B.vuela && B.vuela.lejos) return null;
