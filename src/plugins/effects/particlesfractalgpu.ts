@@ -876,6 +876,11 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** esta especie tiene corteza maciza en modo realista */
   /** cuántas veces se repite alrededor del pie, y cómo: ángulo, largo, espejo. Siempre lo mismo */
   get repite(): number[][] { const n = Math.max(0, Math.min(12, Math.round(this.num("copias", 0)))), h = (k: number) => { const x = Math.sin(k * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); }; return Array.from({ length: n }, (_, k) => [6.2831853 * (k + .55 * (h(k) - .5)) / n, .72 + .5 * h(k + 40), h(k + 80) < .5 ? -1 : 1]); }
+  /** un paso del recorrido de un individuo. Se guarda: leerlo obliga a esperar a la placa (hasta 26 ms en un cuadro) y las hojas y raíces lo pedían de nuevo cada vez que se rehacía el bosque. No modificar lo que devuelve */
+  fila(q: any, j: number): Float32Array {
+    if (q.filasDe !== q.hist) { q.filasDe = q.hist; q.filas = {}; } if (q.filas[j]) return q.filas[j]; const n = q.hist.width, b = new Float32Array(n * 4); this.R.readRenderTargetPixels(q.hist, 0, j, n, 1, b); if (q.listo) q.filas[j] = b; return b;
+  }
+  /** ya se leyó: pedirlo no cuesta nada */ tieneFila(q: any, j: number): boolean { return q.filasDe === q.hist && !!q.filas[j]; }
   /** las puntas de un individuo, ya repartidas alrededor de un pie de radio `T` */
   puntasDe(q: any, T: number): Float32Array { const C = this.repite, P = q.puntas; if (!C.length) return P; const R: number[] = []; for (const c of C) for (let i = 0; i < P.length; i += 3) R.push(...raizEn([P[i], P[i + 1], P[i + 2]], T, c)); return new Float32Array(R); }
   /** repite una geometría de a tandas de `uno` vértices, para que al cortarla de lejos queden todas las copias */
@@ -932,8 +937,8 @@ export class moEffectParticlesFractal extends MO.moEffect {
   }
   /** raíces aéreas: se arman una vez, con el recorrido de este individuo */
   colgarAereas(m: any, q: any) {
-    const c = Math.max(0, Math.min(40, Math.round(this.num("aereas", 0)))); if (!c || m.userData.aereas) return; const n = this.N * this.N, M = this.filas || this.memoria(), a = Math.max(.01, this.num("ancho", 1)), b = new Float32Array(n * 4);
-    const G = aereas(m.material.uniforms, c, q.semilla, (y) => { this.R.readRenderTargetPixels(q.hist, 0, Math.round(y * (M - 1)), n, 1, b); const p = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) p[i * 3 + j] = b[i * 4 + j] * a; return p; }, q.alto, q.vasto, this.P.inc, M, SUELO + SOPLO + BRISA, TUBO_FS);
+    const c = Math.max(0, Math.min(40, Math.round(this.num("aereas", 0)))); if (!c || m.userData.aereas) return; const n = this.N * this.N, M = this.filas || this.memoria(), a = Math.max(.01, this.num("ancho", 1));
+    const G = aereas(m.material.uniforms, c, q.semilla, (y) => { const b = this.fila(q, Math.round(y * (M - 1))), p = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) p[i * 3 + j] = b[i * 4 + j] * a; return p; }, q.alto, q.vasto, this.P.inc, M, SUELO + SOPLO + BRISA, TUBO_FS);
     if (G) { m.userData.aereas = G; m.add(G); }
   }
   /** CRECER POR CICLOS (FCA 28-dic: «no es realista porque crece una sola vez, y no es como crecen los árboles»; «cada animal tiene su frecuencia»). Un ciclo = una división de las células: en un árbol, un año.

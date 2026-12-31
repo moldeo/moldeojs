@@ -75,7 +75,7 @@ export class Follaje {
   /** arma la copa de a pedazos: cada `yield` es un lugar donde puede esperar al cuadro que sigue */
   private *armar(): any {
     const { e, q, esc } = this, a = Math.max(.01, e.num("ancho", 1)) * esc, r = azar(this.semilla * 7919 + 13), c = Math.cos(this.gira), s = Math.sin(this.gira), n2 = q.hist.width, M = q.hist.height, col = e.columnas(M);
-    const F = [.70, .77, .83, .88, .92, .955, .985].map((x) => Math.min(M - 1, Math.floor(x * M))), pos: Float32Array[] = []; for (const j of F) { const b = new Float32Array(n2 * 4); this.R.readRenderTargetPixels(q.hist, 0, j, n2, 1, b); pos.push(b); yield; }
+    const F = [.70, .77, .83, .88, .92, .955, .985].map((x) => Math.min(M - 1, Math.floor(x * M))), pos: Float32Array[] = []; for (const j of F) { const ya = e.tieneFila(q, j); pos.push(e.fila(q, j)); if (!ya) yield; }
     const punto = (f: number, k: number) => { const b = pos[f], x = b[k * 4] * a, z = b[k * 4 + 2] * a; return [x * c - z * s, b[k * 4 + 1] * a, x * s + z * c]; };
     const D = this.ramas.map((o) => this.dibujo(o)), pro = this.color = this.tono && this.tono.length == 3 && this.tono.every((x) => isFinite(x)) ? this.tono : colorDe(D, this.semilla), tinta = (x: number[], u: number) => { const l = .82 + .18 * u; return x.map((y, z) => Math.min(1, (.88 * pro[z] + .12 * y) * l)); }, T: number[][] = this.ramas.map((o) => o.punta), copa = Math.max(1, q.vasto * esc), cerca = Math.min(1.5, .22 * copa + .35);
     const nH = Math.max(0, Math.min(40000, Math.round(e.num("hojas", 14000)))), por = Math.max(0, Math.min(60, Math.round(e.num("flores", 12)))), H: any[] = [], W: any[] = [];
