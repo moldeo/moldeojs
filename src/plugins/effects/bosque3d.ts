@@ -1,3 +1,4 @@
+import { acota } from "./bosque3d-animales";
 import { estrellas } from "./bosque3d-sol"; import { CieloReal, deEstrella } from "./bosque3d-real"; import { deMarca } from "./bosque3d-transito"; import { ESPACIO } from "./bosque3d-planetas";
 import { Cielo } from "./bosque3d-cielo";
 import { moEscena, SOPLO } from "../../app/mo-escena";
@@ -425,7 +426,7 @@ export class moEffectBosque3d extends MO.moEffect {
         const mf = this.mat(VF, FH, 0), ma = this.mat(VA, FP, 0); Object.assign(mf.uniforms, u); Object.assign(ma.uniforms, u);
         const F: any = new THREE.LineSegments(this.geo({ position: [(q.tarea ? flor(o.d.semilla * 7 + i, 4) : [capullo, flor, fruto][est](o.d.semilla * 7 + i)).pos.concat(q.k < 0 ? [] : tallo(TALLO / (this.plantado ? tam * .7 : tam))), 3] }), mf), n = Math.round(6 + 34 * hu), r = azar(o.d.semilla + i * 91), P: number[] = [], K: number[] = [];
         for (let j = 0; j < n; j++) { P.push((r() - .5) * .5, (r() - .5) * .3, (r() - .5) * .5); K.push(r()); }
-        const N: any = new THREE.Points(this.geo({ position: [P, 3], f: [K, 1] }), ma); F.position.set(q.x, q.y, q.z); N.position.copy(F.position); F.scale.setScalar(this.plantado ? tam * .7 : tam); F.renderOrder = N.renderOrder = 7; F.frustumCulled = N.frustumCulled = false; this.bosque.add(F); this.bosque.add(N);
+        const N: any = new THREE.Points(this.geo({ position: [P, 3], f: [K, 1] }), ma); F.position.set(q.x, q.y, q.z); N.position.copy(F.position); F.scale.setScalar(this.plantado ? tam * .7 : tam); F.renderOrder = N.renderOrder = 7; acota(F); acota(N, 1.35, .65); this.bosque.add(F); this.bosque.add(N);
         const nc = this.num("hojas_comentario", 1) > .5 && !q.tarea ? L.reduce((a, s) => a + (s.t == "comentario" ? 1 + (s.resp || []).length : 0), 0) : 0, H: any = nc ? gajo(nc, this.un.t) : null; if (H) F.add(H);   // cada comentario y cada respuesta, una hoja
         const fl: any = { o, L, sin, est, tam, k: q.k, id: q.id, tarea: q.tarea, ticket: q.tarea && !!L[0].ticket, F, N, H, hu, punta: F.position }; this.flores.push(fl);
         this.cartel(this.resumen(fl), TINTA[est], .13, q.x, q.k < 0 ? q.y - tam - .20 : q.y + tam + .16, q.z, 11, { flor: fl }); const cu = this.carteles[this.carteles.length - 1]; cu.userData.abeja = true; fl.accion = cu.userData.accion; if (!q.tarea) { cu.userData.o = o; cu.userData.p0 = cu.position.clone(); cu.userData.flor0 = F.position.clone(); }

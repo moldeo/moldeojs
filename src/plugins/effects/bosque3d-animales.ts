@@ -44,6 +44,8 @@ function curva(P: number[][], u: number): number[] {
   return b.map((_, k) => .5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t));
 }
 
+/** no dibujar lo que queda fuera de la vista: `r` = hasta dónde llega la forma con todo su movimiento (lo hace el sombreador, three no lo sabe), `y` = altura del centro. En el valle, flores, polen y abejas eran más de 300 dibujos por cuadro, la mayoría a la espalda */
+export function acota(o: any, r = 0, y = 0) { const g = o.geometry; if (!g.boundingSphere) { if (!r) for (const k of ["position", "nube"]) { const a = g.attributes[k]; if (a) for (let i = 0; i < a.count; i++) r = Math.max(r, Math.hypot(a.getX(i), a.getY(i), a.getZ(i))); } g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, y, 0), r * 1.1 + .13); } o.frustumCulled = true; }
 export function animal(tipo: Especie, apertura: number, gens: number): any {
   const r = azar(tipo == "abeja" ? 77 : tipo == "mariposa" ? 1331 : 4242), S: any[] = [], G = Math.max(2, Math.min(8, Math.round(gens))), ab = apertura / 28;
   const nube = () => { const a = r() * 6.283, h = 2 * r() - 1, d = .42 * Math.pow(r(), .5), q = Math.sqrt(1 - h * h); return [Math.cos(a) * q * d, h * d * .8, Math.sin(a) * q * d]; };

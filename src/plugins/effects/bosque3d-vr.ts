@@ -10,7 +10,7 @@ import { entender, Habla } from "./bosque3d-habla";
 import { OidoBosque } from "./bosque3d-oido";
 import { Sonido } from "./bosque3d-sonido";
 import { ORGANOS } from "./bosque3d-organo";
-import { animal, Especie, HECHO, NOMBRE, VUELO } from "./bosque3d-animales";
+import { acota, animal, Especie, HECHO, NOMBRE, VUELO } from "./bosque3d-animales";
 import { Lector } from "./bosque3d-lector";
 import { Texto } from "./bosque3d-texto";
 import { Fondo } from "./bosque3d-fondo";
@@ -496,7 +496,7 @@ export class BosqueVR {
     if (B.plantado) for (const q of Q) { q.y = Math.min(q.y, (B.T[0] ? B.T[0].c.techo : 2.4) - .5) - .5 * r(); q.rad *= .5; }   // en el cuarto vuelan debajo del techo
     for (const q of Q.slice(0, 24)) {
       const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, tarde: { value: 0 }, luz: { value: 1 }, px: B.un.px };
-      const M = this.moldes[q.e] = this.moldes[q.e] || animal(q.e, ap, ge), o: any = new THREE.Group(), h = new THREE.LineSegments(M.hilos, deAbeja(U, AF, ".30+.45*forma")), u = new THREE.Points(M.puntas, deAbeja(U, AP, "1.1-.45*forma")); h.frustumCulled = u.frustumCulled = false; h.renderOrder = u.renderOrder = 16; o.add(h); o.add(u); this.enj.add(o);
+      const M = this.moldes[q.e] = this.moldes[q.e] || animal(q.e, ap, ge), o: any = new THREE.Group(), h = new THREE.LineSegments(M.hilos, deAbeja(U, AF, ".30+.45*forma")), u = new THREE.Points(M.puntas, deAbeja(U, AP, "1.1-.45*forma")); acota(h); acota(u); h.renderOrder = u.renderOrder = 16; o.add(h); o.add(u); this.enj.add(o);
       const i = this.abejas.length; this.abejas.push({ o, U, e: q.e, M, de: q.de, a: i * 2.4 + r() * .5, rad: q.rad, y: q.y, w: (.16 + r() * .14) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, fo: .4, x: q.de ? q.de.x : p.x, z: q.de ? q.de.z : p.z, t: 0 });
     }
   }
