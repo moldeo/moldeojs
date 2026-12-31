@@ -408,7 +408,7 @@ export class BosqueVR {
     for (const o of B.T) { if (!o.A) continue; const l = Math.hypot(o.x - p.x, o.z - p.z); if (l < mc) { mc = l; c = o; } v.set(o.x - p.x, 0, o.z - p.z); const g = v.angleTo(new THREE.Vector3(d.x, 0, d.z)) * (1 + l * .02); if (g < mg) { mg = g; m = o; } }
     const o = m || c, F = a && a.flor, de = F ? F.o.d : a && a.de, k = F ? (F.tarea ? null : F.L[0].pieza) : a && !a.raiz && a.ficha ? a.ficha.id : null, z = de && k && (de.piezas || []).filter((x: any) => x.id == k)[0], t = de || (m && m.d);
     return { lugar: (B.plantado ? "En mi cuarto, con el casco" : "Adentro del Forest, con el casco") + (o ? (m ? " · mirando a «" : " · cerca de «") + o.d.nombre + "»" : "") + (B.mirada ? " · modo abeja" : ""),
-      en: t ? { arbol: t.proyecto, pieza: z ? z.id : 0 } : null, cual: t ? (z ? z.n : t.nombre) : "", anclado: !!de };
+      en: t && t.proyecto ? { arbol: t.proyecto, pieza: z ? z.id : 0 } : null, cual: t ? (z ? z.n : t.nombre) : "", anclado: !!de };
   }
   private pintarFoto(c: any) {
     const x = c.t.getContext("2d"); x.drawImage(c.fondo, 0, 0, FW, FH); x.lineJoin = x.lineCap = "round";
