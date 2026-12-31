@@ -19,15 +19,23 @@ export class Sonido {
   constructor() { try { this.prendido = localStorage.getItem(LLAVE) != "0"; } catch (e) { /* prendido */ } }
   cambiar() { this.prendido = !this.prendido; try { localStorage.setItem(LLAVE, this.prendido ? "1" : "0"); } catch (e) { /* sin guardar */ } }
 
+  /** el eco y el ruido se fabrican antes, de a pedacitos: juntos eran 70 ms en el cuadro en que uno entra. Mientras tanto no suena nada, y al empezar el volumen sube desde cero */
+  private ecos: Float32Array[] = []; private rosa: Float32Array[] = []; private hace: any = null;
+  private *fabricar(): any {
+    const R = 48000, r = this.r, n = Math.floor(R * 1.3), m = R * 6, f = R / 2, TANDA = 4000;
+    for (let c = 0; c < 2; c++) { const d = new Float32Array(n); let b = 0; for (let i = 0; i < n; i++) { const u = i / n; b += ((r() * 2 - 1) - b) * (1 - .8 * u); d[i] = b * Math.pow(1 - u, 3.2); if (i % TANDA == 0) yield; } this.ecos.push(d); }
+    // ruido rosa, 6 s, con las puntas fundidas para que la vuelta no se note
+    for (let c = 0; c < 2; c++) { const t = new Float32Array(m + f); let a = 0, b = 0, e = 0; for (let i = 0; i < m + f; i++) { const w = r() * 2 - 1; a = .997 * a + .029 * w; b = .963 * b + .096 * w; e = .57 * e + .153 * w; t[i] = (a + b + e + w * .05) * .6; if (i % TANDA == 0) yield; } for (let i = 0; i < f; i++) t[i] = t[i] * Math.sqrt(i / f) + t[m + i] * Math.sqrt(1 - i / f); this.rosa.push(t.subarray(0, m)); yield; }
+  }
+  /** un pedacito, hasta `ms`. Devuelve si ya está todo */
+  private fabrica(ms: number): boolean { if (!this.hace) this.hace = this.fabricar(); const t = performance.now(); do { if (this.hace.next().done) return true; } while (performance.now() - t < ms); return false; }
   private armar() {
     const W: any = window, A = W.AudioContext || W.webkitAudioContext; if (!A) { this.fallo = true; return; } const x = this.ctx = new A({ latencyHint: "playback" }), v = this.v, r = this.r;
     const comp = x.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 5; comp.connect(x.destination); this.salida = x.createGain(); this.salida.gain.value = 0; this.salida.connect(comp);
     // eco corto de bosque: la cola se apaga y pierde agudos
-    const n = Math.floor(x.sampleRate * 1.3), im = x.createBuffer(2, n, x.sampleRate); for (let c = 0; c < 2; c++) { const d = im.getChannelData(c); let b = 0; for (let i = 0; i < n; i++) { const u = i / n; b += ((r() * 2 - 1) - b) * (1 - .8 * u); d[i] = b * Math.pow(1 - u, 3.2); } }
+    const pasa = (L: Float32Array[]) => { const b = x.createBuffer(2, L[0].length, x.sampleRate); L.forEach((d, c) => b.getChannelData(c).set(d)); return b; }, im = pasa(this.ecos), ro = pasa(this.rosa); this.ecos = this.rosa = null;
     v.eco = x.createConvolver(); v.eco.buffer = im; v.ge = x.createGain(); v.ge.gain.value = .35; v.eco.connect(v.ge); v.ge.connect(this.salida);
     v.ag = x.createGain(); v.ag.gain.value = 0; v.af = x.createBiquadFilter(); v.af.type = "lowpass"; v.af.frequency.value = 900; v.af.Q.value = 1; v.cg = x.createGain(); v.cg.gain.value = 0; v.cg.connect(this.salida); v.cg.connect(v.eco); v.ag.connect(v.af); v.af.connect(this.salida); v.af.connect(v.eco);
-    // ruido rosa, 6 s, con las puntas fundidas para que la vuelta no se note
-    const m = Math.floor(x.sampleRate * 6), f = Math.floor(x.sampleRate * .5), ro = x.createBuffer(2, m, x.sampleRate); for (let c = 0; c < 2; c++) { const d = ro.getChannelData(c), t = new Float32Array(m + f); let a = 0, b = 0, e = 0; for (let i = 0; i < m + f; i++) { const w = r() * 2 - 1; a = .997 * a + .029 * w; b = .963 * b + .096 * w; e = .57 * e + .153 * w; t[i] = (a + b + e + w * .05) * .6; } for (let i = 0; i < m; i++) d[i] = i < f ? t[i] * Math.sqrt(i / f) + t[m + i] * Math.sqrt(1 - i / f) : t[i]; }
     const fuente = (vel: number) => { const s = x.createBufferSource(); s.buffer = ro; s.loop = true; s.playbackRate.value = vel; s.start(0, r() * 5); return s; }, filtro = (tipo: string, fr: number, q: number) => { const g = x.createBiquadFilter(); g.type = tipo; g.frequency.value = fr; g.Q.value = q; return g; };
     v.vf = filtro("lowpass", 420, .6); v.vg = x.createGain(); v.vg.gain.value = 0; const bajo = v.vb = filtro("highpass", 140, .5); fuente(.8).connect(bajo); bajo.connect(v.vf); v.vf.connect(v.vg); v.vg.connect(this.salida); /* pasaaltos: lo grave de más no se oye en un casco y tapa lo demás */
     v.sf = filtro("bandpass", 620, 3.5); v.sg = x.createGain(); v.sg.gain.value = 0; fuente(1).connect(v.sf); v.sf.connect(v.sg); v.sg.connect(this.salida);   // el silbido leve de la ráfaga
@@ -60,7 +68,7 @@ export class Sonido {
   private enchufar() { if (!this.rej) return; try { this.rej.disconnect(); } catch (e) { /* todavía suelto */ } this.aves.forEach((a, i) => this.rej.connect(a.pc, i)); }
   /** cada cuadro en el casco. `estado`: "graba" calla, "lee" baja */
   cuadro(B: any, animales: any[], estado: string) {
-    if (this.fallo) return; const cuanto = Math.max(0, Math.min(2, B.num("sonido", 1))); if (!this.ctx) { if (!this.prendido || !cuanto) return; try { this.armar(); } catch (e) { this.fallo = true; console.error("bosque sonido:", e); return; } if (this.fallo) return; }
+    if (this.fallo) return; const cuanto = Math.max(0, Math.min(2, B.num("sonido", 1))); if (!this.ctx) { if (!this.prendido || !cuanto) return; try { if (!this.fabrica(2.5)) return; this.armar(); } catch (e) { this.fallo = true; console.error("bosque sonido:", e); return; } return; }   // lo que sigue, en el cuadro que viene
     const x = this.ctx, v = this.v, ya = x.currentTime, meta = this.prendido && estado != "graba" ? cuanto * (estado == "lee" ? .35 : 1.6) : 0; if (x.state == "suspended" && meta) x.resume().catch(() => 0); this.salida.gain.setTargetAtTime(meta, ya, estado == "graba" ? .04 : .5); if (!meta) { this.prox = 0; return; }
     const c = B.cam, p = c.position, m = c.matrixWorld.elements, L = x.listener; if (L.positionX) { L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z; L.forwardX.value = -m[8]; L.forwardY.value = -m[9]; L.forwardZ.value = -m[10]; L.upX.value = m[4]; L.upY.value = m[5]; L.upZ.value = m[6]; } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(-m[8], -m[9], -m[10], m[4], m[5], m[6]); }
     // la misma ráfaga que dobla los árboles, donde está parada la persona
