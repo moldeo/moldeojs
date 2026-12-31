@@ -3,6 +3,7 @@
  * el del casco (`/moldeo/editable`); a quien el servidor no deja comentar, el botón no le aparece. Cuelga del árbol o la pieza que se elija:
  * arranca en la ficha abierta o, si no hay, en el árbol que se tiene enfrente. Al enviarlo sale la burbuja y nace su flor.
  */
+import { Pendientes } from "./bosque3d-pendiente";
 export const RUTA = "/my/studio/forest", SECCION = "forest.vr";
 
 /** ruta json de Odoo */
@@ -17,7 +18,8 @@ export function pagina(): Promise<any> { return permiso = permiso || llamar("/mo
 
 export class Comentar {
   private pag: any = null; private consulta = false; private boton: HTMLElement = null; private forma: HTMLElement = null; private borrador = ""; private timbre: any = 0;
-  constructor(private B: any) { const v = (window as any).visualViewport, q = () => this.acomodar(); if (v) { v.addEventListener("resize", q); v.addEventListener("scroll", q); } window.addEventListener("focusin", q); }
+  pend: Pendientes;   // lo grabado y sin enviar
+  constructor(private B: any) { this.pend = new Pendientes(B); const v = (window as any).visualViewport, q = () => this.acomodar(); if (v) { v.addEventListener("resize", q); v.addEventListener("scroll", q); } window.addEventListener("focusin", q); }
   /** con el teclado del teléfono abierto queda poca pantalla: la ficha la usa entera y se corre hasta lo que se está escribiendo */
   private acomodar() {
     const v = (window as any).visualViewport, a = document.activeElement as HTMLElement; if (!v) return;
@@ -32,7 +34,7 @@ export class Comentar {
     if (!/^(https?:\/\/[^\/]+)?\/my\/studio\//.test("" + this.B.datosUrl)) return;   // sólo los Forests del Studio
     if (!this.consulta) { this.consulta = true; pagina().then((p) => { this.pag = p; this.poner(); }); return; }
     if (!this.pag || this.boton || this.B.soySalida) return; const b = this.boton = document.createElement("button"); b.id = "bosque3d-comentar"; b.textContent = "Comentar";
-    b.style.cssText = "position:fixed;right:16px;top:16px;z-index:40;min-height:44px;border:0;border-radius:22px;padding:10px 18px;background:rgba(11,21,27,.86);color:#eef9f6;font:500 14px/1.2 system-ui,sans-serif;cursor:pointer"; b.title = "Dejar un comentario en un árbol o en todo el Forest"; b.onclick = () => this.abrir(null); document.body.appendChild(b);
+    b.style.cssText = "position:fixed;right:16px;top:16px;z-index:40;min-height:44px;border:0;border-radius:22px;padding:10px 18px;background:rgba(11,21,27,.86);color:#eef9f6;font:500 14px/1.2 system-ui,sans-serif;cursor:pointer"; b.title = "Dejar un comentario en un árbol o en todo el Forest"; b.onclick = () => this.abrir(null); document.body.appendChild(b); this.pend.mostrar();
   }
   /** en el casco lo HTML no se ve, y con una obra a pantalla completa estorba */
   mostrar(si: boolean) { if (this.boton) { const v = si && !this.forma ? "" : "none"; if (this.boton.style.display != v) this.boton.style.display = v; } if (!si && this.forma) this.cerrar(); }

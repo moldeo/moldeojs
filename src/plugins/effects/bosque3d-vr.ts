@@ -211,7 +211,7 @@ export class BosqueVR {
   /** cada cuadro, también fuera del casco (barato): deja lista la pregunta y suelta todo al salir */
   siempre(vr: any, dentro: boolean) {
     if (vr && vr.casco) this.preguntar(vr);
-    if (!dentro && this.hubo) { this.hubo = false; this.dejarEditar(); this.brota.soltar(); this.transito.soltar(); this.son.callar(); this.habla.salir(); this.hablaOk = 0; this.B.quiere = null; this.oido.apagar(); this.B.oye.viento = this.B.oye.luz = 0; this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.sola = false; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; if (this.cine) { this.cine.cancelar(); this.cine = null; } this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
+    if (!dentro && this.hubo) { this.hubo = false; this.dejarEditar(); this.brota.soltar(); this.transito.soltar(); this.son.callar(); this.habla.salir(); this.hablaOk = 0; this.B.quiere = null; this.oido.apagar(); this.B.oye.viento = this.B.oye.luz = 0; this.perilla = null; this.B.ajuste = {}; this.senalado = "sonido"; this.bajo.malla.visible = false; this.saliendo = 0; this.elige = null; this.abre = 0; this.mano = 1; this.sola = false; this.dedo = [null, null]; this.aro.malla.visible = false; this.codigo.prendido = false; this.salvar(); this.luz.malla.visible = false; this.cerrarComentario(); this.aviso = null; if (this.G.parent) { this.G.parent.remove(this.enj); this.G.parent.remove(this.G); } this.rumbo = null; this.sobre = [null, null]; }
   }
 
   // ------------------------------------------------------------ gatillo y rayos
@@ -312,7 +312,7 @@ export class BosqueVR {
     else if (id == "leer") this.leer(null); else if (id == "texto" || id == "escuchar") this.leerTexto(id == "escuchar"); else if (id == "cerrar-ficha") this.B.cerrar3D();
     else if (id == "comentar") { if (!this.aviso || this.aviso.fin) this.pedirFoto = true; }
     else if (!c || c.envia) return;
-    else if (id == "cancelar") this.cerrarComentario();
+    else if (id == "cancelar") this.descartar(this.com);
     else if (c.lee) { if (id == "sonar") c.lee.sonar(); else if (id == "antes" || id == "despues") c.lee.ir(c.lee.i + (id == "antes" ? -1 : 1)); }
     else if (id == "ancla") c.anclado = !c.anclado;
     else if (id == "borrar") { c.trazos = []; c.sucio = true; }
@@ -324,12 +324,13 @@ export class BosqueVR {
   private grabar() {
     const k = this.cine; if (k) { if (k.estado == "graba") k.parar(); return; } if (this.com || !this.pagina || !Cine.puede()) return;
     const q = this.cine = new Cine(this.B.cam, this.paraFondo()); this.usado = true; const donde = this.ancla(this.B.cam.position, new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion)); this.B.cerrar3D();
-    q.resultado.then((b) => { if (this.cine != q) return; this.cine = null; if (!b) { this.decir("No se pudo grabar", 3500); return; } this.mostrarVideo(q, b, donde); });
+    q.resultado.then((b) => { if (q.salvar) { if (b && q.largo > 1) this.resguardar({ video: true, audio: this.enMedio(q, b), ...donde }).then(() => this.B.comentar.pend.mostrar()); return; } if (this.cine != q) return; this.cine = null; if (!b) { this.decir("No se pudo grabar", 3500); return; } this.mostrarVideo(q, b, donde); });
   }
+  private enMedio(q: Cine, b: Blob): Promise<any> { return enTexto(b).then((data) => ({ kind: "video", data, secs: Math.max(1, Math.round(q.largo)) })); }
   private mostrarVideo(q: Cine, b: Blob, donde: any) {
     const el: any = document.createElement("video"); el.src = URL.createObjectURL(b); el.loop = true; el.playsInline = true; el.play().catch(() => { el.muted = true; return el.play(); }).catch((e: any) => console.warn("bosque video:", e));
     const tex = new THREE.VideoTexture(el); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; const d = new THREE.Vector3(0, 0, -1).applyQuaternion(this.B.cam.quaternion);
-    this.poner(tex, .70, this.B.cam.position, d); this.com = { video: el, tex, trazos: [], mano: [null, null], sucio: false, audio: enTexto(b).then((data) => ({ kind: "video", data, secs: Math.max(1, Math.round(q.largo)) })), voz: { estado: q.conVoz && !q.callado ? "lista" : "muda", cancelar: () => 0, segundos: () => q.largo, parar: () => 0 }, envia: false, error: "", ...donde }; this.B.cerrar3D();
+    this.poner(tex, .70, this.B.cam.position, d); this.com = { video: el, tex, trazos: [], mano: [null, null], sucio: false, audio: this.enMedio(q, b), voz: { estado: q.conVoz && !q.callado ? "lista" : "muda", cancelar: () => 0, segundos: () => q.largo, parar: () => 0 }, envia: false, error: "", ...donde }; this.resguardar(this.com); this.B.cerrar3D();
   }
 
   // ------------------------------------------------------------ leer
@@ -415,12 +416,24 @@ export class BosqueVR {
       const p = [uv.x * FW, (1 - uv.y) * FH]; let L = c.mano[i]; if (!L) { L = c.mano[i] = []; c.trazos.push(L); } const u = L[L.length - 1]; if (!u || Math.hypot(u[0] - p[0], u[1] - p[1]) > 4) { L.push(p); c.sucio = true; }
     }
   }
-  private enviar(c: any) {
-    c.envia = true; c.error = ""; if (!c.video) this.pintarFoto(c); const foto = c.video ? null : { kind: "capture", data: c.t.toDataURL("image/jpeg", .88) };
-    c.audio = c.audio || c.voz.datos();
-    c.audio.catch((): any => null).then((voz: any) => llamar("/moldeo/editable/comment/create", { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.anclado ? "Sobre «" + c.cual + "» · " + c.lugar : c.lugar, url: RUTA + (c.anclado ? "?arbol=" + c.en.arbol + (c.en.pieza ? "&pieza=" + c.en.pieza : "") : ""), client_info: FW + "\u00d7" + FH, media: [foto, voz].filter((x) => x) }))
-      .then(() => { if (this.com == c) this.cerrarComentario(); this.decir("Comentario enviado", 3500); this.B.refrescar(true); }, (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; });
+  /** lo que viaja al servidor */
+  private carta(c: any, media: any[]): any { return { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.anclado ? "Sobre «" + c.cual + "» · " + c.lugar : c.lugar, url: RUTA + (c.anclado ? "?arbol=" + c.en.arbol + (c.en.pieza ? "&pieza=" + c.en.pieza : "") : ""), client_info: FW + "\u00d7" + FH, media: media.filter((x) => x) }; }
+  /** queda guardado en el casco hasta que se envía o se descarta (bosque3d-pendiente.ts) */
+  private resguardar(c: any): Promise<any> {
+    c.guarda = c.guarda || this.B.comentar.pend.nuevo(); const foto = c.video ? null : { kind: "capture", data: c.t.toDataURL("image/jpeg", .88) }; c.audio = c.audio || c.voz.datos();
+    return c.audio.catch((): any => null).then((voz: any) => { const q = this.carta(c, [foto, voz]); return (c.tirado ? Promise.resolve() : this.B.comentar.pend.guardar(c.guarda, q)).then(() => q); });
   }
+  private enviar(c: any) {
+    c.envia = true; c.error = ""; if (!c.video) this.pintarFoto(c); const pend = this.B.comentar.pend;
+    this.resguardar(c).then((q) => llamar("/moldeo/editable/comment/create", q)).then(() => { pend.borrar(c.guarda); if (this.com == c) this.cerrarComentario(); this.decir("Comentario enviado", 3500); this.B.refrescar(true); },
+      (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; if (this.com != c) pend.mostrar(); });
+  }
+  /** se sale del modo VR con algo sin enviar: no se pierde, la página lo ofrece */
+  private salvar() {
+    const c = this.com, k = this.cine; if (k) { if (k.estado == "graba") { k.salvar = true; k.parar(); } else if (k.estado != "cierra") k.cancelar(); else k.salvar = true; this.cine = null; }
+    if (!c || c.lee || c.envia) return; if (!c.video) this.pintarFoto(c); this.resguardar(c).then(() => this.B.comentar.pend.mostrar()); c.voz = { cancelar: () => 0 };
+  }
+  private descartar(c: any) { if (c && !c.lee) { c.tirado = true; if (c.guarda) this.B.comentar.pend.borrar(c.guarda); } this.cerrarComentario(); }
   private cerrarComentario() {
     const c = this.com; this.pedirFoto = false; if (!c) return; this.com = null; c.voz.cancelar(); if (c.video) { c.video.pause(); URL.revokeObjectURL(c.video.src); c.video.removeAttribute("src"); } this.pie.malla.visible = this.arriba.malla.visible = false;
     this.G.remove(this.marco); this.marco.geometry.dispose(); this.marco.material.dispose(); this.marco = null; this.G.remove(this.foto); this.foto.geometry.dispose(); this.foto.material.dispose(); c.tex.dispose(); this.foto = null; this.sobre = [null, null];

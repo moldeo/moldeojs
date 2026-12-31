@@ -20,7 +20,7 @@ export class Cine {
   estado = "pidiendo"; largo = 0; cuadros = 0; conVoz = false; resultado: Promise<any>; private rec: any = null; private mic: any = null; private pista: any = null; private salida: any = null; private trozos: any[] = []; peso = 0; private listo: any; private t0 = 0; private toma = 0; private anulada = false; private cv = document.createElement("canvas"); private cx: any; private cam: any = new THREE.PerspectiveCamera(62, VW / VH, .05, 1000);
 
   static puede(): boolean { const W: any = window; return !!W.MediaRecorder && ((!!W.MediaStreamTrackGenerator && !!W.VideoFrame) || !!(HTMLCanvasElement.prototype as any).captureStream); }
-  fondo: Fondo = null;
+  fondo: Fondo = null; salvar = false;   // `salvar`: se salió del casco grabando; lo grabado se guarda
   /** `cuarto`: en el modo del cuarto propio, para pedir la cámara y que se vea detrás */
   constructor(cabeza: any, cuarto: any = null) {
     this.cv.width = VW; this.cv.height = VH; this.cx = this.cv.getContext("2d"); this.cam.position.copy(cabeza.position); this.cam.quaternion.copy(cabeza.quaternion); this.resultado = new Promise((si) => this.listo = si);
