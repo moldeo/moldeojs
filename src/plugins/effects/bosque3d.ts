@@ -463,12 +463,17 @@ export class moEffectBosque3d extends MO.moEffect {
   /** «Ver todo el bosque»: en pantalla se vuelve a donde se entró, que es desde donde se ve entero. Al bajar del aire se quedaba en cualquier lado, a veces de espaldas a los árboles. Desde Abeja no: ahí sólo se cierra la lista */
   private verTodo() { if (!this.enVR && !this.plantado) { const e = this.entrada0(); this.viaje = { x: e.x, z: e.z, yaw: 0, pitch: .1 }; } }
   /** desde dónde se ve entero. En una pantalla más alta que ancha los árboles de los costados quedaban afuera: se elige el lugar más cercano desde el que entran, hasta 27 m: más lejos la bruma los apaga */
-  private entrada0(): any {
-    const as = this.tam.w / Math.max(1, this.tam.h), T = this.T.filter((o) => o.A); if (this.guia.nuevo && T.length) return { x: T[0].x, z: T[0].z + 4.5 }; if (T.length == 1) return { x: T[0].x, z: Math.min(Math.max(19, T[0].z + 12), T[0].z + Math.max(5, T[0].A.alto * 2.4)) };   /* uno solo: de frente, y tan cerca como para verlo entero según lo que creció */ if (as >= 1 && T.length > 4 || !T.length) return { x: 0, z: 19 };
+  private entrada0(): any { return this.encuadre(this.T.filter((o) => o.A)); }
+  /** la misma entrada, para quien llega mirando hacia otro lado (`a` = rumbo; 0 = la de siempre): volando desde otro Forest se caía pegado a un árbol, con los demás cortados */
+  entradaDesde(a: number): number[] {
+    const s = Math.sin(a), c = Math.cos(a), e = this.encuadre(this.T.filter((o) => o.A).map((o) => ({ x: o.x * c - o.z * s, z: o.x * s + o.z * c, A: o.A, o })), (o, x, z) => this.tapado(o.o, x * c + z * s, z * c - x * s)); return [e.x * c + e.z * s, e.z * c - e.x * s];
+  }
+  private encuadre(T: any[], tapa = (o: any, x: number, z: number) => this.tapado(o, x, z)): any {
+    const as = this.tam.w / Math.max(1, this.tam.h); if (this.guia.nuevo && T.length) return { x: T[0].x, z: T[0].z + 4.5 }; if (T.length == 1) return { x: T[0].x, z: Math.min(Math.max(19, T[0].z + 12), T[0].z + Math.max(5, T[0].A.alto * 2.4)) };   /* uno solo: de frente, y tan cerca como para verlo entero según lo que creció */ if (as >= 1 && T.length > 4 || !T.length) return { x: 0, z: 19 };
     if (T.length < 5) {   /* pocos: al medio de todos, y tan cerca como para que entren enteros con su nombre */
       const X = T.map((o) => o.x), m = (Math.min(...X) + Math.max(...X)) / 2, q = Math.tan((as < 1 ? 39 : 30) * Math.PI / 180) * as * .92, tope = as < 1 ? 32 : 27; let r = null, c0 = 1e9;
       /* y desde donde ninguna loma tape a ninguno: un proyecto recién nacido es bajito y se veía sólo su nombre */
-      for (let dx = 0; dx <= 8; dx += 1) for (const x of dx ? [m - dx, m + dx] : [m]) { const z0 = Math.min(tope, Math.max(...T.map((o) => o.z + Math.max(5, o.A.alto * 2.4, (Math.abs(o.x - x) + Math.max(as < 1 ? 2.2 : 1.6, o.A.vasto || 0)) / q)))); for (let z = z0; z <= tope; z += 1.5) { const c = z + dx * .6 + T.filter((o) => this.tapado(o, x, z)).length * 100; if (c < c0) { c0 = c; r = { x, z }; } } }
+      for (let dx = 0; dx <= 8; dx += 1) for (const x of dx ? [m - dx, m + dx] : [m]) { const z0 = Math.min(tope, Math.max(...T.map((o) => o.z + Math.max(5, o.A.alto * 2.4, (Math.abs(o.x - x) + Math.max(as < 1 ? 2.2 : 1.6, o.A.vasto || 0)) / q)))); for (let z = z0; z <= tope; z += 1.5) { const c = z + dx * .6 + T.filter((o) => tapa(o, x, z)).length * 100; if (c < c0) { c0 = c; r = { x, z }; } } }
       return r;
     }
     const k = Math.tan(39 * Math.PI / 180) * as * .96; let r = { x: 0, z: 1e9 };

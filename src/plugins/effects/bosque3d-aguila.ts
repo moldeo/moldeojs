@@ -84,7 +84,9 @@ export class Aguila {
     const g = new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize()), r = new THREE.Quaternion().slerp(g, k); a.applyQuaternion(r); this.q.premultiply(r).normalize(); this.base.set(ojo.x + a.x, ojo.y + RP * this.su + a.y, ojo.z + a.z); return f * (1 - k);
   }
   /** dónde queda parado en el bosque quien vuelve por la isla `i`: a 7 m de su árbol, del lado del que viene */
-  private parada(i: number): number[] { const o = this.L[i], s = Math.sin(this.rumbo), c = Math.cos(this.rumbo); let d = 7; while (d > 3 && Math.hypot(o.x + s * d, o.z + c * d) > 32) d -= .5; return [o.x + s * d, o.z + c * d]; }
+  private parada(i: number): number[] {
+    if (this.deOtro) { const k = this.rumbo.toFixed(2) + " " + this.L.reduce((n, o) => n + (o.A ? 1 + (o.A.vasto || 0) + o.A.alto : 0), 0).toFixed(1); if (this.deOtro.k != k) this.deOtro = { k, p: this.B.entradaDesde(this.rumbo) }; return this.deOtro.p; }
+    const o = this.L[i], s = Math.sin(this.rumbo), c = Math.cos(this.rumbo); let d = 7; while (d > 3 && Math.hypot(o.x + s * d, o.z + c * d) > 32) d -= .5; return [o.x + s * d, o.z + c * d]; }
   private afuera(dt: number, al: number) {
     const B = this.B, ojo = B.cam.position; this.hace += dt; if (!this.sale) { this.fuera = Math.max(0, this.fuera - dt / .8); if (this.llena && this.movido) { this.sale = 1; this.fuera = 1; } return; }
     this.fuera = Math.min(1, this.fuera + dt / .7); if (!this.llena) return; this.movido = true; const i = this.destino >= 0 ? this.destino : this.debajo(), v = this.P.lugares[i].clone().applyQuaternion(this.q), cerca = v.angleTo(this.aqui(0, 0)) * RP;
@@ -94,6 +96,7 @@ export class Aguila {
     const w = this.P.lugares[this.llega].clone().applyQuaternion(this.q), d = new THREE.Vector3(o.x - P[0] + ojo.x - this.base.x, RP * this.su, o.z - P[1] + ojo.z - this.base.z).normalize(), e = w.angleTo(d), g = new THREE.Quaternion().setFromUnitVectors(w, d); this.q.premultiply(new THREE.Quaternion().slerp(g, Math.min(1, Math.max(k, .15 * dt / Math.max(1e-4, e)), tope / RP / Math.max(1e-6, e)))).normalize();
     if (f < .004 && e < .004 && al <= 30) this.muda = { x: P[0] - ojo.x, z: P[1] - ojo.z, p0 };
   }
+  /** se está llegando a otro bosque: se entra por su entrada, no al pie de un árbol */ private deOtro: any = null;
   /** dónde quedó cada bosque del que se salió, para volver */
   private dejado: any = {}; private cruza: any = null; /** el bosque de acá abajo recién llegó y se está plantando */ private nuevo = false;
   /** VOLANDO A OTRO BOSQUE: el planeta gira hasta que ese lugar queda debajo, mientras sus datos bajan. Con las dos cosas listas se cambia el bosque, que desde acá arriba no se ve, y se baja como a cualquier isla */
@@ -106,15 +109,15 @@ export class Aguila {
   /** el cambio en sí, ANTES de empezar un cuadro: nadie llega a ver árboles sin armar */
   cambiar() {
     if (!this.cruza || !this.cruza.ya) return; const B = this.B, u = this.cruza.u, v = new THREE.Vector3(), d = this.aqui(0, 0), j = this.cruza.j, de = B.datosUrl, w = Y.clone().applyQuaternion(this.q0.clone().inverse()), G = 180 / Math.PI; this.cruza = null; this.dejado[de] = { lat: Math.asin(Math.max(-1, Math.min(1, w.y))) * G, lon: Math.atan2(w.x, w.z) * G };
-    B.cambiarBosque(u, j); this.destino = -1; this.islas(); this.mostrar(true); this.nuevo = true; let m = -2, i = 0; this.P.lugares.forEach((p, k) => { const y = this.L[k].pasa ? -2 : v.copy(p).applyQuaternion(this.q).dot(d); if (y > m) { m = y; i = k; } }); this.llega = i; this.hace = 0; this.sale = 2; this.otra = -1; this.visto = []; B.vuela.bajar(); B.botones();
+    B.cambiarBosque(u, j); this.deOtro = {}; this.destino = -1; this.islas(); this.mostrar(true); this.nuevo = true; let m = -2, i = 0; this.P.lugares.forEach((p, k) => { const y = this.L[k].pasa ? -2 : v.copy(p).applyQuaternion(this.q).dot(d); if (y > m) { m = y; i = k; } }); this.llega = i; this.hace = 0; this.sale = 2; this.otra = -1; this.visto = []; B.vuela.bajar(); B.botones();
   }
   private decir(t: string, ms: number) { const vr = (window as any).moSalidaVR; if (this.B.enVR && vr) this.B.adentro.decir(t, ms); }
   /** estar en otro lado del bosque se resuelve ANTES de ubicar la cámara: a mitad de un cuadro, en el casco, ese cuadro se dibuja desde el lugar viejo (se ve un destello) y al final la posición se pierde */
   private muda: any = null;
-  mudar() { const m = this.muda; if (!m) return; this.muda = null; if (!this.puesto) return; const B = this.B; B.pos.x += m.x; B.pos.z += m.z; B.viaje = B.vuelo = null; this.piso0(); if (m.p0) { this.base.copy(m.p0); this.sale = 0; } this.movido = false; this.destino = -1; }
+  mudar() { const m = this.muda; if (!m) return; this.muda = null; this.deOtro = null; if (!this.puesto) return; const B = this.B; B.pos.x += m.x; B.pos.z += m.z; B.viaje = B.vuelo = null; this.piso0(); if (m.p0) { this.base.copy(m.p0); this.sale = 0; } this.movido = false; this.destino = -1; }
   private piso0() { this.B.piso = null; }
   /** bajar hasta el árbol de esa isla */
-  ir(i: number) { if (i < 0 || !this.L[i]) return; this.destino = i; this.movido = true; if (this.L[i].pasa) { this.sale = 2; this.llega = i; this.hace = 0; this.fuera = 1; } else this.B.vuela.bajar(); this.B.botones(); }
+  ir(i: number) { if (i < 0 || !this.L[i]) return; this.deOtro = null; this.destino = i; this.movido = true; if (this.L[i].pasa) { this.sale = 2; this.llega = i; this.hace = 0; this.fuera = 1; } else this.B.vuela.bajar(); this.B.botones(); }
   /** el árbol `o` del bosque, si tiene isla */
   irA(o: any) { this.ir(this.L.indexOf(o)); }
   /** se avanzó (x, z) metros: la tierra pasa por debajo */
