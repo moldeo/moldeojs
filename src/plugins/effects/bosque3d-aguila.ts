@@ -28,6 +28,8 @@ export class Aguila {
   // ---------------------------------------------------------------- lo que se prepara con la tapa de carga puesta: una cosa por cuadro
   private prep = 0; private costa = { value: 0 }; private esperas = 0; private norte = new THREE.Quaternion(); private visto: boolean[] = [];
   get tierra(): boolean { return this.B.num("tierra", 0) > .5; }
+  /** lo que se dibuja recién al subir: las nubes desde arriba y las líneas del campo. Para tener sus programas compilados al entrar */
+  static previos(): any[] { const c: any = new Capa(), L = [Campo.material()]; c.malla.geometry.dispose(); L.push(c.malla.material); if (c.niebla && c.niebla.material != c.malla.material) L.push(c.niebla.material); return L; }
   preparado(R: any): boolean {
     const B = this.B; if (this.prep > 4 || !this.puede) return true; if (this.tierra && this.prep == 0 && !this.costa.value && this.esperas++ < 60) { costas(this.costa); return false; } const n = this.prep++;
     try {

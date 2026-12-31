@@ -18,9 +18,10 @@ const VS = "attribute vec3 dato,tono,va;uniform mediump float k;varying vec3 c;v
 const FS = "precision mediump float;uniform mediump float k;uniform highp float t;varying vec3 c;varying float s,x;void main(){float o=fract(s-t),b=1.-abs(x),q=.55+1.0*smoothstep(.62,.96,o)*(1.-smoothstep(.96,1.,o));gl_FragColor=vec4(c*q*(.80*exp(-x*x*420.)+.20*exp(-x*x*22.)+.13*b*b),1.);}";
 export class Campo {
   malla: any; viento: any; /** cuántas líneas quedaron cerradas y cuántas se van por la cola */ info: any = null; private U: any = { k: { value: 0 }, t: { value: 0 } }; private W: any = { k: this.U.k, t: { value: 0 } }; private sol = new THREE.Vector3(9, 9, 9);
+  static material(U: any = { k: { value: 0 }, t: { value: 0 } }): any { return new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, transparent: true, side: THREE.DoubleSide, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending }); }
   private hilos(max: number, U: any): any {
     const g = new THREE.BufferGeometry(); for (const [n, k] of [["position", 3], ["tono", 3], ["dato", 3], ["va", 3]] as any[]) { const a = new THREE.BufferAttribute(new Float32Array(max * 2 * k), k); if (g.setAttribute) g.setAttribute(n, a); else (g as any).addAttribute(n, a); }
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(max * 6), 1)); const m: any = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, transparent: true, side: THREE.DoubleSide, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.renderOrder = 19.5; m.visible = false; m.userData = { max, n: 0, i: 0, p: new Float32Array(max * 6), c: new Float32Array(max * 6), d: new Float32Array(max * 6), v: new Float32Array(max * 6), I: new Uint16Array(max * 6) }; return m;
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(max * 6), 1)); const m: any = new THREE.Mesh(g, Campo.material(U)); m.frustumCulled = false; m.renderOrder = 19.5; m.visible = false; m.userData = { max, n: 0, i: 0, p: new Float32Array(max * 6), c: new Float32Array(max * 6), d: new Float32Array(max * 6), v: new Float32Array(max * 6), I: new Uint16Array(max * 6) }; return m;
   }
   /** L = puntos [x, y, z, luz] en ejes del Sol */
   private hilo(m: any, L: number[][], M: any, tono: (x: number) => number[], vueltas: number) {

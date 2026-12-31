@@ -871,16 +871,16 @@ export class moEffectBosque3d extends MO.moEffect {
   private nubePrep = 0;
   /** los materiales simples del casco (rayos, discos, letreros, aviso de comentar): y los de la nave, las abejas y el cielo real: pasan una vez, vacíos, mientras se espera, para que no se compilen en plena sesión */
   private chicos: any = null; private nChicos = 0;
-  private organos0: any[] = [];
+  /** materiales que se guardan sólo para que su programa siga compilado */ private previos: any[] = [];
   private chicosListos(): boolean {
     if (this.nChicos > 2) return true; if (this.nChicos++ == 0) {
       const M = THREE, D = M.DoubleSide, map = new M.DataTexture(new Uint8Array(4), 1, 1, M.RGBAFormat), t = { transparent: true, opacity: 0, depthWrite: false }, g = this.chicos = new M.Group(), G = new M.PlaneBufferGeometry(1, 1), l = new M.BufferGeometry(); map.needsUpdate = true;
       l.setAttribute("position", new M.BufferAttribute(new Float32Array(6), 3)); l.setAttribute("color", new M.BufferAttribute(new Float32Array(6), 3));
       for (const m of [new M.MeshBasicMaterial(t), new M.MeshBasicMaterial(Object.assign({ side: D }, t)), new M.MeshBasicMaterial(Object.assign({ side: D, map }, t)), deRotulo(new M.MeshBasicMaterial(Object.assign({ side: D, map }, t))), deRotulo(new M.MeshBasicMaterial(Object.assign({ map }, t)))]) g.add(new M.Mesh(G, m)); for (const m of [new M.LineBasicMaterial(t), new M.LineBasicMaterial(Object.assign({ vertexColors: M.VertexColors as any }, t))]) g.add(new M.Line(l, m));
-      const cielo = { uEsp: ESPACIO, uVer: { value: 0 } }, [hilo, punta] = materialesAbeja(this.un.px); for (const m of materialesNave().concat(deMarca(cielo))) g.add(new M.Mesh(G, m)); g.add(new M.LineSegments(l, hilo)); for (const m of [punta, deEstrella(cielo)]) g.add(new M.Points(l, m)); for (const m of this.organos0 = Organo.previos()) g.add(new M.Points(l, m)); G.setDrawRange(0, 0); l.setDrawRange(0, 0);   // se preparan y no se dibuja nada
+      const cielo = { uEsp: ESPACIO, uVer: { value: 0 } }, [hilo, punta] = materialesAbeja(this.un.px); for (const m of materialesNave().concat(deMarca(cielo))) g.add(new M.Mesh(G, m)); g.add(new M.LineSegments(l, hilo)); for (const m of [punta, deEstrella(cielo)]) g.add(new M.Points(l, m)); const O = Organo.previos(), P = Aguila.previos().concat(new Tunel().malla.material); for (const m of O) g.add(new M.Points(l, m)); for (const m of P) g.add(new M.Mesh(G, m)); this.previos = O.concat(P); G.setDrawRange(0, 0); l.setDrawRange(0, 0);   // se preparan y no se dibuja nada
       for (const x of g.children) x.frustumCulled = false; g.scale.setScalar(1e-4); g.position.set(0, -50, 0); this.Scene.add(g); return false;
     }
-    if (this.nChicos > 2 && this.chicos) { this.Scene.remove(this.chicos); this.chicos.children.forEach((x: any) => { x.geometry.dispose(); if (this.organos0.indexOf(x.material) >= 0) return; if (x.material.map) x.material.map.dispose(); x.material.dispose(); }); this.chicos = null; } return this.nChicos > 2;
+    if (this.nChicos > 2 && this.chicos) { this.Scene.remove(this.chicos); this.chicos.children.forEach((x: any) => { x.geometry.dispose(); if (this.previos.indexOf(x.material) >= 0) return; if (x.material.map) x.material.map.dispose(); x.material.dispose(); }); this.chicos = null; } return this.nChicos > 2;
   }
   private nubesListas(): boolean { if (this.nubePrep > 3 || !this.cielo) return true; try { this.cielo.volumen.preparar(this.RM.m_Renderer, this.nubePrep++); } catch (e) { this.nubePrep = 9; } return this.nubePrep > 3; }
   /** la flor que toca este rayo: { f, l = a cuánto, g = a qué ángulo del centro } */
