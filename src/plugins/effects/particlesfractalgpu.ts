@@ -252,10 +252,12 @@ vec3 memoT(vec2 uv, vec4 clip) {
 }
 `;
 /** 64 × 64 números al azar, siempre los mismos; en r, g, b, a: la esquina propia, la de la derecha, la de arriba y la diagonal */
+let RUIDO: any = null;   // una sola para todos: se hacía una por árbol cada vez que se rehacía el bosque, y no se soltaban (15 por ida y vuelta a la nave)
 export function texturaRuido(): any {
+  if (RUIDO) return RUIDO;
   const n = 64, v = new Float32Array(n * n), d = new Float32Array(n * n * 4); let s = 20261227; for (let i = 0; i < v.length; i++) { s = (s * 48271) % 2147483647; v[i] = s / 2147483647; }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = (x + 1) % n, Y = (y + 1) % n; d.set([v[y * n + x], v[y * n + X], v[Y * n + x], v[Y * n + X]], (y * n + x) * 4); }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return RUIDO = t;
 }
 /** escribe la memoria: `px` = N×N×RGBA 0..255 con la fila 0 ABAJO. Devuelve N×N×4 floats: la diferencia va en la celda de la hija que nace */
 export function pfMemoria(px: ArrayLike<number>, N: number): Float32Array {
@@ -801,7 +803,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
     for (const rt of this.stateRT.concat(this.motionRT, this.headRT)) rt.dispose();
     this.stateRT = []; this.motionRT = []; this.headRT = [];
     if (this.geneTex) this.geneTex.dispose();
-    for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } if (this.cria) this.cria = this.histRT = null; this.histM = null; this.niveles3 = null;
+    for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } if (this.cria) this.cria = this.histRT = null; this.histM = null; this.soltarMallas();
     if (this.memoTex) { this.memoTex.dispose(); this.memoTex = null; } this.memoIm = null;
     if (this.tgtTex) { this.tgtTex.dispose(); this.tgtTex = null; }
     for (const o of [this.pts, this.lines, this.tela, this.tese]) if (o) { o.geometry.dispose(); o.material.dispose(); }
@@ -905,12 +907,14 @@ export class moEffectParticlesFractal extends MO.moEffect {
   /** cambia mientras algún individuo sigue creciendo */
   avance(): string { return Object.keys(this.ind).filter((k) => this.ind[k].listo).length + "/" + this.anotado; }
   individuo(clave: string, semilla: number): any { return this.ind[clave] || (this.ind[clave] = { semilla, hist: null, listo: false, puntas: null, alto: 1, vasto: 1, tronco: 0, base: 0 }); }
+  /** las mallas de la especie, compartidas por todos sus árboles: sólo se sueltan cuando cambia la forma */
+  private soltarMallas() { for (const g of (this.niveles3 || []).concat(this.tubos || [])) g.dispose(); this.niveles3 = this.tubos = null; }
   soltar(uso: any) { for (const k of Object.keys(this.ind)) if (!uso[k]) { if (this.ind[k].hist) this.ind[k].hist.dispose(); if (this.cria === this.ind[k]) this.cria = this.histRT = null; delete this.ind[k]; } }
   /** radio del tronco, en metros, sin escalar */
   grosor(): number { return Math.max(.001, this.num("haz", .02)) * Math.max(.01, this.num("ancho", 1)); }
   private criar() {
     const f = ["angulo", "angulo_z", "largo", "acorta", "serpentea", "rulo", "tiende", "tiende_a", "ondea", "vida", "laterales", "estela", "ancho", "incremento_madurez", "lugar_y"].map((n) => this.num(n, 0)).join() + this.N;
-    if (f != this.forma) { this.forma = f; this.cria = this.histRT = null; this.niveles3 = this.tubos = null; for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } }   // otra forma: vuelven a crecer
+    if (f != this.forma) { this.forma = f; this.cria = this.histRT = null; this.soltarMallas(); for (const k of Object.keys(this.ind)) { const q = this.ind[k]; if (q.hist) q.hist.dispose(); q.hist = null; q.listo = false; } }   // otra forma: vuelven a crecer
     const k = Object.keys(this.ind).find((n) => !this.ind[n].listo); if (!k) return; const q = this.ind[k], P = this.P, M = this.memoria() || 180, az = (n: number) => { const x = Math.sin(q.semilla * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
     P.lRep *= .85 + .3 * az(1); P.rRep *= .85 + .3 * az(2); P.angZ += (az(3) - .5) * .5; P.acorta = 1 + (P.acorta - 1) * (.9 + .2 * az(4)); P.indi = 1 + Math.floor(az(5) * 60);   // hermanos, no copias
     if (this.cria !== q) { this.cria = q; this.memoriaNueva(M); q.hist = this.histRT; this.step(true); this.step(); this.recordarPaso(); }

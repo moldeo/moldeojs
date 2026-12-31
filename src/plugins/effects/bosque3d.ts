@@ -230,10 +230,11 @@ export class moEffectBosque3d extends MO.moEffect {
   }
   private construir() {
     this.porPlantar = []; this.apagar(); this.cerrar3D();
+    this.viv.limpiar();   // antes que el resto: las mallas de cada especie se guardan, y así no se sueltan de la placa. Volver a subirlas (32 MB) era un cuadro de 60-70 ms al entrar y salir de la nave
     this.burbujas.soltarTodo(); if (this.bosque) { this.Scene.remove(this.bosque); this.limpiar(this.bosque); }
     this.bosque = new THREE.Group(); this.Scene.add(this.bosque); this.carteles = []; this.dib = [];
     const tactil = window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
-    const pf = this.fractal(); this.viv.limpiar(); const pre = this.pre && this.pre.clave == this.clave && this.pre.T === this.T ? this.pre.A : []; this.pre = null; this.T.forEach((o, i) => o.A = pre[i] || this.armar(o.d)); this.viv.dibujo = (o, r) => this.dibujoPara(o, r); if (pf) this.viv.sembrar(this.T, this.todos); for (const o of this.T) if (o.c) this.aMedida(o);
+    const pf = this.fractal(); const pre = this.pre && this.pre.clave == this.clave && this.pre.T === this.T ? this.pre.A : []; this.pre = null; this.T.forEach((o, i) => o.A = pre[i] || this.armar(o.d)); this.viv.dibujo = (o, r) => this.dibujoPara(o, r); if (pf) this.viv.sembrar(this.T, this.todos); for (const o of this.T) if (o.c) this.aMedida(o);
     this.levantar();
     const planta = (o: any) => {
       const n0 = this.carteles.length, A: any = o.A, G: any = new THREE.LOD(); if (pf) this.viv.plantar(o, this.bosque, this.E, this.un, o.x, o.y, o.z, A.alto); else { G.addLevel(this.malla(A, 1, 1, 1), 0); G.addLevel(this.malla(A, 3, 3, 2.4), tactil ? 7 : 13); }
