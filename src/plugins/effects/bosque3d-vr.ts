@@ -1,3 +1,4 @@
+import { RUTA, SECCION, llamar, pagina } from "./bosque3d-comentar";
 import * as THREE from "three";
 import { deRotulo, rotulo } from "./bosque3d-rotulo";
 import { Vistas } from "./bosque3d-vistas";
@@ -42,15 +43,8 @@ const PERILLAS: any = {
   organo: { t: "Órgano", P: [["organo", "Cuál", 0, 0, 6, 1, "lista", ORGANOS], ["organo_corte", "Abierto", 1, 0, 1, .1], ["organo_aviso", "Se mueve cada (segundos)", 8, 0, 20, 2], ["organo_latido", "Latidos", 20, 0, 60, 5], ["organo_tamano", "Largo en metros", 1.1, .3, 3.1, .2], ["organo_texto", "Explicación", 1, 0, 1, 1]] },
   video: { t: "Video", P: [["video_interfaz", "Mostrar controles", 1, 0, 1, 1, "sino"]] },   // FCA 27-dic: «que siempre muestre todo, y si uno quiere desactivar en el video las interfaces, que se pueda hacer aparte, dentro de los ajustes»
 };
-const RUTA = "/my/studio/forest", SECCION = "forest.vr", MAXSEG = 600, FW = 1200, FH = 900, FUENTE = "px system-ui, 'DejaVu Sans', sans-serif";
+const MAXSEG = 600, FW = 1200, FH = 900, FUENTE = "px system-ui, 'DejaVu Sans', sans-serif";
 const mmss = (s: number) => Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2);
-
-/** ruta json de Odoo */
-function llamar(ruta: string, params: any): Promise<any> {
-  return fetch(ruta, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", method: "call", params }) })
-    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-    .then((j) => { if (j.error) throw new Error((j.error.data && j.error.data.message) || j.error.message || "error"); if (j.result && j.result.error) throw new Error(j.result.error); return j.result; });
-}
 
 /** grabadora: igual que mo_voice.js del módulo (webm, mp4 u ogg, 48 kb/s) */
 class Voz {
@@ -210,7 +204,7 @@ export class BosqueVR {
   /** ¿el servidor deja comentar a esta persona? Se pregunta una vez, sólo donde hay casco */
   private preguntar(vr: any) {
     if (this.consulta) return; this.consulta = 1; if (window.location.search.indexOf("vr_boton=auto") < 0) return;
-    llamar("/moldeo/editable/ui/page", { path: RUTA, sections: [{ key: SECCION, label: "Adentro del Forest, con el casco" }] }).then((p) => { if (p && p.id) { this.pagina = p; if (vr.pedirMicrofono) vr.pedirMicrofono(); } }, () => { /* no puede comentar: no se ofrece */ });
+    pagina().then((p) => { if (p) { this.pagina = p; if (vr.pedirMicrofono) vr.pedirMicrofono(); } });   // null = no puede comentar: no se ofrece
   }
   /** hay algo abierto que la persona está leyendo o por mandar */
   ocupado(): boolean { return !!this.com; }

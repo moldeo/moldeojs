@@ -1,0 +1,61 @@
+/*
+ * COMENTAR SIN CASCO: el mismo comentario del Forest, escrito, desde la computadora o el teléfono. Va por la misma ruta y con el mismo permiso que
+ * el del casco (`/moldeo/editable`); a quien el servidor no deja comentar, el botón no le aparece. Cuelga del árbol o la pieza que se elija:
+ * arranca en la ficha abierta o, si no hay, en el árbol que se tiene enfrente. Al enviarlo sale la burbuja y nace su flor.
+ */
+export const RUTA = "/my/studio/forest", SECCION = "forest.vr";
+
+/** ruta json de Odoo */
+export function llamar(ruta: string, params: any): Promise<any> {
+  return fetch(ruta, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", method: "call", params }) })
+    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then((j) => { if (j.error) throw new Error((j.error.data && j.error.data.message) || j.error.message || "error"); if (j.result && j.result.error) throw new Error(j.result.error); return j.result; });
+}
+/** ¿el servidor deja comentar a esta persona? null = no. Se pregunta una vez, para la pantalla y para el casco */
+let permiso: Promise<any> = null;
+export function pagina(): Promise<any> { return permiso = permiso || llamar("/moldeo/editable/ui/page", { path: RUTA, sections: [{ key: SECCION, label: "Adentro del Forest, con el casco" }] }).then((p) => p && p.id ? p : null, (): any => null); }
+
+export class Comentar {
+  private pag: any = null; private consulta = false; private boton: HTMLElement = null; private forma: HTMLElement = null; private borrador = ""; private timbre: any = 0;
+  constructor(private B: any) {}
+  /** con cada Forest cargado: pregunta una vez y muestra el botón sólo si se puede */
+  poner() {
+    if (!/^(https?:\/\/[^\/]+)?\/my\/studio\//.test("" + this.B.datosUrl)) return;   // sólo los Forests del Studio
+    if (!this.consulta) { this.consulta = true; pagina().then((p) => { this.pag = p; this.poner(); }); return; }
+    if (!this.pag || this.boton || this.B.soySalida) return; const b = this.boton = document.createElement("button"); b.id = "bosque3d-comentar"; b.textContent = "Comentar";
+    b.style.cssText = "position:fixed;right:16px;top:16px;z-index:40;min-height:44px;border:0;border-radius:22px;padding:10px 18px;background:rgba(11,21,27,.86);color:#eef9f6;font:500 14px/1.2 system-ui,sans-serif;cursor:pointer"; b.title = "Dejar un comentario en un árbol o en todo el Forest"; b.onclick = () => this.abrir(null); document.body.appendChild(b);
+  }
+  /** en el casco lo HTML no se ve, y con una obra a pantalla completa estorba */
+  mostrar(si: boolean) { if (this.boton) { const v = si && !this.forma ? "" : "none"; if (this.boton.style.display != v) this.boton.style.display = v; } if (!si && this.forma) this.cerrar(); }
+  /** el botón de una ficha: comenta sobre eso */
+  enFicha(p: HTMLElement, en: any) {
+    if (!this.pag || !en || !(en.arbol > 0)) return; const b = document.createElement("button"); b.textContent = "Comentar"; b.className = "bosque3d-comentar"; b.style.cssText = "display:block;margin-top:12px;min-height:44px;border:1px solid #3c5a5c;border-radius:22px;padding:8px 18px;background:none;color:#d6efe9;font:inherit;cursor:pointer"; b.onclick = () => this.abrir(en); p.appendChild(b);
+  }
+  /** el árbol que se tiene enfrente */
+  private enfrente(): any {
+    const B = this.B; let r: any = null, m = .6; if (B.vuela && B.vuela.lejos) return null;
+    for (const o of B.T) { if (!o.A || !(o.d.proyecto > 0)) continue; const x = o.x - B.pos.x, z = o.z - B.pos.z, a = Math.atan2(-x, -z) - B.yaw, g = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * (1 + Math.hypot(x, z) * .02); if (g < m) { m = g; r = { arbol: o.d.proyecto, pieza: 0 }; } }
+    return r;
+  }
+  abrir(en: any) {
+    this.B.cerrar(); this.cerrar(); en = en || this.enfrente(); const p = this.forma = document.createElement("form"), nuevo = (t: string, css: string, txt = "", de: HTMLElement = p) => { const e: any = document.createElement(t); e.style.cssText = css; if (txt) e.textContent = txt; de.appendChild(e); return e; };
+    p.id = "bosque3d-escribir"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Comentar"); p.style.cssText = "position:fixed;right:20px;top:20px;width:min(340px,calc(100vw - 40px));max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;background:#0b151b;color:#d6efe9;border-radius:12px;padding:18px 20px 20px;font:400 14px/1.45 system-ui,sans-serif;z-index:51";
+    const campo = "display:block;width:100%;box-sizing:border-box;margin:4px 0 12px;border:1px solid #3c5a5c;border-radius:8px;background:#101e25;color:#f1fbf8;font:400 16px/1.4 system-ui,sans-serif;padding:10px";
+    nuevo("h2", "margin:0 32px 12px 0;font-size:19px;line-height:1.25;font-weight:650;color:#f1fbf8", "Comentar"); const x = nuevo("button", "position:absolute;right:4px;top:4px;width:44px;height:44px;background:none;border:0;color:inherit;font-size:20px;cursor:pointer", "×"); x.type = "button"; x.setAttribute("aria-label", "Cerrar"); x.onclick = () => this.cerrar();
+    const l = nuevo("label", "display:block", "Sobre"), s: HTMLSelectElement = nuevo("select", campo + ";min-height:44px", "", l), op = (v: string, t: string) => { const o = document.createElement("option"); o.value = v; o.textContent = t; s.appendChild(o); };
+    const D = this.B.datos, A = D.arboles.filter((a: any) => a.proyecto > 0), de = en && A.filter((a: any) => a.proyecto == en.arbol)[0], z = de && en.pieza && de.piezas.filter((q: any) => q.id == en.pieza)[0];
+    if (z) op(de.proyecto + ":" + z.id, z.n + " (" + de.nombre + ")"); for (const a of A) op(a.proyecto + ":0", a.nombre); op("0:0", "Todo el Forest"); s.value = z ? de.proyecto + ":" + z.id : de ? de.proyecto + ":0" : "0:0";
+    const quien = nuevo("p", "margin:-6px 0 12px;font-size:12.5px;color:#a9c6c2"), dice = () => { quien.textContent = s.value == "0:0" ? "Lo leen vos y el equipo de Moldeo." : "Lo leen quienes ven ese proyecto y el equipo de Moldeo."; }; s.onchange = dice; dice();
+    const k = nuevo("label", "display:block", "Comentario"), t: HTMLTextAreaElement = nuevo("textarea", campo + ";min-height:96px;resize:vertical", "", k); t.value = this.borrador; t.maxLength = 4000; t.oninput = () => { this.borrador = t.value; b.disabled = !t.value.trim(); b.style.opacity = b.disabled ? ".5" : "1"; };
+    const mal = nuevo("p", "margin:0 0 10px;color:#ffb3a4;display:none"); mal.setAttribute("role", "alert"); const b: HTMLButtonElement = nuevo("button", "min-height:44px;border:0;border-radius:22px;padding:10px 22px;background:#e8f7c8;color:#10200a;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer", "Enviar"); b.type = "submit"; t.oninput(null);
+    p.onkeydown = (e) => { if (e.key == "Escape") { e.stopPropagation(); this.cerrar(); } else if (e.key == "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!b.disabled) b.click(); } };
+    p.onsubmit = (e) => {
+      e.preventDefault(); const txt = t.value.trim(), [a, q] = s.value.split(":").map(Number), n = s.options[s.selectedIndex].textContent; if (!txt || b.disabled) return; b.disabled = true; b.textContent = "Enviando…"; mal.style.display = "none"; const lugar = "Adentro del Forest, en pantalla";
+      llamar("/moldeo/editable/comment/create", { model: this.pag.model, res_id: this.pag.id, param: SECCION, body: txt, quote: a ? "Sobre «" + n + "» · " + lugar : lugar, url: RUTA + (a ? "?arbol=" + a + (q ? "&pieza=" + q : "") : ""), client_info: window.innerWidth + "\u00d7" + window.innerHeight, media: [] })
+        .then(() => { this.borrador = ""; if (this.forma == p) this.cerrar(); this.avisar("Comentario enviado"); this.B.refrescar(true); }, (r) => { console.warn("bosque3d: no se pudo comentar: " + r); b.disabled = false; b.textContent = "Enviar"; mal.textContent = "No se pudo enviar. Lo que escribiste sigue acá: probá de nuevo."; mal.style.display = ""; });
+    };
+    document.body.appendChild(p); t.focus({ preventScroll: true });
+  }
+  private avisar(t: string) { clearTimeout(this.timbre); let e = document.getElementById("bosque3d-dicho"); if (!e) { e = document.createElement("div"); e.id = "bosque3d-dicho"; e.setAttribute("role", "status"); e.style.cssText = "position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:52;padding:12px 18px;border-radius:12px;background:#e8f7c8;color:#10200a;font:500 14px/1.3 system-ui,sans-serif"; document.body.appendChild(e); } e.textContent = t; this.timbre = setTimeout(() => e.remove(), 3500); }
+  cerrar() { if (this.forma) { this.forma.remove(); this.forma = null; } }
+}
