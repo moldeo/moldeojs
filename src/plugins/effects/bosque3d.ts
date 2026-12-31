@@ -745,7 +745,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const q = a.punta.clone().project(this.cam), px = (q.x + 1) * 50, py = (1 - q.y) * 50, quieto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, d = v.d, b = document.createElement("div");
     clearTimeout(v.fin); if (v.barra) v.barra.remove(); v.abierta = true; v.px = px; v.py = py; v.ms = quieto ? 0 : 900; v.foco = document.activeElement; v.t = performance.now() + v.ms;
     v.f.style.width = v.f.style.height = "100%"; v.f.removeAttribute("aria-hidden"); v.f.tabIndex = 0; try { v.f.contentWindow.moSalidaBosque.ritmo = 60; } catch (e) {}
-    b.style.cssText = "position:absolute;left:16px;top:16px;display:flex;flex-wrap:wrap;gap:8px;font:500 14px/1.2 system-ui,sans-serif"; const est = "background:rgba(11,21,27,.86);color:#eef9f6;border:0;border-radius:20px;padding:11px 16px;font:inherit;text-decoration:none;cursor:pointer";
+    b.style.cssText = "position:absolute;left:16px;top:16px;display:flex;flex-wrap:wrap;gap:8px;font:500 14px/1.2 system-ui,sans-serif"; const est = "background:rgba(11,21,27,.86);color:#eef9f6;border:0;border-radius:22px;padding:0 16px;min-height:44px;display:inline-flex;align-items:center;font:inherit;text-decoration:none;cursor:pointer";
     const w = document.createElement("button"); w.textContent = "← Volver al bosque"; w.style.cssText = est; w.onclick = () => this.cerrarObra(); b.appendChild(w);
     const u = this.urlPieza(a.ficha); if (u) { const l = document.createElement("a"); l.textContent = "Abrir en el Studio"; l.href = u; l.target = "_blank"; l.rel = "noopener"; l.style.cssText = est; b.appendChild(l); }
     v.barra = b; d.insertBefore(b, null); d.setAttribute("role", "dialog"); d.setAttribute("aria-label", a.ficha.n);
@@ -780,7 +780,7 @@ export class moEffectBosque3d extends MO.moEffect {
     this.cerrar(); const x = a.ficha, p = document.createElement("div"), add = (t: string, txt: string, css = "") => { const e = document.createElement(t); e.textContent = txt; e.style.cssText = css; p.appendChild(e); return e as any; };
     const fecha = this.fecha;
     p.setAttribute("role", "dialog"); p.id = "bosque3d-ficha"; p.style.cssText = "position:fixed;right:20px;top:20px;width:min(330px,calc(100vw - 40px));box-sizing:border-box;background:#0b151b;color:#d6efe9;border-radius:12px;padding:18px 20px 20px;font:400 14px/1.45 system-ui,sans-serif;z-index:50";
-    const c = add("button", "×", "position:absolute;right:8px;top:8px;width:36px;height:36px;background:none;border:0;color:inherit;font-size:20px;cursor:pointer"); c.setAttribute("aria-label", "Cerrar"); c.onclick = () => this.cerrar();
+    const c = add("button", "×", "position:absolute;right:4px;top:4px;width:44px;height:44px;background:none;border:0;color:inherit;font-size:20px;cursor:pointer"); c.setAttribute("aria-label", "Cerrar"); c.onclick = () => this.cerrar();
     add("h2", x.n, "margin:0 28px 6px 0;font-size:21px;line-height:1.2;font-weight:650;color:#f1fbf8"); add("p", (a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "margin:4px 0;color:#a9c6c2");
     if (!a.raiz) {
       if (fecha(x.c)) add("p", "Creada el " + fecha(x.c), "margin:4px 0;color:#a9c6c2"); if (x.w != x.c && fecha(x.w)) add("p", "Último cambio: " + fecha(x.w), "margin:4px 0;color:#a9c6c2");
