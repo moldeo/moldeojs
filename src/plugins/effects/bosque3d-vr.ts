@@ -435,6 +435,7 @@ export class BosqueVR {
   // ------------------------------------------------------------ cada cuadro en el casco (la cámara del efecto ya es la cabeza)
   /** los paneles viajan con la persona, antes de medir los rayos: si no, al subir rápido quedan atrás de la mano y no se los puede tocar */
   private iba: any = null;
+  /** cuándo se puso el casco, hasta decir que hay otro Forest */ private desde = 0;
   private conmigo(vr: any) {
     const y = vr.rig.position; if (this.iba && !this.iba.equals(y)) { const d = y.clone().sub(this.iba); if (d.length() < 3) for (const m of [this.aro.malla, this.mesa.malla].concat(this.com ? [this.foto, this.marco, this.arriba.malla, this.pie.malla] : [])) if (m) { m.position.add(d); m.updateMatrixWorld(true); } }
     this.iba = (this.iba || new THREE.Vector3()).copy(y);
@@ -442,7 +443,8 @@ export class BosqueVR {
   cuadro(vr: any, dt: number, now: number) {
     this.conmigo(vr); this.brota.cuadro(this.G, dt, this.sobre); this.mando.cuadro(vr, this.G, this.sobre, performance.now());
     const B = this.B, p = B.cam.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(B.cam.quaternion), hay = !!(B.datos && (B.datos.sueltas || B.datos.arboles.some((a: any) => a.senales)));
-    if (!this.hubo) { this.decir("Girá una mano hacia vos y mirala: ahí está el menú", 8000); this.guia = this.aviso; }
+    if (!this.hubo) { this.decir("Girá una mano hacia vos y mirala: ahí está el menú", 8000); this.guia = this.aviso; this.desde = now; }
+    else if (this.desde && now - this.desde > 9500 && !this.com && !this.cine) { this.desde = 0; B.guia.mirar(B.datos); const v = B.guia.vecinos; if (v && B.num("aguila", 0) > .5 && !B.plantado && (!vr.real || B.nave.va)) this.decir(v + ": en el menú, Planeta", 8000); }
     this.hubo = true; if (this.G.parent != B.Scene) { B.Scene.add(this.G); B.Scene.add(this.enj); }
     if (this.pedirFoto) try { this.tomar(); } catch (e) { console.error("bosque VR:", e); this.decir("No se pudo tomar la foto", 3500); }
     vr.que = (B.nave.va ? " nave" : B.plantado ? " cuarto" : " bosque") + (this.com ? " comentario" : "") + (this.cine ? " video" : "") + (B.astros && B.astros.va ? " cielo-real" : "") + (this.transito.fijo ? " astro" : "");   // para saber qué se veía cuando bajó el ritmo (#241)

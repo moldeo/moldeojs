@@ -818,7 +818,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const v = this.num("velocidad", 3.2) * dt, p = this.pos; this.vuela.altura(dt, (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0) + this.rueda); this.rueda *= Math.exp(-dt * 4); this.pisar(dt);
     if (this.baja) { this.pitch += (this.vuela.inclina - this.pitch) * (1 - Math.exp(-dt * 3)); if (!this.vuela.va && !this.vuela.alza && Math.abs(this.vuela.inclina - this.pitch) < .02) this.baja = false; }
     if (this.vuela.va) { const d = this.vuela.paso(dt, av, la, this.yaw); p.x += d[0]; p.z += d[1]; } else { p.x += (-Math.sin(this.yaw) * av + Math.cos(this.yaw) * la) * v; p.z += (-Math.cos(this.yaw) * av - Math.sin(this.yaw) * la) * v; }
-    this.guia.alto = this.barra ? 82 : 24; this.guia.cuadro(this.avisado && (!!this.barra || this.guia.nuevo) && !this.enVR && !this.lista && !this.vuela.va, !this.enVR && !!(av || la || this.viaje));
+    this.guia.mirar(this.datos); if (this.vuela.lejos) this.guia.vio(); if (!this.guia.volar) this.guia.volar = () => this.ponerMirada(3); this.guia.alto = this.barra ? 82 : 24; this.guia.cuadro(this.avisado && (!!this.barra || this.guia.nuevo) && !this.enVR && !this.lista && !this.vuela.va, !this.enVR && !!(av || la || this.viaje));
     if (av || la) this.viaje = null; if (this.viaje && this.vuela.va) { this.vuela.bajar(); this.botones(); }   // se elige un árbol desde el aire: se baja junto a él
     if (this.viaje) {
       const t = this.viaje, q = 1 - Math.exp(-dt * 1.8), o = t.o, g = (o ? Math.atan2(p.x - o.x, p.z - o.z) : t.yaw) - this.yaw; p.x += (t.x - p.x) * q; p.z += (t.z - p.z) * q;
