@@ -451,7 +451,14 @@ export class moEffectBosque3d extends MO.moEffect {
     this.mirada = m == 1 ? 1 : 0; this.cerrar(); this.botones(); if (this.mirada) this.refrescar();
   }
   /** «Ver todo el bosque»: en pantalla se vuelve a donde se entró, que es desde donde se ve entero. Al bajar del aire se quedaba en cualquier lado, a veces de espaldas a los árboles. Desde Abeja no: ahí sólo se cierra la lista */
-  private verTodo() { if (!this.enVR && !this.plantado) this.viaje = { x: 0, z: 19, yaw: 0, pitch: .1 }; }
+  private verTodo() { if (!this.enVR && !this.plantado) { const e = this.entrada0(); this.viaje = { x: e.x, z: e.z, yaw: 0, pitch: .1 }; } }
+  /** desde dónde se ve entero. En una pantalla más alta que ancha los árboles de los costados quedaban afuera: se elige el lugar más cercano desde el que entran, hasta 27 m: más lejos la bruma los apaga */
+  private entrada0(): any {
+    const as = this.tam.w / Math.max(1, this.tam.h), T = this.T.filter((o) => o.A); if (as >= 1 || !T.length) return { x: 0, z: 19 };
+    const k = Math.tan(39 * Math.PI / 180) * as * .96; let r = { x: 0, z: 1e9 };
+    for (let x = -8; x <= 8; x += .5) { let z = 19; for (const o of T) z = Math.max(z, o.z + (Math.abs(o.x - x) + Math.max(.3, o.A.vasto || 0) * .7) / k); if (z + Math.abs(x) * .05 < r.z + Math.abs(r.x) * .05) r = { x, z }; }
+    r.z = Math.min(r.z, 27); return r;
+  }
   /** en pantalla, la vista acompaña a la altura (`inclina`), igual subiendo que bajando; se suelta apenas la persona mira por su cuenta */
   private baja = false; private vuela = new Vuelo(this);
   /** comentarios y tareas abiertas, lo sin responder primero: el mismo orden en la lista y en el casco. Se arma una vez por .json */
@@ -544,7 +551,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const real = this.enCuarto(), base = JSON.stringify(f) + re + (real ? "cuarto" + this.vez : ""), fi = this.fractal() ? this.viv.firma() : "", clave = base + fi, igual = fi == "creciendo" && this.clave.indexOf(base) == 0;   /* mientras crecen no hay nada nuevo que plantar: se rehace recién cuando están (al llegar a un valle se construía tres veces) */
     this.plantaUno();
     if (this.datos && clave != this.clave && !igual && now - this.armado > 250 && this.preparado(clave, base)) { this.clave = clave; this.armado = now; Object.assign(this.E, f); this.relieve = real ? 0 : re; const fo = this.Scene.children.filter((x: any) => x.name == "fondo")[0]; if (fo) fo.visible = !real; try { this.construir(); if (this.T.length && !(this.num("arboles_fractales", 0) > .5)) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
-    if (this.num("arboles_fractales", 0) > .5 && this.datos && this.T.length && this.construidos && !this.avisado && (this.viv.quieto() && this.clave == clave || this.viv.tarde(now)) && this.aguila.preparado(this.RM.m_Renderer) && this.nubesListas() && this.chicosListos()) { this.avisado = true; this.viv.espera = false; this.entrada("listo"); }
+    if (this.num("arboles_fractales", 0) > .5 && this.datos && this.T.length && this.construidos && !this.avisado && (this.viv.quieto() && this.clave == clave || this.viv.tarde(now)) && this.aguila.preparado(this.RM.m_Renderer) && this.nubesListas() && this.chicosListos()) { this.avisado = true; if (!this.enVR && !this.plantado && this.pos.x == 0 && this.pos.z == 19) { const e = this.entrada0(); this.pos.x = e.x; this.pos.z = e.z; } this.viv.espera = false; this.entrada("listo"); }
     this.renovar(); this.burbujas.cuadro(dt); this.dirigir(R); if (this.rio) this.rio.cuadro(Math.max(0, Math.min(1, this.num("realista", 0))), this.escena.entorno, !this.plantado && this.aguila.tapa < 1); this.verRelieve(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045)) / (1 + .12 * this.vuela.alza);   // más alto, menos bruma: siempre se ve el suelo que se deja
     const a = Math.max(0, this.num("alpha", 1)); let c: any = null; try { c = this.m_Config.EvalColor("color"); } catch (e) {}
     this.un.tinte.value.set(c && c.r >= 0 ? c.r * a : a, c && c.g >= 0 ? c.g * a : a, c && c.b >= 0 ? c.b * a : a);
