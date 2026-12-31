@@ -597,8 +597,19 @@ export class moEffectBosque3d extends MO.moEffect {
     if (!s) { const v = new THREE.Vector3(), foco = this.tam.h / 2 / Math.tan(this.cam.fov * Math.PI / 360); let de = 1e9, fl: any = null;
       for (const f of this.flores) { if (!f.F.visible) continue; const l = f.F.position.distanceTo(this.pos); v.copy(f.F.position).project(this.cam); if (v.z < 1 && l < Math.min(de, 14) && Math.hypot((v.x + 1) / 2 * this.tam.w - x, (1 - v.y) / 2 * this.tam.h - y) < Math.max(14, f.F.scale.x * foco / l)) { de = l; fl = f; } }
       if (fl) { this.abrirSenales(fl); return; } }
+    if (!s && !this.panel) { const o = this.arbolEn(x, y); if (o) { this.caminoA(o); this.ir(o); return; } }
     if (!s || !s.userData.accion) { this.cerrar(); return; }
     const a = s.userData.accion; if (a.flor) this.abrirSenales(a.flor); else if (a.ir) { this.caminoA(a.ir); this.ir(a.ir); } else if (!a.raiz && this.urlObra(a.ficha)) this.verObra(a); else this.abrir(a);
+  }
+  /** el árbol que se ve en ese punto de la pantalla, por su tronco o su copa; null si no hay, o si ya se está junto a él. Tocar un árbol es lo primero que se intenta: no alcanza con que responda su nombre */
+  private arbolEn(x: number, y: number): any {
+    const v = new THREE.Vector3(), foco = this.tam.h / 2 / Math.tan(this.cam.fov * Math.PI / 360); let de = 1e9, r: any = null;
+    for (const o of this.T) {
+      if (!o.A) continue; const l = Math.hypot(this.pos.x - o.x, this.pos.z - o.z); if (l >= de) continue; const A = o.A, al = A.alto, an = Math.max(.3, A.vasto || 0, ...A.ramas.map((q: any) => Math.hypot(q.punta[0], q.punta[2])));
+      const en = (h: number) => { v.set(o.x, o.y + h, o.z).project(this.cam); return v.z < 1 ? { x: (v.x + 1) / 2 * this.tam.w, y: (1 - v.y) / 2 * this.tam.h } : null; }, c = en(al * .62), p = en(0), k = foco / Math.max(.5, l); if (!c || !p) continue;
+      if (Math.hypot((x - c.x) / Math.max(22, an * .9 * k), (y - c.y) / Math.max(22, al * .42 * k)) < 1 || (Math.abs(x - p.x) < Math.max(16, A.radio * 2 * k) && y > c.y && y < p.y + 8)) { de = l; r = o; }
+    }
+    return r && de > (r.A.brote ? 1.7 : 5.2) + .8 ? r : null;
   }
   public ir(o: any) { const k = o.A.brote ? 1.7 : 5.2, dx = this.pos.x - o.x, dz = this.pos.z - o.z, l = Math.hypot(dx, dz) || 1; this.viaje = { x: o.x + dx / l * k, z: o.z + dz / l * k, o }; }
   private urlPieza(x: any): string { const u = "" + ((this.datos && this.datos.url_pieza) || ""); return /^(https:\/\/|\/[^\/])/.test(u) ? u.replace("{id}", encodeURIComponent(x.id)) : ""; }
