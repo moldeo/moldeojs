@@ -17,7 +17,16 @@ export function pagina(): Promise<any> { return permiso = permiso || llamar("/mo
 
 export class Comentar {
   private pag: any = null; private consulta = false; private boton: HTMLElement = null; private forma: HTMLElement = null; private borrador = ""; private timbre: any = 0;
-  constructor(private B: any) {}
+  constructor(private B: any) { const v = (window as any).visualViewport, q = () => this.acomodar(); if (v) { v.addEventListener("resize", q); v.addEventListener("scroll", q); } window.addEventListener("focusin", q); }
+  /** con el teclado del teléfono abierto queda poca pantalla: la ficha la usa entera y se corre hasta lo que se está escribiendo */
+  private acomodar() {
+    const v = (window as any).visualViewport, a = document.activeElement as HTMLElement; if (!v) return;
+    for (const id of ["bosque3d-escribir", "bosque3d-ficha"]) {
+      const p = document.getElementById(id); if (!p) continue; const si = v.height < 560 && a && a.tagName == "TEXTAREA" && p.contains(a);
+      if (si) { p.style.top = v.offsetTop + 8 + "px"; p.style.maxHeight = v.height - 16 + "px"; const b = a.closest("form").querySelector("button[type=submit]"); if (b) b.scrollIntoView({ block: "nearest" }); a.scrollIntoView({ block: "nearest" }); p.dataset.teclado = "1"; }
+      else if (p.dataset.teclado) { delete p.dataset.teclado; p.style.top = "20px"; p.style.maxHeight = "calc(100vh - 110px)"; }
+    }
+  }
   /** con cada Forest cargado: pregunta una vez y muestra el botón sólo si se puede */
   poner() {
     if (!/^(https?:\/\/[^\/]+)?\/my\/studio\//.test("" + this.B.datosUrl)) return;   // sólo los Forests del Studio
