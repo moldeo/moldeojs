@@ -228,7 +228,7 @@ export class moEffectBosque3d extends MO.moEffect {
   /** ANTES de rehacer el bosque porque terminaron de crecer, con el casco puesto: cada árbol se arma y sus obras se ubican en las puntas de a poco, hasta 4 ms por cuadro, mientras lo que hay sigue a la vista. Devuelve si ya está todo */
   private pre: any = null; private armar(d: any): any { return arbol(d, this.fractal() ? Object.assign({}, this.E, { hilosPorPieza: 1 }) : this.E); }
   private preparado(clave: string, base: string): boolean {
-    if (!this.fractal() || !this.porPartes() || this.clave.indexOf(base) != 0) return true; if (!this.pre || this.pre.clave != clave || this.pre.T !== this.T) this.pre = { clave, T: this.T, A: [] };
+    if (!this.fractal() || !this.porPartes() || this.clave.indexOf(base) != 0) return true; if (!this.pre || this.pre.clave != clave || this.pre.T !== this.T) { this.pre = { clave, T: this.T, A: [] }; return false; }   // desde el cuadro que viene: en éste ya se cambió de lugar
     const p = this.pre, t = performance.now(); while (p.A.length < this.T.length) { const d = this.T[p.A.length].d, o = { d, A: this.armar(d) }; this.viv.preparar(o); p.A.push(o.A); if (performance.now() - t > 4) break; } return p.A.length >= this.T.length;
   }
   private construir() {
@@ -391,7 +391,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const suelo = this.relieve + JSON.stringify(this.E) + this.T.map((o) => [o.x, o.z, o.y, o.d.semilla, o.A ? o.A.alto : 0].join()).join(";"); if (sen.length && suelo != this.sueloDe) { this.sueloDe = suelo; this.trazas = {}; }
     for (const e of sen) {
       const A = this.T[e.a], B = this.T[e.b], cl = e.a + "-" + e.b + (e.principal ? "p" : ""), ya = this.trazas[cl], z = ya || rizoma(A, B, A.d.semilla * 131 + B.d.semilla * 17 + 5, e.principal ? 44 : 16); e.eje = z.eje; e.largo = z.largo; e.caja = [Math.min(A.x, B.x) - 3, Math.max(A.x, B.x) + 3, Math.min(A.z, B.z) - 3, Math.max(A.z, B.z) + 3];
-      if (!ya) { const pos = z.pos.slice(); for (let i = 0; i < pos.length; i += 3) { pos[i + 1] += this.alto(pos[i], pos[i + 2]); if (i % 1500 == 1497) yield; } z.pos = pos; } this.trazas[cl] = z;
+      if (!ya) { const pos = new Float32Array(z.pos.length); for (let i = 0; i < pos.length; i += 3) { pos[i] = z.pos[i]; pos[i + 1] = z.pos[i + 1] + this.alto(z.pos[i], z.pos[i + 2]); pos[i + 2] = z.pos[i + 2]; if (i % 1500 == 1497) yield; } z.pos = pos; z.u = new Float32Array(z.u); yield; z.f = new Float32Array(z.f); yield; }   /* como los quiere la placa: pasarlos cada vez que se rehace el bosque era un cuadro entero */ this.trazas[cl] = z;
       const mt = this.mat(VS, FH, 1); mt.uniforms.m = { value: 0 }; mt.uniforms.c = { value: new THREE.Vector3(COLOR_SENDERO[0], COLOR_SENDERO[1], COLOR_SENDERO[2]) };
       e.malla = new THREE.LineSegments(this.geo({ position: [z.pos, 3], u: [z.u, 1], f: [z.f, 1] }), mt); this.bosque.add(e.malla); this.sen.push(e); yield;
     }

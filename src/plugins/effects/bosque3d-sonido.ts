@@ -56,14 +56,19 @@ export class Sonido {
   /** un pájaro por árbol, hasta 6 */
   private anidar(T: any[]) {
     const k = T.map((o) => o.d.semilla + ":" + o.x.toFixed(1)).join(); if (k == this.clave) return; this.clave = k; for (const a of this.aves) { a.p.disconnect(); a.e.disconnect(); if (a.pc) a.pc.disconnect(); if (a.o) { a.o.stop(); a.o2.stop(); a.g.disconnect(); } }
-    this.aves = T.slice(0, 6).map((o) => {
+    this.aves = []; this.porAnidar = T.slice(0, 6);
+  }
+  private porAnidar: any[] = [];
+  /** de a un árbol por cuadro: los seis juntos se notaban al entrar a la nave */
+  private nido() {
+    const o = this.porAnidar.shift(); if (!o) return; this.aves.push(((): any => {
       const q = azar(1 + Math.abs(Math.round(o.d.semilla * 7919)) % 2147483000); q(); const tipo = Math.floor(q() * 4), p = this.lugar(3), e = this.ctx.createGain(); p.connect(this.salida); e.gain.value = .5; e.connect(this.v.eco); this.poner(p, o.x, o.y + o.A.alto * .9, o.z);
       const f = 1900 + 1700 * q(), canto = [{ n: 2 + Math.floor(q() * 2), f, paso: -3 - Math.floor(q() * 3), d: .34, pausa: .09, sube: .92, baja: .97 }, { n: 7 + Math.floor(q() * 5), f: f * 1.25, paso: .25, d: .055, pausa: .05, sube: 1.12, baja: .9, acelera: true }, { n: 4, f: f * 1.1, paso: 2, d: .12, pausa: .10, sube: .85, baja: 1.12 }, { n: 1 + Math.floor(q() * 2), f: f * .8, paso: 5, d: .6, pausa: .25, sube: 1.0, baja: 1.16 }][tipo];
       // ARMONÍA: cada árbol es una nota de una escala de cinco (nunca chocan). Árbol alto = nota grave. Dos ondas apenas corridas = un sonido que respira
       const al = Math.max(0, Math.min(1, (o.A.alto - 1.5) / 9)), gr = Math.round((1 - al) * 9), nota = 98 * Math.pow(2, ([0, 3, 5, 7, 10][gr % 5] + 12 * Math.floor(gr / 5)) / 12), x = this.ctx, g = x.createGain(), ond = (k: number) => { const w = x.createOscillator(); w.type = "triangle"; w.frequency.value = nota * k; w.connect(g); w.start(); return w; };
       g.gain.value = 0; const pa = this.lugar(4); this.poner(pa, o.x, o.y + o.A.alto * .5, o.z); g.connect(pa); pa.connect(this.v.ag); const pc = this.lugar(3); this.poner(pc, o.x, o.y + o.A.alto * .45, o.z); pc.connect(this.v.cg);
       return { p, e, g, pc, l: 0, o: ond(1), o2: ond(1.0035), nota, x: o.x, z: o.z, canto: Object.assign({ vol: .12, acelera: false }, canto) };
-    }); this.enchufar();
+    })()); if (!this.porAnidar.length) this.enchufar();
   }
   private enchufar() { if (!this.rej) return; try { this.rej.disconnect(); } catch (e) { /* todavía suelto */ } this.aves.forEach((a, i) => this.rej.connect(a.pc, i)); }
   /** cada cuadro en el casco. `estado`: "graba" calla, "lee" baja */
@@ -80,7 +85,7 @@ export class Sonido {
     for (let i = 0; i < this.aves.length; i++) { const a = this.aves[i], q = (a.x * .8 + a.z * .6) * .22, l = Math.max(0, Math.sin(t * .55 - q) * .6 + .4 * Math.sin(t * (.07 + .013 * i) + i * 2.1)); a.g.gain.setTargetAtTime(l * l, ya, .6);
       if (cu && this.fa && a.l < .3 && l >= .3 && ya > (a.pul || 0)) { this.fa.nota(a.nota * (this.r() < .3 ? 4 : 2), ya + .25 * this.r(), i); a.pul = ya + 1.2; this.pulsadas++; } a.l = l; }
     v.vb.frequency.setTargetAtTime(140 * tono, ya, .3); v.vg.gain.setTargetAtTime(k * (.06 + .21 * s), ya, .25); v.vf.frequency.setTargetAtTime((260 + 620 * s * k) * tono, ya, .3); v.sg.gain.setTargetAtTime(k * .7 * s * s, ya, .3); v.sf.frequency.setTargetAtTime((480 + 320 * s) * tono, ya, .5); v.hg.gain.setTargetAtTime(k * (.10 + 1.2 * s * s) / (1 + d * .22), ya, .2);
-    this.anidar(B.T); if (this.aves.length) { if (!this.prox) this.prox = ya + 1.5; else if (pj && ya > this.prox) { this.cantar(this.aves[Math.floor(this.r() * this.aves.length)]); this.prox = ya + (2.2 + 6.5 * this.r()) / pj; } }
+    this.anidar(B.T); if (!B.porPlantar.length) this.nido(); if (this.aves.length) { if (!this.prox) this.prox = ya + 1.5; else if (pj && ya > this.prox) { this.cantar(this.aves[Math.floor(this.r() * this.aves.length)]); this.prox = ya + (2.2 + 6.5 * this.r()) / pj; } }
     let z: any = null, zd = 3.2; for (const a of animales) if (a.e != "mariposa") { const l = a.o.position.distanceTo(p); if (l < zd) { zd = l; z = a; } } if (z) { this.poner(v.zp, z.o.position.x, z.o.position.y, z.o.position.z); v.zo.frequency.setTargetAtTime(z.e == "abeja" ? 172 + 34 * z.ve : 78, ya, .08); } v.zg.gain.setTargetAtTime(z ? .016 * (1 - zd / 3.2) : 0, ya, .15);
   }
   /** al salir del casco */
