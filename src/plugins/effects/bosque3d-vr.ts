@@ -280,6 +280,7 @@ export class BosqueVR {
   private duda = ""; private dudaT = 0;
   private dudando(id: string): boolean { return this.duda == id && performance.now() - this.dudaT < 4000; }
   private hacer(id: string) {
+    if (/^(todo|abeja|aguila|planeta|nave|comentar|leer|codigo|otro|traer|astros)$/.test(id)) { const v = (window as any).moSalidaVR; if (v && v.sesion && v.medir) v.medir(id); }   // cuánto se nota cada cambio, medido en el casco
     this.usado = true; const c = this.com;
     if ((id == "tirar" && this.cine || id == "cancelar" && c && c.video) && !this.dudando(id)) { this.duda = id; this.dudaT = performance.now(); return; } this.duda = "";
     if (/^b-/.test(id)) { this.brota.hacer(id); return; }
