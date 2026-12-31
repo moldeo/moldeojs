@@ -222,12 +222,18 @@ export class moEffectBosque3d extends MO.moEffect {
   private porPlantar: any[] = []; private entero(g: any) { while (!g.next().done); }
   /** un paso por cuadro. Si el paso es largo (senderos, curvas de nivel) viene partido: se avanza hasta 4 ms y sigue en el próximo (Quest 30-dic: medio segundo clavado al llegar a un valle) */
   private plantaUno() { const Q = this.porPlantar, f = Q[0]; if (!f) return; try { if (!f.g) { const g = f(); if (!g || !g.next) { if (this.porPlantar === Q) Q.shift(); return; } f.g = g; } const t = performance.now(); do { if (f.g.next().done) { if (this.porPlantar === Q) Q.shift(); return; } } while (performance.now() - t < 4); } catch (e) { this.porPlantar = []; this.error = "" + e; console.error("bosque3d:", e); } }
+  /** ANTES de rehacer el bosque porque terminaron de crecer, con el casco puesto: cada árbol se arma y sus obras se ubican en las puntas de a poco, hasta 4 ms por cuadro, mientras lo que hay sigue a la vista. Devuelve si ya está todo */
+  private pre: any = null; private armar(d: any): any { return arbol(d, this.fractal() ? Object.assign({}, this.E, { hilosPorPieza: 1 }) : this.E); }
+  private preparado(clave: string, base: string): boolean {
+    if (!this.fractal() || !this.porPartes() || this.clave.indexOf(base) != 0) return true; if (!this.pre || this.pre.clave != clave || this.pre.T !== this.T) this.pre = { clave, T: this.T, A: [] };
+    const p = this.pre, t = performance.now(); while (p.A.length < this.T.length) { const d = this.T[p.A.length].d, o = { d, A: this.armar(d) }; this.viv.preparar(o); p.A.push(o.A); if (performance.now() - t > 4) break; } return p.A.length >= this.T.length;
+  }
   private construir() {
     this.porPlantar = []; this.apagar(); this.cerrar3D();
     this.burbujas.soltarTodo(); if (this.bosque) { this.Scene.remove(this.bosque); this.limpiar(this.bosque); }
     this.bosque = new THREE.Group(); this.Scene.add(this.bosque); this.carteles = []; this.dib = [];
     const tactil = window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
-    const pf = this.fractal(); this.viv.limpiar(); for (const o of this.T) o.A = arbol(o.d, pf ? Object.assign({}, this.E, { hilosPorPieza: 1 }) : this.E); this.viv.dibujo = (o, r) => this.dibujoPara(o, r); if (pf) this.viv.sembrar(this.T, this.todos); for (const o of this.T) if (o.c) this.aMedida(o);
+    const pf = this.fractal(); this.viv.limpiar(); const pre = this.pre && this.pre.clave == this.clave && this.pre.T === this.T ? this.pre.A : []; this.pre = null; this.T.forEach((o, i) => o.A = pre[i] || this.armar(o.d)); this.viv.dibujo = (o, r) => this.dibujoPara(o, r); if (pf) this.viv.sembrar(this.T, this.todos); for (const o of this.T) if (o.c) this.aMedida(o);
     this.levantar();
     const planta = (o: any) => {
       const n0 = this.carteles.length, A: any = o.A, G: any = new THREE.LOD(); if (pf) this.viv.plantar(o, this.bosque, this.E, this.un, o.x, o.y, o.z, A.alto); else { G.addLevel(this.malla(A, 1, 1, 1), 0); G.addLevel(this.malla(A, 3, 3, 2.4), tactil ? 7 : 13); }
@@ -535,7 +541,7 @@ export class moEffectBosque3d extends MO.moEffect {
     const f = { tronco: lim("tronco", .7, .2, 1.4), apertura: lim("apertura", 2.9, .5, 6), torsion: lim("torsion", 2.6, -8, 8), hilosPorPieza: Math.round(lim("hilos", 110, 10, 200)) }, re = lim("relieve", 2.4, 0, 12);
     const real = this.enCuarto(), base = JSON.stringify(f) + re + (real ? "cuarto" + this.vez : ""), fi = this.fractal() ? this.viv.firma() : "", clave = base + fi, igual = fi == "creciendo" && this.clave.indexOf(base) == 0;   /* mientras crecen no hay nada nuevo que plantar: se rehace recién cuando están (al llegar a un valle se construía tres veces) */
     this.plantaUno();
-    if (this.datos && clave != this.clave && !igual && now - this.armado > 250) { this.clave = clave; this.armado = now; Object.assign(this.E, f); this.relieve = real ? 0 : re; const fo = this.Scene.children.filter((x: any) => x.name == "fondo")[0]; if (fo) fo.visible = !real; try { this.construir(); if (this.T.length && !(this.num("arboles_fractales", 0) > .5)) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
+    if (this.datos && clave != this.clave && !igual && now - this.armado > 250 && this.preparado(clave, base)) { this.clave = clave; this.armado = now; Object.assign(this.E, f); this.relieve = real ? 0 : re; const fo = this.Scene.children.filter((x: any) => x.name == "fondo")[0]; if (fo) fo.visible = !real; try { this.construir(); if (this.T.length && !(this.num("arboles_fractales", 0) > .5)) this.entrada("listo"); } catch (e) { this.error = "" + e; this.entrada("error"); console.error("bosque3d:", e); } }
     if (this.num("arboles_fractales", 0) > .5 && this.datos && this.T.length && this.construidos && !this.avisado && (this.viv.quieto() && this.clave == clave || this.viv.tarde(now)) && this.aguila.preparado(this.RM.m_Renderer) && this.nubesListas() && this.chicosListos()) { this.avisado = true; this.viv.espera = false; this.entrada("listo"); }
     this.renovar(); this.burbujas.cuadro(dt); this.dirigir(R); if (this.rio) this.rio.cuadro(Math.max(0, Math.min(1, this.num("realista", 0))), this.escena.entorno, !this.plantado && this.aguila.tapa < 1); this.verRelieve(); this.un.t.value += dt * this.num("savia", 1); this.un.niebla.value = Math.max(0, this.num("bruma", .045)) / (1 + .12 * this.vuela.alza);   // más alto, menos bruma: siempre se ve el suelo que se deja
     const a = Math.max(0, this.num("alpha", 1)); let c: any = null; try { c = this.m_Config.EvalColor("color"); } catch (e) {}

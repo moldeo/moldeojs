@@ -66,8 +66,10 @@ export class Vivero {
       const d = o.d, n = PORTE[d.porte] || (d === mayor ? "gomero" : d.piezas.length < 3 ? "arbusto" : "arbol"); d.pf = { n, copa: conVida(pide(E[n] ? n : "arbol", d.semilla), d), raiz: E.raices ? pide("raices", d.semilla) : null, gira: azar(d.semilla * 53 + 9)() * 6.2832, mayor: d === mayor };
     }
     for (const n of Object.keys(E)) E[n].soltar(uso[n] || {});
-    for (const o of T) this.colgar(o);
+    for (const o of T) if (!o.A.colgado) this.colgar(o);
   }
+  /** lo mismo, de a un árbol y antes: `o` lleva el árbol nuevo, el que está a la vista no se toca */
+  preparar(o: any) { if (!o.d.pf || !o.d.pf.copa.i.listo || o.d.pf.raiz && !o.d.pf.raiz.i.listo) return; this.colgar(o); o.A.colgado = true; }
   private colgar(o: any) {
     const A = o.A, q = o.d.pf, I = q.copa.i, r = azar(o.d.semilla * 17 + 3); if (!I.listo) return; if (q.mayor && !A.vida) escalar(A, 1.35); const ta = +o.d.talla; if (ta > 0) escalar(A, Math.max(.3, Math.min(2.5, ta)));   // el .json puede pedirlo más grande o más chico
     const s = A.alto / I.alto, c = Math.cos(q.gira), d = Math.sin(q.gira), giro = (x: number, y: number, z: number) => [(x * c - z * d) * s, y * s, (x * d + z * c) * s]; A.vasto = I.vasto * s;
