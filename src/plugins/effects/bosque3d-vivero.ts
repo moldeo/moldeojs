@@ -77,10 +77,15 @@ export class Vivero {
   preparar(o: any) { if (!o.d.pf || !o.d.pf.copa.i.listo || o.d.pf.raiz && !o.d.pf.raiz.i.listo) return; this.colgar(o); o.A.colgado = true; }
   private colgar(o: any) {
     const A = o.A, q = o.d.pf, I = q.copa.i, r = azar(o.d.semilla * 17 + 3); if (!I.listo) return; if (q.mayor && !A.vida) escalar(A, 1.35); const ta = +o.d.talla; if (ta > 0) escalar(A, Math.max(.3, Math.min(2.5, ta)));   // el .json puede pedirlo más grande o más chico
-    const s = A.alto / I.alto, c = Math.cos(q.gira), d = Math.sin(q.gira), giro = (x: number, y: number, z: number) => [(x * c - z * d) * s, y * s, (x * d + z * c) * s]; A.vasto = I.vasto * s;
+    const s = A.alto / I.alto, c = Math.cos(q.gira), d = Math.sin(q.gira); A.vasto = I.vasto * s;
     const elegir = (L: any[], P: Float32Array, k: number, dy: number, vasto: number, aire: number) => {
-      const C: number[][] = []; for (let i = 0; i < P.length; i += 3) { const p = giro(P[i] * k, P[i + 1] * k + dy, P[i + 2] * k); C.push(p); } const U: number[][] = [], G = C.map((p) => Math.atan2(p[2], p[0])), D = C.map((p) => Math.hypot(p[0], p[2]));   // el ángulo y la distancia de cada punta son los mismos para todas las obras
-      for (const R of L) { const a = Math.atan2(R.punta[2], R.punta[0]), y = R.punta[1]; let m = -1e9, e = C[0]; for (let j = 0; j < C.length; j++) { const p = C[j], l = D[j]; let v = Math.cos(G[j] - a) + .7 * l / vasto - .5 * Math.abs(p[1] - y) / A.alto; if (v <= m) continue; /* lo que sigue sólo resta */ for (const u of U) { const w = Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]); if (w < aire) v -= 2 * (1 - w / aire); } if (v > m) { m = v; e = p; } } U.push(e); R.k = C.indexOf(e); R.punta = e.slice(); R.L = Math.hypot(e[0], e[2]); }
+      // de cada punta: dónde queda, su distancia al eje y cuánto le resta estar cerca de las ya elegidas, que se suma a medida que se eligen: recalcularlo para cada obra era el cuadro más largo al entrar al cuarto
+      const n = P.length / 3, X = new Float64Array(n * 3), D = new Float64Array(n), F = new Float64Array(n); if (!n) return; for (let j = 0; j < n; j++) { const x = P[j * 3] * k, z = P[j * 3 + 2] * k; X[j * 3] = (x * c - z * d) * s; X[j * 3 + 1] = (P[j * 3 + 1] * k + dy) * s; X[j * 3 + 2] = (x * d + z * c) * s; D[j] = Math.sqrt(X[j * 3] * X[j * 3] + X[j * 3 + 2] * X[j * 3 + 2]); }
+      for (const R of L) {
+        const a = Math.atan2(R.punta[2], R.punta[0]), ca = Math.cos(a), sa = Math.sin(a), y = R.punta[1]; let m = -1e9, e = 0; for (let j = 0; j < n; j++) { const l = D[j], v = (l > 0 ? (X[j * 3] * ca + X[j * 3 + 2] * sa) / l : ca) + .7 * l / vasto - .5 * Math.abs(X[j * 3 + 1] - y) / A.alto - F[j]; if (v > m) { m = v; e = j; } }
+        const p = [X[e * 3], X[e * 3 + 1], X[e * 3 + 2]]; for (let j = 0; j < n; j++) { const x = X[j * 3] - p[0], h = X[j * 3 + 1] - p[1], z = X[j * 3 + 2] - p[2], w = x * x + h * h + z * z; if (w < aire * aire) F[j] += 2 * (1 - Math.sqrt(w) / aire); }
+        R.k = e; R.punta = p; R.L = D[e];
+      }
     };
     elegir(A.ramas, I.puntas, 1, 0, A.vasto, Math.max(.5, 2.6 * A.vasto / Math.sqrt(A.ramas.length + 3)));
     const Z = q.raiz && q.raiz.i; if (Z && Z.listo) { A.kr = this.kRaiz(o); elegir(A.raices, q.raiz.e.puntasDe(Z, q.copa.e.grosor() / A.kr), A.kr, Z.base * A.kr, Z.vasto * A.kr * s, .8); }

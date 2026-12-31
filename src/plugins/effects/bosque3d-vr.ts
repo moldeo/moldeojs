@@ -494,18 +494,22 @@ export class BosqueVR {
   }
   /** el cartel se lee igual de cerca que de lejos */
   private escalaRot(l: number): number { return Math.max(1, l * .9); }
-  private moldes: any = null; private bosqueAb: any = null;
+  private moldes: any = null; private nuevos: any = null; private bosqueAb: any = null;
   /** arma o rehace el enjambre: dos acompañan a quien camina; las demás rondan los árboles con comentarios o tareas, más cuanta más actividad reciente */
   private enjambre(p: any) {
     const B = this.B, n = (k: string, d: number, a: number, b: number) => Math.max(a, Math.min(b, B.num(k, d))), ap = n("abeja_apertura", 28, 2, 90), ge = Math.round(n("abeja_generaciones", 6, 2, 8)), cu = n("abejas", 1, 0, 4), cm = n("mariposas", 1, 0, 4), cc = n("colibries", 1, 0, 4), k = [ap.toFixed(1), ge, cu.toFixed(2), cm.toFixed(2), cc.toFixed(2), B.construidos].join();
-    if (this.bosqueAb === k) return; this.bosqueAb = k; for (const b of this.abejas) { this.enj.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.moldes) for (const e of Object.keys(this.moldes)) { this.moldes[e].hilos.dispose(); this.moldes[e].puntas.dispose(); } this.moldes = {}; if (cu + cm + cc <= 0) return;
+    if (this.bosqueAb === k || B.porPlantar.length) return;   // primero el bosque, después sus abejas
+    // LOS CUERPOS SE FABRICAN UNA VEZ, de a uno por cuadro: siempre salen iguales, y rehacerlos con cada cambio del bosque era el tirón al entrar al cuarto y a la nave
+    const km = ap.toFixed(1) + "," + ge; if (this.moldes && this.moldes.k != km && (this.nuevos || {}).k != km) this.nuevos = { k: km }; const T = this.nuevos || (this.moldes = this.moldes || { k: km });
+    for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) if (c > 0 && !T[e]) { T[e] = animal(e, ap, ge); return; }
+    this.bosqueAb = k; for (const b of this.abejas) { this.enj.remove(b.o); b.o.children.forEach((c: any) => c.material.dispose()); } this.abejas = []; this.sobre = [null, null]; if (this.nuevos) { for (const e of Object.keys(this.moldes)) if (e != "k") { this.moldes[e].hilos.dispose(); this.moldes[e].puntas.dispose(); } this.moldes = this.nuevos; this.nuevos = null; } if (cu + cm + cc <= 0) return;
     const r = azar(37), Q: any[] = []; for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) for (let i = 0; i < Math.round(c); i++) Q.push({ e, de: null, rad: 1.9 + r() * 1.4, y: (e == "colibri" ? 3.2 : e == "mariposa" ? 3.5 : 4.1) + i * .6 });
     // alrededor de los árboles: los comentarios traen abejas y las tareas mariposas y los tickets colibríes, hasta que cada persona les ponga su palabra
     for (const o of B.T) for (const [e, c] of [["abeja", cu], ["mariposa", cm], ["colibri", cc]] as [Especie, number][]) { const a = B.flores.filter((f: any) => f.o == o && DE(f) == e).reduce((s: number, f: any) => s + .4 + 2.2 * f.hu, 0); for (let i = 0; i < Math.min(e == "abeja" ? 4 : 2, Math.ceil(a * c)); i++) Q.push({ e, de: o, rad: .9 + r() * 1.3, y: Math.max(3, o.A.alto * (.7 + .35 * r())) }); }
     if (B.plantado) for (const q of Q) { q.y = Math.min(q.y, (B.T[0] ? B.T[0].c.techo : 2.4) - .5) - .5 * r(); q.rad *= .5; }   // en el cuarto vuelan debajo del techo
     for (const q of Q.slice(0, 24)) {
       const U: any = { t: { value: 0 }, forma: { value: .4 }, bate: { value: 0 }, tarde: { value: 0 }, luz: { value: 1 }, px: B.un.px };
-      const M = this.moldes[q.e] = this.moldes[q.e] || animal(q.e, ap, ge), o: any = new THREE.Group(), h = new THREE.LineSegments(M.hilos, deAbeja(U, AF, ".30+.45*forma")), u = new THREE.Points(M.puntas, deAbeja(U, AP, "1.1-.45*forma")); acota(h); acota(u); h.renderOrder = u.renderOrder = 16; o.add(h); o.add(u); this.enj.add(o);
+      const M = this.moldes[q.e], o: any = new THREE.Group(), h = new THREE.LineSegments(M.hilos, deAbeja(U, AF, ".30+.45*forma")), u = new THREE.Points(M.puntas, deAbeja(U, AP, "1.1-.45*forma")); acota(h); acota(u); h.renderOrder = u.renderOrder = 16; o.add(h); o.add(u); this.enj.add(o);
       const i = this.abejas.length; this.abejas.push({ o, U, e: q.e, M, de: q.de, a: i * 2.4 + r() * .5, rad: q.rad, y: q.y, w: (.16 + r() * .14) * (i % 2 ? -1 : 1), f: r() * 6, ve: 1, fo: .4, x: q.de ? q.de.x : p.x, z: q.de ? q.de.z : p.z, t: 0 });
     }
   }
