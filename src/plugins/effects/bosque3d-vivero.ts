@@ -16,6 +16,7 @@ export class Vivero {
   /** sobre el planeta el bosque no se dibuja: si ahí falta velocidad no es por sus hojas ni por sus sombras. Se guarda cómo estaba y al volver se retoma (FCA #278: «cuando volvieron a aparecer los árboles se perdieron las sombras») */
   private deja: number[] = null;
   aliviar(dt: number, vr: any, lejos = false) {
+    this.escena.entorno.pasto = this.calidad;
     if (lejos && vr && vr.presente && vr.presente()) { if (!this.deja) this.deja = [this.calidad, this.justo, this.aguante, vr.nitidez]; this.falta = this.sobra = 0; if (vr.puedeNitidez) vr.nitidez = Math.max(.6, Math.min(1, vr.nitidez + (vr.ritmo < .85 ? -.15 : vr.ritmo > .97 ? .02 : 0) * dt)); vr.nota = "planeta nitidez " + (vr.puedeNitidez ? vr.nitidez.toFixed(2) : "no") + " calculo " + (vr.calculo || 0).toFixed(1); return; }
     if (this.deja) { [this.calidad, this.justo, this.aguante] = this.deja; if (vr && vr.puedeNitidez) vr.nitidez = this.deja[3]; this.deja = null; this.reloj = 0; this.falta = this.sobra = 0; }
     if (!vr || !vr.presente || !vr.presente()) { this.calidad = 1; this.reloj = this.justo = this.falta = this.sobra = this.pidio = 0; this.aguante = 20; return; } this.reloj += dt; const hay = this.M.some((m) => m.hojas && m.hojas.grupo.visible), so = this.escena.sombra.U.uSombra.value;
