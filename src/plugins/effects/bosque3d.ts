@@ -459,7 +459,11 @@ export class moEffectBosque3d extends MO.moEffect {
   private verTodo() { if (!this.enVR && !this.plantado) { const e = this.entrada0(); this.viaje = { x: e.x, z: e.z, yaw: 0, pitch: .1 }; } }
   /** desde dónde se ve entero. En una pantalla más alta que ancha los árboles de los costados quedaban afuera: se elige el lugar más cercano desde el que entran, hasta 27 m: más lejos la bruma los apaga */
   private entrada0(): any {
-    const as = this.tam.w / Math.max(1, this.tam.h), T = this.T.filter((o) => o.A); if (this.guia.nuevo && T.length) return { x: T[0].x, z: T[0].z + 4.5 }; if (T.length == 1) return { x: T[0].x, z: Math.min(Math.max(19, T[0].z + 12), T[0].z + Math.max(5, T[0].A.alto * 2.4)) };   /* uno solo: de frente, y tan cerca como para verlo entero según lo que creció */ if (as >= 1 || !T.length) return { x: 0, z: 19 };
+    const as = this.tam.w / Math.max(1, this.tam.h), T = this.T.filter((o) => o.A); if (this.guia.nuevo && T.length) return { x: T[0].x, z: T[0].z + 4.5 }; if (T.length == 1) return { x: T[0].x, z: Math.min(Math.max(19, T[0].z + 12), T[0].z + Math.max(5, T[0].A.alto * 2.4)) };   /* uno solo: de frente, y tan cerca como para verlo entero según lo que creció */ if (as >= 1 && T.length > 4 || !T.length) return { x: 0, z: 19 };
+    if (T.length < 5) {   /* pocos: al medio de todos, y tan cerca como para que entren enteros con su nombre */
+      const X = T.map((o) => o.x), x = (Math.min(...X) + Math.max(...X)) / 2, q = Math.tan((as < 1 ? 39 : 30) * Math.PI / 180) * as * .92;
+      return { x, z: Math.min(as < 1 ? 32 : 27, Math.max(...T.map((o) => o.z + Math.max(5, o.A.alto * 2.4, (Math.abs(o.x - x) + Math.max(as < 1 ? 2.2 : 1.6, o.A.vasto || 0)) / q)))) };
+    }
     const k = Math.tan(39 * Math.PI / 180) * as * .96; let r = { x: 0, z: 1e9 };
     for (let x = -8; x <= 8; x += .5) { let z = 19; for (const o of T) z = Math.max(z, o.z + (Math.abs(o.x - x) + Math.max(.3, o.A.vasto || 0) * .7) / k); if (z + Math.abs(x) * .05 < r.z + Math.abs(r.x) * .05) r = { x, z }; }
     r.z = Math.min(r.z, 27); return r;
