@@ -48,6 +48,8 @@ float sombraV(vec3 P) { return sombraVA(P) * nublado(P); }
 vec2 aCual(float s) { return uSomLuna > 0.5 ? vec2(1.0, s) : vec2(s, 1.0); }
 `;
 const LADO = 50, HONDO = 90;
+/** cuánto manda una luz sobre la otra: cuando el sol y la luna empatan (al atardecer y al amanecer) no hay sombra, y crece a medida que una gana. Sin esto la sombra de la luna aparecía entera de golpe */
+const manda = (s: number, l: number) => Math.min(1, Math.abs(s - l) / Math.max(s, l, 1e-4) / .4);
 export class Sombra {
   /** los uniformes que comparte todo el que recibe */
   U: any = { uSombra: { value: 0 }, uSomLuna: { value: 0 }, uSomPx: { value: 1 / 1024 }, uSomFino: { value: 1 }, uSomM: { value: new THREE.Matrix4() }, tSombra: { value: null }, uNubS: { value: 0 }, uNubH: { value: 40 }, uNubK: { value: 0 }, uNubL: { value: new THREE.Vector2() }, tNubA: { value: null }, tNubB: { value: null } };
@@ -63,7 +65,7 @@ export class Sombra {
   }
   /** cada cuadro, después de hacer las nubes. `cuanto` = `nubes_sombra`; `C` = la cúpula: dos texturas y el fundido entre ellas */
   nubes(e: any, cuanto: number, C: any) {
-    const U = this.U, s = e.sol.col.value, l = e.luna.col.value, luna = l.r > s.r, L = (luna ? e.luna : e.sol).dir.value, k = C ? Math.max(0, Math.min(1, cuanto)) * C.va * Math.max(0, Math.min(1, (L.y - .05) / .15)) : 0;
+    const U = this.U, s = e.sol.col.value, l = e.luna.col.value, luna = l.r > s.r, L = (luna ? e.luna : e.sol).dir.value, k = C ? Math.max(0, Math.min(1, cuanto)) * C.va * Math.max(0, Math.min(1, (L.y - .05) / .15)) * manda(s.r, l.r) : 0;
     U.uNubS.value = k; if (k < .004) return; U.tNubA.value = C.a; U.tNubB.value = C.b; U.uNubK.value = C.k; U.uNubL.value.set(L.x, L.z).multiplyScalar(U.uNubH.value / Math.max(.2, L.y)); if (U.uSombra.value < .004) U.uSomLuna.value = luna ? 1 : 0;
   }
   /** con sombras hay más contraste: el sol da más y el aire un poco menos. Después de que el cielo puso la luz del cuadro */
@@ -74,7 +76,7 @@ export class Sombra {
   cuadro(R: any, M: any[], cam: any, e: any, cuanto: number, n: number, cada: number, fino = true) {
     this.U.uSomFino.value = fino ? 1 : 0;
     if (this.sin === null) this.sin = !(R.capabilities.isWebGL2 || R.extensions.get("WEBGL_depth_texture")); if (this.sin) cuanto = 0; // hay Safari que no sabe guardar la distancia: ahí el bosque va sin sombra, en vez de todo oscuro y con errores
-    const s = e.sol.col.value, l = e.luna.col.value, luna = l.r > s.r, L = (luna ? e.luna : e.sol).dir.value, U = this.U, k = Math.max(0, Math.min(1, cuanto)) * Math.max(0, Math.min(1, (L.y - .05) / .12));
+    const s = e.sol.col.value, l = e.luna.col.value, luna = l.r > s.r, L = (luna ? e.luna : e.sol).dir.value, U = this.U, k = Math.max(0, Math.min(1, cuanto)) * Math.max(0, Math.min(1, (L.y - .05) / .12)) * manda(s.r, l.r);
     if (k < .004) { U.uSombra.value = 0; this.era = -1; if (cuanto <= 0 && this.rt) { this.limpiar(new Set()); this.rt.depthTexture.dispose(); this.rt.dispose(); this.rt = null; this.lado = 0; U.tSombra.value = null; } return; }
     this.armar(n); U.uSombra.value = k; if (this.era != +luna) { this.era = +luna; this.vez = 0; } if (this.vez++ % Math.max(1, cada)) return; U.uSomLuna.value = luna ? 1 : 0;
     // el cuadrado sigue a quien mira, un poco adelante, y avanza de a un punto entero: quieto no titila
