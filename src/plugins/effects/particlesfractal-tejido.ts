@@ -50,12 +50,13 @@ void main() { vec4 c = texture2D(tCel, gl_FragCoord.xy / uN); if (c.z < 0.0) { g
  * Un ejemplo de músculo:   si estirado mas de 1, contraer 1
  * En la textura: (qué percibe, umbral, qué hace, fuerza) (1 más que / −1 menos que / 0 siempre, por qué se multiplica, cuánto varía, —).
  */
-const PERCIBE = ["", "edad", "vecinas", "ciclo", "sustancia", "altura", "estirado", "alimento", "aviso", "carga"], HACE = ["", "dividir", "frenar", "alargar", "brotar", "juntar", "contraer", "endurecer", "irrigar"], REGLAS = 16, /* puntos del código por célula: 8 × 4, dos por regla */ CX = 8, CY = 4, COD = `vec2(${CX}.0, ${CY}.0)`;
+export const PERCIBE = ["", "edad", "vecinas", "ciclo", "sustancia", "altura", "estirado", "alimento", "aviso", "carga"], HACE = ["", "dividir", "frenar", "alargar", "brotar", "juntar", "contraer", "endurecer", "irrigar"], REGLAS = 16, /* puntos del código por célula: 8 × 4, dos por regla */ CX = 8, CY = 4, COD = `vec2(${CX}.0, ${CY}.0)`;
 const TODAS = Array.from({ length: REGLAS }, (_, i) => i);
-export function leerCodigo(txt: string): { datos: Float32Array, mal: string[] } {
+/** `percibe` y `hace`: las palabras que entiende quien lo lee. Una célula y un individuo de un grupo hablan el mismo idioma (particlesfractal-bandada.ts) */
+export function leerCodigo(txt: string, percibe = PERCIBE, hace = HACE): { datos: Float32Array, mal: string[] } {
   const d = new Float32Array(REGLAS * 8), mal: string[] = []; let i = 0;
   for (const f of txt.toLowerCase().replace(/á/g, "a").replace(/í/g, "i").split(/[;\n]+/).map((x) => x.trim()).filter(Boolean)) {
-    const m = /^(?:siempre|si (\w+) (menos|mas) de (-?[\d.]+))[, ]+(\w+) (-?[\d.]+)(?: por (\w+))?(?: varia ([\d.]+))?$/.exec(f), q = m ? PERCIBE.indexOf(m[1] || "") : -1, h = m ? HACE.indexOf(m[4]) : -1, por = m ? PERCIBE.indexOf(m[6] || "") : -1;
+    const m = /^(?:siempre|si (\w+) (menos|mas) de (-?[\d.]+))[, ]+(\w+) (-?[\d.]+)(?: por (\w+))?(?: varia ([\d.]+))?$/.exec(f), q = m ? percibe.indexOf(m[1] || "") : -1, h = m ? hace.indexOf(m[4]) : -1, por = m ? percibe.indexOf(m[6] || "") : -1;
     if (q < 0 || h < 1 || por < 0 || i >= REGLAS) { mal.push(f); continue; } d.set([q, Number(m[3] || 0), h, Number(m[5]), m[2] ? (m[2] == "mas" ? 1 : -1) : 0, por, Number(m[7] || 0), 0], i++ * 8);
   } return { datos: d, mal };
 }
