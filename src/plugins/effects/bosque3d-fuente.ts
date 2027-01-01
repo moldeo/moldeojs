@@ -58,7 +58,7 @@ export function funciones(t: string): { n: string; de: number }[] {
 }
 /** un SHADER escrito en el archivo (`const NOMBRE = … \`…\`;`): el comentario que lo explica y el programa de la placa, sin las comillas */
 export function shader(t: string, n: string): string {
-  const m = new RegExp("^const " + n + " = [^`]*`", "m").exec(t); if (!m) return ""; const a = m.index + m[0].length, b = t.indexOf("`;", a), L = t.slice(0, m.index).split("\n"); L.pop();
+  const m = new RegExp("^(?:export )?const " + n + " = [^`]*`", "m").exec(t); if (!m) return ""; const a = m.index + m[0].length, b = t.indexOf("`;", a), L = t.slice(0, m.index).split("\n"); L.pop();
   let i = L.length; if (/\*\/\s*$/.test(L[i - 1] || "")) { while (i > 0 && !/^\s*\/\*/.test(L[i - 1])) i--; i--; } return L.slice(Math.max(0, i)).concat("").join("\n") + t.slice(a, b < 0 ? t.length : b);
 }
 /** el texto de una función, con el comentario que la explica arriba; "" = no está en ese archivo */
