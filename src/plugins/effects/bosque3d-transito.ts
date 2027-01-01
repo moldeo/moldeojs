@@ -62,7 +62,7 @@ export class Transito {
   /** desde la altura, la Tierra puede estar adelante */
   private tapado(v: any): boolean { const A = this.B.aguila, g = A && A.k > .5 && A.grupo; if (!g) return false; const c = g.position.clone().sub(this.B.cam.position), b = c.dot(v); return b > 0 && c.lengthSq() - b * b < g.scale.x * g.scale.x; }
   lista(): any[] { const C = this.B.cielo; if (!C || !C.ahora) return this.L = []; const k = "" + Math.round(C.ms / (C.apura ? 1800000 : 60000)); if (k != this.clave) { this.clave = k; this.hecha = ""; this.L = transitos(C.ms, C.ahora); this.figs = figuras(this.L); this.K = casas(C.ms, this.B.num("latitud", -34.6), this.B.num("longitud", -58.4)); } const P = C.planetas.estado(); this.L[0].dir = C.ahora.sol; this.L[1].dir = C.ahora.luna; for (const o of this.L) for (const p of P) if (p.n == o.n) o.dir = p.dir; return this.L; }
-  private mundo(d: number[]): any { return new THREE.Vector3(d[0], d[1], d[2]).applyQuaternion(this.B.cielo.malla.quaternion); }
+  mundo(d: number[]): any { return new THREE.Vector3(d[0], d[1], d[2]).applyQuaternion(this.B.cielo.malla.quaternion); }
   /** ¿qué astro hay en esa dirección? */
   apuntar(hacia: any): string { const C = this.B.cielo; let m = .055, r = ""; for (const o of this.lista()) if (this.seVe(o.n, o.dir)) { const v = this.mundo(o.dir), g = Math.max(0, v.angleTo(hacia) - C.lupa.borde(o.n)); if (g < m && !this.tapado(v)) { m = g; r = o.n; } } return r; }
   tocar(n: string) { this.fijo = this.fijo == n ? "" : n; this.hecha = ""; this.marcha = 0; this.ancla = null; }

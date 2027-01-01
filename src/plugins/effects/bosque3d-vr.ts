@@ -241,8 +241,9 @@ export class BosqueVR {
     const fl = this.B.flores.length ? this.B.florEn(q) : null; if (k && fl && fl.g < k.o.position.clone().sub(q.de).angleTo(q.hacia)) k = null;   // el que ronda una flor no le tapa el comentario
     if (k) { this.sobre[i] = { abeja: k }; vr.largo(i, k.o.position.distanceTo(q.de), true); return true; }
     if (fl && !this.codigo.prendido) return false;   // ni el cóndor ni un planeta que están detrás: la flor se elige en `apuntar` del bosque
-    const cd = this.B.condor.malla; if (cd && cd.visible && !this.codigo.prendido && this.B.num("aguila", 0) > .5) { const v = cd.position.clone().sub(q.de); if (v.angleTo(q.hacia) < .07) { this.sobre[i] = { condor: true }; vr.largo(i, v.length(), true); return true; } }
-    const as = this.codigo.prendido ? "" : this.transito.apuntar(q.hacia); if (as) { this.sobre[i] = { astro: as }; vr.largo(i, 12, true); return true; } return false;
+    const as = this.codigo.prendido ? "" : this.transito.apuntar(q.hacia), ga = as ? this.transito.mundo(this.transito.lista().find((o: any) => o.n == as).dir).angleTo(q.hacia) : 9;
+    const cd = this.B.condor.malla; if (cd && cd.visible && !this.codigo.prendido && this.B.num("aguila", 0) > .5) { const v = cd.position.clone().sub(q.de), g = v.angleTo(q.hacia); if (g < .07 && g < ga) { this.sobre[i] = { condor: true }; vr.largo(i, v.length(), true); return true; } }   // el cóndor que pasa cerca no le roba el lugar al planeta que se está señalando
+    if (as) { this.sobre[i] = { astro: as }; vr.largo(i, 12, true); return true; } return false;
   }
   /** la palanca acerca el planeta fijo mientras se lo señala; si no, se camina como siempre */
   acercar(v: number): boolean { return !this.com && !this.edita && this.sobre.some((s: any) => s && s.mando && this.mando.acercar(v, s)) || !this.com && !this.edita && this.sobre.some((s: any) => s && s.astro && this.transito.acercar(s.astro, v)); }
