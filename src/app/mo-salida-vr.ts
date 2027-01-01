@@ -291,6 +291,17 @@ export class moSalidaVR {
 
   private pasar(escena: any, camara: any) {
     const R = this.R; R.setRenderTarget(null); if (this.real) { this.sumar(this.ultima = escena, true); R.setClearColor(0x000000, Math.max(0, Math.min(1, this.penumbra))); } else R.setClearColor(0x000000, 1); R.clear(); R.vr.enabled = true;
-    try { R.render(escena, camara); this.cuadros++; } finally { R.vr.enabled = false; R.setClearColor(0x000000, 0); }
+    this.unaVez(R); this.ojos = true; this.previa = null; try { R.render(escena, camara); this.cuadros++; } finally { this.ojos = false; this.previa = null; R.vr.enabled = false; R.setClearColor(0x000000, 0); }
+  }
+  private ojos = false; private previa: any = null; private cambiado: any = null;
+  /** el motor manda todos los valores de cada dibujo una vez por ojo, aunque entre un ojo y el otro sólo cambie la cámara. Cuando el segundo ojo dibuja lo mismo que recién dibujó el primero, esos valores ya están en la placa: se le da una lista vacía. Lo que se prepara distinto para cada ojo (`onBeforeRender` propio) y lo que usa las luces del motor siguen como siempre. `una_vez` false = como antes */
+  una_vez = true;
+  private unaVez(R: any) {
+    if (this.cambiado === R || !R.properties) return; this.cambiado = R; const o = R.renderBufferDirect, NADA: any[] = [];
+    R.renderBufferDirect = (c: any, f: any, g: any, m: any, ob: any, gr: any) => {
+      const p = this.previa; let q: any = null, l: any = null;
+      if (this.ojos && this.una_vez) { if (p && p[0] === ob && p[1] === m && p[2] === gr && p[3] !== c && m.isShaderMaterial && !m.lights && !m.needsUpdate && !Object.prototype.hasOwnProperty.call(ob, "onBeforeRender")) { q = R.properties.get(m); l = q.uniformsList; if (l) q.uniformsList = NADA; } if (p) { p[0] = ob; p[1] = m; p[2] = gr; p[3] = c; } else this.previa = [ob, m, gr, c]; }
+      try { o.call(R, c, f, g, m, ob, gr); } finally { if (l) q.uniformsList = l; }
+    };
   }
 }
