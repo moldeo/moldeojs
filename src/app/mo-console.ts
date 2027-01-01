@@ -772,7 +772,7 @@ export class moConsole extends moMoldeoObject {
         if (pEffect.Activated() && pEffect.m_Config.m_ConfigLoaded) {
           pre_effect_on = true;
           RenderMan.BeginDrawEffect();
-          pEffect.Draw(this.m_ConsoleState.tempo);
+          this.dibujarEfecto(pEffect);
           RenderMan.EndDrawEffect();
           borrar = MO_DEACTIVATED;
         }
@@ -784,7 +784,7 @@ export class moConsole extends moMoldeoObject {
         var pEffect: moEffect = this.m_EffectManager.m_PreEffects[0];
         if (pEffect.Activated() && pEffect.m_Config.m_ConfigLoaded) {
           RenderMan.BeginDrawEffect();
-          pEffect.Draw(this.m_ConsoleState.tempo);
+          this.dibujarEfecto(pEffect);
           RenderMan.EndDrawEffect();
         }/*
 					else
@@ -802,7 +802,7 @@ export class moConsole extends moMoldeoObject {
         if (pEffect.Activated() && pEffect.m_Config.m_ConfigLoaded) {
           RenderMan.BeginDrawEffect();
           //console.log("draw:",pEffect.GetName());
-          pEffect.Draw(this.m_ConsoleState.tempo);
+          this.dibujarEfecto(pEffect);
           RenderMan.EndDrawEffect();
         }
       }
@@ -836,6 +836,16 @@ export class moConsole extends moMoldeoObject {
     RenderMan.EndDraw();
 
 
+  }
+
+  private fallas: { [que: string]: boolean } = {};
+  /** un error en un efecto no deja quietos a los demás: cada error distinto se avisa una vez y en el próximo cuadro se intenta de nuevo */
+  private dibujarEfecto( e: moEffect ) : void {
+    try { e.Draw(this.m_ConsoleState.tempo); }
+    catch (x) {
+      const R: any = this.m_pResourceManager.GetRenderMan().m_Renderer; try { if (R) R.setRenderTarget(null); } catch (y) { /* sin placa no hay nada que soltar */ }
+      const q = e.GetName() + ": " + (x && x.message || x); if (!this.fallas[q] && Object.keys(this.fallas).length < 30) { this.fallas[q] = true; console.error("Moldeo, error al dibujar " + q, x); const vr = (window as any).moSalidaVR; if (vr && vr.avisar) vr.avisar("falla=" + q); /* en el casco la consola no se ve */ }
+    }
   }
 
   DrawX( p_tempo: moTempo) : void {
