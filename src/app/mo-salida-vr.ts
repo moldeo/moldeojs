@@ -3,7 +3,7 @@ import { Fondo } from "../plugins/effects/bosque3d-fondo";
 import { calzar, leerCuartos, moCuarto, por } from "./mo-cuarto";
 import { moMano } from "./mo-manos";
 import { dejarDeMedir, medirSola } from "./mo-medida";
-import { guardarPersonas, pidePersonas } from "./mo-gl2";
+import { guardarDosOjos, guardarPersonas, pideDosOjos, pidePersonas } from "./mo-gl2";
 import { PIDE, Profundidad } from "./mo-profundidad";
 
 /**
@@ -130,7 +130,7 @@ export class moSalidaVR {
 
   entrar(real = false) {
     if (this.sesion) return; dejarDeMedir(); this.error = ""; this.boton.disabled = true; if (this.boton2) this.boton2.disabled = true; this.cuartos = null; this.firma = "";
-    const dos = real && this.R.capabilities.isWebGL2, sonda = real && !dos && this.faltaSonda(); this.vivo = null;
+    const dos = real && this.R.capabilities.isWebGL2 && !this.conJuntos(), sonda = real && !dos && this.faltaSonda(); this.vivo = null;
     // con piso (local-floor) la altura es la real de quien mira; si el casco no lo da, "local" (la cabeza es el origen) y la altura la pone el efecto
     (navigator as any).xr.requestSession(real ? "immersive-ar" : "immersive-vr", Object.assign({ optionalFeatures: real ? ["local-floor", "hand-tracking", "plane-detection", "mesh-detection"].concat(sonda || dos ? ["depth-sensing"] : []) : ["local-floor", "hand-tracking"] }, dos ? PIDE : sonda ? { depthSensing: { usagePreference: ["cpu-optimized", "gpu-optimized"], dataFormatPreference: ["luminance-alpha", "float32", "unsigned-short"], formatPreference: ["luminance-alpha", "float32", "unsigned-short"] } } : {})).then((s: any) => {
       if (sonda) this.sondear(s); if (dos) this.vivo = new Profundidad(this.R, s, (t) => this.avisar(t));
@@ -141,7 +141,7 @@ export class moSalidaVR {
       // r110 no suelta la sesión al terminar: sin setSession(null) sigue «presentando» y la página queda congelada en la imagen doble
       s.addEventListener("end", () => { this.tramo = null; this.sesion = null; this.manos.forEach((h) => h.z.apagar()); this.queHay = ""; this.real = false; this.ref = null; this.cuartos = null; this.crudo = null; this.guardado = null; this.repuesto = false; this.sumar(this.ultima, false); this.ultima = null; this.gatillo = -1; this.apretado = [false, false]; this.agarra = [false, false]; if (this.rig.parent) this.rig.parent.remove(this.rig); this.R.vr.enabled = false; this.R.vr.setSession(null); this.R.setRenderTarget(null); this.R.clear(); this.ofrecer(); });
       this.largos = 0; this.previo = 0; this.ritmo = 1; this.nitidez = 1; this.calculo = 0; this.parejo(s, real);
-      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); if (this.vivo) { const V = this.vivo, antes = (_t: number, f: any) => { if (this.sesion != s) return; s.requestAnimationFrame(antes); V.cuadro(f, this.ref, this.usaVivo); }; s.requestAnimationFrame(antes); } this.R.vr.setSession(s); const cada = (_t: number, f: any) => { if (this.sesion != s) return; if (this.previo && _t - this.previo > 1500 / (s.frameRate || 72)) this.largos++; if (this.previo && this.tramo) { const T = this.tramo, d = _t - this.previo; T.t += d; T.n++; T.L.push(d); T.L.sort((a: number, b: number) => b - a); T.L.length = Math.min(3, T.L.length); if (T.t > 3000) this.cierraTramo(); } if (this.previo && _t - this.previo > this.peor[0]) { const v = this.ref && f.getViewerPose(this.ref), q = v && v.transform.orientation; this.peor = [_t - this.previo, q ? Math.round(Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x)) * 57.3) : 0, (this.R.info.programs || []).length]; } if (this.previo && _t > this.previo && _t - this.previo < 500) this.ritmo += (Math.min(1, 1000 / (s.frameRate || 72) / (_t - this.previo)) - this.ritmo) * .02; this.previo = _t; try { this.leerManos(f); this.resolver(f); } catch (e) { console.error("manos:", e); return; } s.requestAnimationFrame(cada); }; s.requestAnimationFrame(cada); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
+      const seguir = (piso: boolean) => { if (this.sesion != s) return; this.piso = piso; this.R.vr.setReferenceSpaceType(piso ? "local-floor" : "local"); if (this.vivo) { const V = this.vivo, antes = (_t: number, f: any) => { if (this.sesion != s) return; s.requestAnimationFrame(antes); V.cuadro(f, this.ref, this.usaVivo); }; s.requestAnimationFrame(antes); } this.capa(s); const cada = (_t: number, f: any) => { if (this.sesion != s) return; if (this.previo && _t - this.previo > 1500 / (s.frameRate || 72)) this.largos++; if (this.previo && this.tramo) { const T = this.tramo, d = _t - this.previo; T.t += d; T.n++; T.L.push(d); T.L.sort((a: number, b: number) => b - a); T.L.length = Math.min(3, T.L.length); if (T.t > 3000) this.cierraTramo(); } if (this.previo && _t - this.previo > this.peor[0]) { const v = this.ref && f.getViewerPose(this.ref), q = v && v.transform.orientation; this.peor = [_t - this.previo, q ? Math.round(Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x)) * 57.3) : 0, (this.R.info.programs || []).length]; } if (this.previo && _t > this.previo && _t - this.previo < 500) this.ritmo += (Math.min(1, 1000 / (s.frameRate || 72) / (_t - this.previo)) - this.ritmo) * .02; this.previo = _t; try { this.leerManos(f); this.resolver(f); } catch (e) { console.error("manos:", e); return; } s.requestAnimationFrame(cada); }; s.requestAnimationFrame(cada); if (real) { const t0 = Date.now(), leer = (_t: number, f: any) => { if (this.sesion != s) return; try { this.leer(f, Date.now() - t0); } catch (e) { console.error("cuarto:", e); if (!this.cuartos) this.cuartos = []; } setTimeout(() => { if (this.sesion == s) s.requestAnimationFrame(leer); }, 500); }; s.requestAnimationFrame(leer); } };
       s.requestReferenceSpace("local-floor").then((e: any) => { this.ref = e; seguir(true); }, () => s.requestReferenceSpace("local").then((e: any) => { this.ref = e; seguir(false); }));
     }).catch((e: any) => { this.error = String(e && e.message || e); console.error("VR:", this.error); const n = String(e && e.name || "error"); this.avisar("no entro: " + n + " " + this.error); if (this.boton2 && this.hayCuarto) { this.boton2.disabled = false; this.boton2.style.display = ""; } this.decir("No se pudo entrar en VR (" + n + ") · reintentar", "Could not enter VR (" + n + ") · retry", true); });
   }
@@ -154,6 +154,28 @@ export class moSalidaVR {
   verPersonas(si: boolean): string {
     this.personas = si; const g = guardarPersonas(si); if (!si) return "Sin personas"; if (this.vivo) return this.vivo.sirve ? "La gente del cuarto se ve entera" : "Este casco no da la distancia en vivo";
     return g ? "Listo. Salí y volvé a abrir el bosque para que se vean" : "Este navegador no deja guardarlo";
+  }
+  /** LOS DOS OJOS JUNTOS (mo-gl2.ts). `juntos` = lo que pidió la persona; vale desde la próxima vez que se abre la página */
+  juntos = pideDosOjos();
+  verJuntos(si: boolean): string { this.juntos = si; return guardarDosOjos(si) ? "Listo. Salí y volvé a abrir el bosque para " + (si ? "probarlo" : "volver a como era") : "Este navegador no deja guardarlo"; }
+  /** ¿esta página los está dibujando juntos? */
+  conJuntos(): boolean { const R: any = this.R; return !!R && R.capabilities.isWebGL2 && !!R.extensions.get("OVR_multiview2"); }
+  /** la capa del casco suaviza los bordes y por eso no acepta que le copien una imagen hecha aparte: con los dos ojos juntos se la pide lisa, y el suavizado lo hace el lienzo de dos vistas */
+  private capa(s: any) {
+    const V = this.R.vr, W = window as any, X = W.XRWebGLLayer; if (!this.conJuntos() || !X) { V.setSession(s); return; }
+    W.XRWebGLLayer = function (a: any, g: any) { return new X(a, g, { antialias: false }); }; try { V.setSession(s); } finally { W.XRWebGLLayer = X; }
+  }
+  private suave: any = null; private avisoSuave = "";
+  /** el lienzo de dos vistas, recién puesto: bordes suaves si la placa puede (OCULUS_multiview), y borrado, que si no la luz se acumula de un cuadro al otro */
+  private lienzo(R: any, t: any) {
+    const gl = R.getContext(), q = R.properties.get(t), c = q.__webglColorTexture; if (c && c !== this.suave) {
+      this.suave = c; const x = R.extensions.get("OVR_multiview2"), m = gl.getExtension("OCULUS_multiview"), n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0); let que = "lisos";
+      if (m && m.framebufferTextureMultisampleMultiviewOVR && n > 1) {
+        const pone = (f: (a: number, b: any) => void) => { f(gl.COLOR_ATTACHMENT0, c); f(gl.DEPTH_STENCIL_ATTACHMENT, q.__webglDepthStencilTexture); }; pone((a, b) => m.framebufferTextureMultisampleMultiviewOVR(gl.FRAMEBUFFER, a, b, 0, n, 0, t.numViews)); que = "suaves " + n;
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE) { pone((a, b) => x.framebufferTextureMultiviewOVR(gl.FRAMEBUFFER, a, b, 0, 0, t.numViews)); que = "lisos, sin lugar"; }
+      }
+      que += " " + t.width + "x" + t.height; if (que != this.avisoSuave) { this.avisoSuave = que; this.avisar("juntos=" + que); }
+    } R.clear();
   }
   private faltaSonda(): boolean { try { return localStorage.getItem("moProfundidad") !== "1"; } catch (e) { return false; } }
   private sondear(s: any) {
@@ -270,7 +292,7 @@ export class moSalidaVR {
   /** cuánta resolución se usa, de .5 a 1: la baja quien dibuja si el casco no llega (bosque3d-vivero.ts). Se pide por cuadro, sin cortar la sesión · `calculo` = milisegundos de procesador por cuadro: si son pocos y no llega, frena la placa */
   nitidez = 1; calculo = 0; puedeNitidez = false; private inicio = 0;
   private resolver(f: any) {
-    const P = this.ref && f.getViewerPose ? f.getViewerPose(this.ref) : null; if (!P) return; for (const v of P.views) if (v.requestViewportScale) { this.puedeNitidez = true; v.requestViewportScale(Math.max(.5, Math.min(1, this.nitidez))); }
+    const P = this.ref && f.getViewerPose ? f.getViewerPose(this.ref) : null; if (!P) return; for (const v of P.views) if (v.requestViewportScale) { this.puedeNitidez = true; const k = Math.max(.5, Math.min(1, this.nitidez)); v.requestViewportScale(this.conJuntos() ? Math.round(k * 10) / 10 : k); /* juntos: de a escalones, que cada tamaño nuevo rehace el lienzo */ }
   }
   /** al empezar cada cuadro; `dibujar` lo cierra */
   empieza() { this.inicio = performance.now(); }
@@ -291,15 +313,18 @@ export class moSalidaVR {
 
   private pasar(escena: any, camara: any) {
     const R = this.R; R.setRenderTarget(null); if (this.real) { this.sumar(this.ultima = escena, true); R.setClearColor(0x000000, Math.max(0, Math.min(1, this.penumbra))); } else R.setClearColor(0x000000, 1); R.clear(); R.vr.enabled = true;
-    this.unaVez(R); this.ojos = true; this.previa = null; try { R.render(escena, camara); this.cuadros++; } finally { this.ojos = false; this.previa = null; R.vr.enabled = false; R.setClearColor(0x000000, 0); }
+    this.unaVez(R); this.ojos = true; this.previa = null; try { R.render(escena, camara); this.cuadros++; } finally { this.ojos = false; this.previa = null; if (this.conJuntos()) { const gl: any = R.getContext(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } R.vr.enabled = false; R.setClearColor(0x000000, 0); }
   }
   private ojos = false; private previa: any = null; private cambiado: any = null;
   /** el motor manda todos los valores de cada dibujo una vez por ojo, aunque entre un ojo y el otro sólo cambie la cámara. Cuando el segundo ojo dibuja lo mismo que recién dibujó el primero, esos valores ya están en la placa: se le da una lista vacía. Lo que se prepara distinto para cada ojo (`onBeforeRender` propio) y lo que usa las luces del motor siguen como siempre. `una_vez` false = como antes */
   una_vez = true;
   private unaVez(R: any) {
-    if (this.cambiado === R || !R.properties) return; this.cambiado = R; const o = R.renderBufferDirect, NADA: any[] = [];
+    if (this.cambiado === R || !R.properties) return; this.cambiado = R; const o = R.renderBufferDirect, NADA: any[] = [], dos = this.conJuntos(), LO = ["program", "shader", "uniformsList", "fog", "environment", "lightsStateVersion", "numClippingPlanes", "numIntersection", "needsLights", "receiveShadow"];
+    if (dos) { const st = R.setRenderTarget; R.setRenderTarget = (t: any, a: any, b: any) => { st.call(R, t, a, b); if (t && t.isWebGLMultiviewRenderTarget) this.lienzo(R, t); }; }
+    /* cada material guarda un solo programa, de una vista o de dos, y el motor no lo cambia al pasar de la pantalla al casco: se guardan los dos */
+    const variante = (m: any) => { const t = R.getRenderTarget(), v = t && t.isWebGLMultiviewRenderTarget ? t.numViews : 0, q = R.properties.get(m); if (m.needsUpdate) q.moVistas = null; const y = q.program ? q.program.numMultiviewViews || 0 : v; if (y == v) return; const G = q.moVistas || (q.moVistas = {}), a: any = {}; for (const k of LO) a[k] = q[k]; if (!m.needsUpdate) G[y] = a; const b = G[v]; if (b) for (const k of LO) q[k] = b[k]; else { if (G[y]) q.program.usedTimes++; /* compilar la otra suelta a ésta: que no la borre */ m.needsUpdate = true; } };
     R.renderBufferDirect = (c: any, f: any, g: any, m: any, ob: any, gr: any) => {
-      const p = this.previa; let q: any = null, l: any = null;
+      if (dos) variante(m); const p = this.previa; let q: any = null, l: any = null;
       if (this.ojos && this.una_vez) { if (p && p[0] === ob && p[1] === m && p[2] === gr && p[3] !== c && m.isShaderMaterial && !m.lights && !m.needsUpdate && !Object.prototype.hasOwnProperty.call(ob, "onBeforeRender")) { q = R.properties.get(m); l = q.uniformsList; if (l) q.uniformsList = NADA; } if (p) { p[0] = ob; p[1] = m; p[2] = gr; p[3] = c; } else this.previa = [ob, m, gr, c]; }
       try { o.call(R, c, f, g, m, ob, gr); } finally { if (l) q.uniformsList = l; }
     };
