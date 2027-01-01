@@ -6,13 +6,21 @@
 import { Pendientes } from "./bosque3d-pendiente";
 export const RUTA = "/my/studio/forest", SECCION = "forest.vr";
 
+/** quien dejó el Forest abierto un día entero ya no está adentro: reintentar no alcanza, hay que volver a entrar */
+const VENCIDA = "sesion vencida";
+export const vencio = (e: any) => String(e && e.message || e).indexOf(VENCIDA) >= 0;
+/** por qué no salió. Si venció la sesión, dice qué hacer y deja el enlace */
+export function explicar(mal: HTMLElement, e: any, otro: string) {
+  mal.textContent = vencio(e) ? "Tu sesión venció. Queda guardado en este aparato. " : otro; mal.style.display = ""; if (!vencio(e)) return;
+  const a = document.createElement("a"); a.href = "/web/login?redirect=" + encodeURIComponent(RUTA); a.target = "_top"; a.textContent = "Entrar de nuevo"; a.style.cssText = "display:inline-block;padding:10px 0;color:#8ff0d8;text-decoration:underline"; mal.appendChild(a);
+}
 /** ruta json de Odoo */
 export function llamar(ruta: string, params: any): Promise<any> {
   const body = JSON.stringify({ jsonrpc: "2.0", method: "call", params }), A = (window as any).AbortController, corte = A ? new A() : null, pide: any = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body }; if (corte) pide.signal = corte.signal;
   // una red que se cuelga dejaba «Enviando…» para siempre. Se espera 45 s, más lo que tarde en subir a 20 KB por segundo
   const reloj = corte ? setTimeout(() => corte.abort(), 45000 + body.length / 20) : 0, listo = () => clearTimeout(reloj as any);
   return fetch(ruta, pide).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-    .then((j) => { if (j.error) throw new Error((j.error.data && j.error.data.message) || j.error.message || "error"); if (j.result && j.result.error) throw new Error(j.result.error); return j.result; }).then((x) => { listo(); return x; }, (e) => { listo(); throw e; });
+    .then((j) => { if (j.error && (j.error.code == 100 || /session.?expired/i.test(j.error.message || ""))) throw new Error(VENCIDA); if (j.error) throw new Error((j.error.data && j.error.data.message) || j.error.message || "error"); if (j.result && j.result.error) throw new Error(j.result.error); return j.result; }).then((x) => { listo(); return x; }, (e) => { listo(); throw e; });
 }
 /** la misma carta lleva la misma clave hasta que se sabe que llegó: si se cortó la respuesta y se reintenta, el servidor la reconoce y no la duplica */
 const claves: any = {};
@@ -68,7 +76,7 @@ export class Comentar {
       t.oninput = () => { this.memo(s.id, t.value); b.disabled = !t.value.trim(); b.style.opacity = b.disabled ? ".5" : "1"; }; t.oninput(null); t.onkeydown = (e) => { if (e.key == "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!b.disabled) b.click(); } };
       f.onsubmit = (e) => { e.preventDefault(); const txt = t.value.trim(); if (!txt || b.disabled) return; b.disabled = true; b.textContent = "Enviando…"; mal.style.display = "none";
         crear({ model: s.deja[0], res_id: s.deja[1], parent_id: s.id, body: txt, url: RUTA, client_info: window.innerWidth + "\u00d7" + window.innerHeight }).then(() => { this.memo(s.id, ""); f.remove(); abre.style.display = ""; const q = document.createElement("p"); q.style.cssText = "margin:6px 0 6px 14px;overflow-wrap:anywhere;white-space:pre-line"; q.textContent = "Vos: " + txt; caja.insertBefore(q, abre); abre.focus({ preventScroll: true }); this.avisar("Respuesta enviada"); this.B.refrescar(true); },
-          (r) => { console.warn("bosque3d: no se pudo responder: " + r); b.disabled = false; b.textContent = "Responder"; mal.textContent = "No se pudo enviar. Lo que escribiste sigue acá: probá de nuevo."; mal.style.display = ""; }); };
+          (r) => { console.warn("bosque3d: no se pudo responder: " + r); b.disabled = false; b.textContent = "Responder"; explicar(mal, r, "No se pudo enviar. Lo que escribiste sigue acá: probá de nuevo."); }); };
     };
     abre.type = "button"; abre.onclick = () => { escribir(); caja.querySelector("textarea").focus({ preventScroll: true }); caja.scrollIntoView({ block: "nearest" }); }; if (this.memo(s.id)) escribir();
   }
@@ -93,7 +101,7 @@ export class Comentar {
     p.onsubmit = (e) => {
       e.preventDefault(); const txt = t.value.trim(), [a, q] = s.value.split(":").map(Number), n = s.options[s.selectedIndex].textContent; if (!txt || b.disabled) return; b.disabled = true; b.textContent = "Enviando…"; mal.style.display = "none"; const lugar = "Adentro del Forest, en pantalla";
       crear({ model: this.pag.model, res_id: this.pag.id, param: SECCION, body: txt, quote: a ? "Sobre «" + n + "» · " + lugar : lugar, url: RUTA + (a ? "?arbol=" + a + (q ? "&pieza=" + q : "") : ""), client_info: window.innerWidth + "\u00d7" + window.innerHeight, media: [] })
-        .then(() => { this.borrador = ""; if (this.forma == p) this.cerrar(); this.avisar("Comentario enviado"); this.B.refrescar(true); }, (r) => { console.warn("bosque3d: no se pudo comentar: " + r); b.disabled = false; b.textContent = "Enviar"; mal.textContent = "No se pudo enviar. Lo que escribiste sigue acá: probá de nuevo."; mal.style.display = ""; });
+        .then(() => { this.borrador = ""; if (this.forma == p) this.cerrar(); this.avisar("Comentario enviado"); this.B.refrescar(true); }, (r) => { console.warn("bosque3d: no se pudo comentar: " + r); b.disabled = false; b.textContent = "Enviar"; explicar(mal, r, "No se pudo enviar. Lo que escribiste sigue acá: probá de nuevo."); });
     };
     document.body.appendChild(p); t.focus({ preventScroll: true });
   }

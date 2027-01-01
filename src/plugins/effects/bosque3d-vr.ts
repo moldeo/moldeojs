@@ -1,4 +1,4 @@
-import { RUTA, SECCION, crear, llamar, pagina } from "./bosque3d-comentar";
+import { RUTA, SECCION, crear, llamar, pagina, vencio } from "./bosque3d-comentar";
 import * as THREE from "three";
 import { deRotulo, rotulo } from "./bosque3d-rotulo";
 import { Vistas } from "./bosque3d-vistas";
@@ -430,7 +430,7 @@ export class BosqueVR {
   private enviar(c: any) {
     c.envia = true; c.error = ""; if (!c.video) this.pintarFoto(c); const pend = this.B.comentar.pend;
     this.resguardar(c).then((q) => crear(q)).then(() => { pend.borrar(c.guarda); if (this.com == c) this.cerrarComentario(); this.decir("Comentario enviado", 3500); this.B.refrescar(true); },
-      (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; if (this.com != c) pend.mostrar(); });
+      (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : vencio(e) ? "Sesión vencida: queda guardado" : "No se pudo enviar"; if (this.com != c) pend.mostrar(); });
   }
   /** se sale del modo VR con algo sin enviar: no se pierde, la página lo ofrece */
   private salvar() {
