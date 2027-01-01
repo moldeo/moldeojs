@@ -38,7 +38,9 @@ export class Vivero {
     const k = (this.calidad - .35) / .65, a = 6 + 8 * k, b = 14 + 8 * k, c = 20 + 8 * k, v = m.fino === undefined ? -1 : m.fino; m.fino = l < a + (v == 0 ? 1 : 0) ? 0 : l < b + (v == 0 || v == 1 ? 1 : 0) ? 1 : l < c + (v >= 0 && v < 3 ? 1 : 0) ? 2 : 3; return m.fino;
   }
   constructor(private escena: any) {}
-  especies(): any { const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; return R; }
+  /** quiénes son las especies. Se arma una vez por cuadro (`turno` lo sube el bosque al empezar a dibujar): se preguntaba unas 28 veces, y cada una leía un ajuste por hijo. Es de sólo lectura */
+  turno = 0; private sonT = -1; private son: any = null;
+  especies(): any { if (this.son && this.sonT == this.turno) return this.son; const H = this.escena.hijos, R: any = {}; for (const n of Object.keys(H)) if (n != "nube" && H[n].esEspecie && H[n].esEspecie()) R[n] = H[n]; this.sonT = this.turno; return this.son = R; }
   /** cambia cuando nace una especie o termina de crecer un individuo: ahí se rehace el bosque, una vez */
   firma(): string { const E = this.especies(); if (!this.quieto()) return "creciendo"; return Object.keys(E).map((n) => n + E[n].version()).join(); }
   /** cuántas partículas del proyecto todavía no leyeron su .cfg: cada especie llega por separado, y sin esperarlas el bosque se creía completo. `espera` se apaga al entrar: una que nunca llega no traba nada */

@@ -567,7 +567,7 @@ export class moEffectBosque3d extends MO.moEffect {
 
   // ---------------------------------------------------------------- dibujo
   Draw(p_tempo: MO.moTempo, p_parentstate: MO.moEffectState = null): void {
-    this.BeginDraw(p_tempo, p_parentstate);
+    this.BeginDraw(p_tempo, p_parentstate); if (this.viv) this.viv.turno++;
     if (this.RM == undefined) { this.EndDraw(); return; }
     if (this.viva && this.viva.abierta) try { const o = this.viva.f.contentWindow.moSalidaBosque; if (o && o.ritmo != 60) o.ritmo = 60; } catch (e) {}   // si se abrió antes de cargar, recién ahora se le puede pedir el ritmo pleno
     if (this.viva && this.viva.abierta && performance.now() > this.viva.t) { this.lastT = 0; this.EndDraw(); return; }   // la obra ya tapa todo: el bosque descansa
