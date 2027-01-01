@@ -19,16 +19,16 @@ import * as THREE from "three"; import { leerCodigo, PERCIBE, HACE, REGLAS, CX, 
  * VESTIDOS, los de Acousmatic Flow (marzo de 2020): 0 gota · 1 gota larga · 2 pelo · 3 escama · 4 tela (la grilla entera; donde los vecinos se alejan demasiado, se rompe).
  *                 La familia es la del árbol del plugin original: la madre de cada uno sale de su número (se le quita el bit más alto). Al nacer copia el código de ella; con `muta`, un poco cambiado.
  */
-const QUAD_VS = `void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-const AZAR = `vec3 azar(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }`;
-const PERCIBE_G = PERCIBE.concat("rumbo"), HACE_G = HACE.concat("separar", "alinear", "deambular", "apurar", "seguir", "enlazar"), COD = `vec2(${CX}.0, ${CY}.0)`;
+export const QUAD_VS = `void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+export const AZAR = `vec3 azar(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }`;
+export const PERCIBE_G = PERCIBE.concat("rumbo"), HACE_G = HACE.concat("separar", "alinear", "deambular", "apurar", "seguir", "enlazar"), COD = `vec2(${CX}.0, ${CY}.0)`;
 /** lee su código: suma lo que cada regla que se cumple le agrega a cada cosa. fa = separar, alinear, juntar, deambular · fb = seguir, apurar, enlazar */
-const CODIGO = `uniform sampler2D tCod; uniform float uCodigo; vec4 fa; vec3 fb; float vecinas, rumbo, edad; float percibo(float q) { return q < 0.5 ? 1.0 : q < 1.5 ? edad : q < 2.5 ? vecinas : q > 9.5 ? rumbo : 0.0; }
+export const CODIGO = `uniform sampler2D tCod; uniform float uCodigo; vec4 fa; vec3 fb; float vecinas, rumbo, edad; float percibo(float q) { return q < 0.5 ? 1.0 : q < 1.5 ? edad : q < 2.5 ? vecinas : q > 9.5 ? rumbo : 0.0; }
 void leo(vec2 yo) { fa = vec4(0.0); fb = vec3(0.0); if (uCodigo < 0.5) return; vec2 o = yo * ${COD} + 0.5; for (int i = 0; i < ${REGLAS}; i++) { float k = float(i) * 2.0; vec2 e = o + vec2(mod(k, ${CX}.0), floor(k / ${CX}.0)); vec4 a = texture2D(tCod, e / (uN * ${COD})); if (a.z < 0.5) continue; vec4 b = texture2D(tCod, (e + vec2(1.0, 0.0)) / (uN * ${COD}));
     if (b.x != 0.0 && (percibo(a.x) - a.y) * b.x <= 0.0) continue; float f = a.w * percibo(b.y), h = floor(a.z + 0.5); if (h == 9.0) fa.x += f; else if (h == 10.0) fa.y += f; else if (h == 5.0) fa.z += f; else if (h == 11.0) fa.w += f; else if (h == 13.0) fb.x += f; else if (h == 12.0) fb.y += f; else if (h == 2.0) fb.y -= f; else if (h == 14.0) fb.z += f; } }
 `;
 /** nacen de a generaciones: 1, 2, 4, 8… Cada una copia el código de su madre */
-const HEREDA_FS = `precision highp float; uniform sampler2D tCod, tProg; uniform float uN, uGen, uSem, uMuta; ` + AZAR + `
+export const HEREDA_FS = `precision highp float; uniform sampler2D tCod, tProg; uniform float uN, uGen, uSem, uMuta; ` + AZAR + `
 void main() { vec2 f = floor(gl_FragCoord.xy), yo = floor(f / ${COD}), e = f - yo * ${COD}; float n = yo.y * uN + yo.x; if (uGen < 0.5) { gl_FragColor = n < 0.5 ? texture2D(tProg, (e + 0.5) / ${COD}) : vec4(0.0); return; } if (n < uGen || n >= uGen * 2.0) { gl_FragColor = texture2D(tCod, gl_FragCoord.xy / (uN * ${COD})); return; }
   float m = n - uGen, my = floor((m + 0.5) / uN); vec2 o = vec2(m - my * uN, my) * ${COD} + 0.5; vec4 g = texture2D(tCod, (o + e) / (uN * ${COD}));
   if (uMuta > 0.0 && mod(e.x, 2.0) < 0.5) { float v = texture2D(tCod, (o + e + vec2(1.0, 0.0)) / (uN * ${COD})).z; vec3 h = azar(vec3(f, uSem + 211.0)); if (h.x < uMuta) g.yw *= 1.0 + (h.yz * 2.0 - 1.0) * v; } gl_FragColor = g; }`;
@@ -73,7 +73,7 @@ const TELA_VS = `uniform sampler2D tInd, tPro; uniform float uN, uCuantos, uTram
 void main() { vec4 c = texture2D(tInd, aI); vec2 v = floor(aI * uN), a = en(v + vec2(1.0, 0.0), c.xy), b = en(v - vec2(1.0, 0.0), c.xy), d = en(v + vec2(0.0, 1.0), c.xy), e = en(v - vec2(0.0, 1.0), c.xy), s = (a - b + (en(v + vec2(3.0, 0.0), a) - en(v - vec2(3.0, 0.0), b)) ) / (8.0 * uTramo), t = (d - e + (en(v + vec2(0.0, 3.0), d) - en(v - vec2(0.0, 3.0), e))) / (8.0 * uTramo); /* mirando un poco más lejos, el pliegue es parejo */
   float l = max(max(length(a - c.xy), length(b - c.xy)), max(length(d - c.xy), length(e - c.xy))) / uTramo; vG = 0.8 + 0.2 * cos(c.z - 0.9); vT = vec4(min(1.0, length(s)), min(1.0, length(t)), (s.x * t.y - s.y * t.x), l); vC = mix(uCol, 0.55 + 0.45 * cos(c.z + vec3(0.0, 2.1, 4.2)), uVeRumbo); vC = mix(vC, mix(vec3(1.0, 0.62, 0.12), vec3(0.16, 0.5, 1.0), texture2D(tPro, aI).y), uVeCaracter); gl_Position = projectionMatrix * modelViewMatrix * vec4(c.xy + vec2(cos(c.z), sin(c.z)) * c.w * uResto, 0.0, 1.0); }`;
 const TELA_FS = `precision highp float; uniform float uAlpha; varying vec3 vC; varying vec4 vT; varying float vG; void main() { if (vT.w > 6.0) discard; float k = clamp(vT.x * vT.y, 0.0, 1.0); vec3 c = vC * (0.22 + 0.7 * k) * vG + vec3(0.3) * pow(k, 6.0) * pow(vG, 3.0); gl_FragColor = vec4(c * (vT.z < 0.0 ? 0.55 : 1.0), uAlpha); }`;
-const POR_SEG = 30;
+export const POR_SEG = 30;
 
 export class Bandada {
   /** segundos que lleva */ t = 0; paso = 0; N = 0; Scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(40, 1, 1, 4000); giro = new THREE.Group(); mundo = new THREE.Vector2(96, 54);

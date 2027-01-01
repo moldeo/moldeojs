@@ -74,6 +74,22 @@
                 <D type="NUM">0</D>
                 <D type="TXT">Y</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">pajaros</D>
+                <D type="TXT">pajaros</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">U</D>
+            </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">abejas</D>
+                <D type="TXT">abejas</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">I</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />
