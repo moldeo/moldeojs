@@ -51,7 +51,7 @@ const LADO = 50, HONDO = 90;
 export class Sombra {
   /** los uniformes que comparte todo el que recibe */
   U: any = { uSombra: { value: 0 }, uSomLuna: { value: 0 }, uSomPx: { value: 1 / 1024 }, uSomFino: { value: 1 }, uSomM: { value: new THREE.Matrix4() }, tSombra: { value: null }, uNubS: { value: 0 }, uNubH: { value: 40 }, uNubK: { value: 0 }, uNubL: { value: new THREE.Vector2() }, tNubA: { value: null }, tNubB: { value: null } };
-  private rt: any = null; private lado = 0; private E = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-LADO / 2, LADO / 2, LADO / 2, -LADO / 2, 0, HONDO); private G = new Map<any, any>(); private vez = 0; hechos = 0; private L = new THREE.Vector3(); private era = -1;
+  private sin: boolean = null; private rt: any = null; private lado = 0; private E = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-LADO / 2, LADO / 2, LADO / 2, -LADO / 2, 0, HONDO); private G = new Map<any, any>(); private vez = 0; hechos = 0; private L = new THREE.Vector3(); private era = -1;
   private armar(n: number) {
     if (this.lado == n) return; this.lado = n; if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); } const d = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); d.minFilter = d.magFilter = THREE.NearestFilter;
     this.rt = new THREE.WebGLRenderTarget(n, n, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, stencilBuffer: false, depthTexture: d } as any); this.U.tSombra.value = d; this.U.uSomPx.value = 1 / n; this.vez = 0;
@@ -73,6 +73,7 @@ export class Sombra {
   /** cada cuadro, antes de dibujar. `M` = las plantas del vivero · `cuanto` = `sombras` · `cada` = cada cuántos cuadros se rehace · `fino` = nueve lecturas por punto y todas las hojas; si no (casco), cuatro, y en el mapa la mitad de las hojas, más grandes */
   cuadro(R: any, M: any[], cam: any, e: any, cuanto: number, n: number, cada: number, fino = true) {
     this.U.uSomFino.value = fino ? 1 : 0;
+    if (this.sin === null) this.sin = !(R.capabilities.isWebGL2 || R.extensions.get("WEBGL_depth_texture")); if (this.sin) cuanto = 0; // hay Safari que no sabe guardar la distancia: ahí el bosque va sin sombra, en vez de todo oscuro y con errores
     const s = e.sol.col.value, l = e.luna.col.value, luna = l.r > s.r, L = (luna ? e.luna : e.sol).dir.value, U = this.U, k = Math.max(0, Math.min(1, cuanto)) * Math.max(0, Math.min(1, (L.y - .05) / .12));
     if (k < .004) { U.uSombra.value = 0; this.era = -1; if (cuanto <= 0 && this.rt) { this.limpiar(new Set()); this.rt.depthTexture.dispose(); this.rt.dispose(); this.rt = null; this.lado = 0; U.tSombra.value = null; } return; }
     this.armar(n); U.uSombra.value = k; if (this.era != +luna) { this.era = +luna; this.vez = 0; } if (this.vez++ % Math.max(1, cada)) return; U.uSomLuna.value = luna ? 1 : 0;
