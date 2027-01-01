@@ -163,7 +163,14 @@ export class moSalidaVR {
   /** la capa del casco suaviza los bordes y por eso no acepta que le copien una imagen hecha aparte: con los dos ojos juntos se la pide lisa, y el suavizado lo hace el lienzo de dos vistas */
   private capa(s: any) {
     const V = this.R.vr, W = window as any, X = W.XRWebGLLayer; if (!this.conJuntos() || !X) { V.setSession(s); return; }
-    W.XRWebGLLayer = function (a: any, g: any) { return new X(a, g, { antialias: false }); }; try { V.setSession(s); } finally { W.XRWebGLLayer = X; }
+    W.XRWebGLLayer = function (a: any, g: any) { return new X(a, g, { antialias: false }); }; try { V.setSession(s); } finally { W.XRWebGLLayer = X; } this.revisa = 6; this.suave = null;
+  }
+  /** RED DE SEGURIDAD: si la placa no acepta el lienzo o la copia, el casco queda a oscuras y no hay cómo tocar un botón. Se pregunta en los primeros cuadros de cada entrada; si hubo error, se apaga solo, se sale y se vuelve a abrir la página como siempre */
+  private revisa = 0;
+  private revisar(R: any, antes: boolean) {
+    const gl = R.getContext(); if (antes) { for (let i = 0; i < 8 && gl.getError(); i++); return; }
+    const e = gl.getError(); this.revisa--; if (e != gl.INVALID_OPERATION && e != gl.INVALID_FRAMEBUFFER_OPERATION) return; this.revisa = 0; this.juntos = false; guardarDosOjos(false); this.avisar("juntos=fallo " + e);
+    const s = this.sesion, va = () => { if (/[?&]dos_ojos=1(&|$)/.test(window.location.search)) return; window.location.reload(); }; if (s) { s.addEventListener("end", () => setTimeout(va, 1500)); s.end().catch(() => 0); }
   }
   private suave: any = null; private avisoSuave = "";
   /** el lienzo de dos vistas, recién puesto: bordes suaves si la placa puede (OCULUS_multiview), y borrado, que si no la luz se acumula de un cuadro al otro */
@@ -313,7 +320,7 @@ export class moSalidaVR {
 
   private pasar(escena: any, camara: any) {
     const R = this.R; R.setRenderTarget(null); if (this.real) { this.sumar(this.ultima = escena, true); R.setClearColor(0x000000, Math.max(0, Math.min(1, this.penumbra))); } else R.setClearColor(0x000000, 1); R.clear(); R.vr.enabled = true;
-    this.unaVez(R); this.ojos = true; this.previa = null; try { R.render(escena, camara); this.cuadros++; } finally { this.ojos = false; this.previa = null; if (this.conJuntos()) { const gl: any = R.getContext(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } R.vr.enabled = false; R.setClearColor(0x000000, 0); }
+    this.unaVez(R); const red = this.revisa > 0; if (red) this.revisar(R, true); this.ojos = true; this.previa = null; try { R.render(escena, camara); this.cuadros++; } finally { this.ojos = false; this.previa = null; if (this.conJuntos()) { const gl: any = R.getContext(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); if (red) this.revisar(R, false); } R.vr.enabled = false; R.setClearColor(0x000000, 0); }
   }
   private ojos = false; private previa: any = null; private cambiado: any = null;
   /** el motor manda todos los valores de cada dibujo una vez por ojo, aunque entre un ojo y el otro sólo cambie la cámara. Cuando el segundo ojo dibuja lo mismo que recién dibujó el primero, esos valores ya están en la placa: se le da una lista vacía. Lo que se prepara distinto para cada ojo (`onBeforeRender` propio) y lo que usa las luces del motor siguen como siempre. `una_vez` false = como antes */
