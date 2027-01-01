@@ -114,6 +114,14 @@
                 <D type="NUM">0</D>
                 <D type="TXT">A</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">generaciones</D>
+                <D type="TXT">generaciones</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">S</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />
