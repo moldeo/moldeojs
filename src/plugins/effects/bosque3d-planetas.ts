@@ -86,6 +86,8 @@ void main() {
   vec3 X = normalize(cross(uD, vec3(modelMatrix[0][1], modelMatrix[1][1], modelMatrix[2][1])) + vec3(1e-5, 0.0, 0.0)), Y = cross(X, uD), d = normalize(uD + X * position.x * uAlto * uAncho + Y * (position.y * uAlto - uBaja)), mira = -vec3(modelViewMatrix[0][2], modelViewMatrix[1][2], modelViewMatrix[2][2]);
   u = uv; ve = max(uSi, smoothstep(0.975, 0.993, dot(mira, uD))) * max(uEsp, smoothstep(-0.01, 0.02, uD.y)); vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * d * 100.0, 1.0); gl_Position = vec4(q.xy, q.w * 0.99997, q.w);
 }`;
+/** `D` queda fuera de lo que puede verse mirando hacia `f`, contando su tamaño `k` (tangente). Con margen: la vista de un casco llega a unos 65° en la esquina */
+export const fueraDeVista = (D: any, f: any, k: number) => D.dot(f) / Math.max(1e-6, D.length()) < Math.cos(Math.min(3.1, 1.31 + Math.atan(k)));
 /** el nombre de lo que se está mirando, justo debajo (FCA #194: «no sé qué planetas están viendo») */
 export class Nombre {
   malla: any; private U: any = { uEsp: ESPACIO, uSi: { value: 0 }, uD: { value: new THREE.Vector3(0, -1, 0) }, uAlto: { value: .016 }, uAncho: { value: 1 }, uBaja: { value: .06 }, uVer: { value: 1 }, m: { value: null } }; private dice = "";
@@ -93,6 +95,8 @@ export class Nombre {
     this.malla = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: NOMBRE_VS, fragmentShader: "precision highp float;uniform sampler2D m;uniform float uVer;varying vec2 u;varying float ve;void main(){vec4 c=texture2D(m,u);gl_FragColor=vec4(c.rgb,c.a*ve*uVer);}", uniforms: this.U, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide }));
     this.malla.frustumCulled = false; this.malla.renderOrder = -58; this.malla.visible = false; this.malla.name = "nombre";
   }
+  /** el sombreador lo apaga a más de 13° de donde se mira (0,975): ahí no se dibuja */
+  saltear(f: any) { if (this.malla.visible && this.U.uSi.value <= .001 && this.U.uD.value.dot(f) / Math.max(1e-6, this.U.uD.value.length()) < .95) this.malla.visible = false; }
   /** `siempre` = cuánto se lee aunque no se lo mire de frente */
   poner(texto: string, dir: number[], baja: number, ver: number, siempre = 0) {
     this.U.uSi.value = siempre;
@@ -119,6 +123,8 @@ export class Planetas {
     let uno = false; for (const o of this.L) { const U = o.U; o.m.visible = fuerza > .001 && !!o.dir && (o.dir[1] > -.5 || ESPACIO.value > .001); if (fuerza <= .001) continue;   /* en el espacio no hay horizonte: se ven todos (FCA #226) */ if (!U.tDibujo.value) { if (uno) { o.m.visible = false; continue; } uno = true; U.tDibujo.value = dibujar(o.q, o.q.tam < .7 ? 256 : 512); }   // un dibujo por cuadro: sin tirón
       if (!o.m.visible) continue; U.uFuerza.value = fuerza * (1 - real * (1 - lupa.punto(o.n))); U.uTam.value = Math.tan(Math.max(2, Math.min(45, tam)) * G) * o.q.tam * lupa.crece(o.n); U.uReal.value = real; U.uDia.value = dia; }
   }
+  /** no se manda a la placa el que queda a la espalda o entero bajo el horizonte. `f` = hacia dónde se mira, en el cielo */
+  saltear(f: any) { for (const o of this.L) if (o.m.visible) { const D = o.U.uD.value, k = o.U.uTam.value * 1.8; if (fueraDeVista(D, f, k) || ESPACIO.value < .001 && D.y + k < -.03) o.m.visible = false; } }
   /** el que está conectado con otro se enciende aunque no se lo mire (bosque3d-espiral.ts) */
   unir(k: (n: string) => number) { for (const o of this.L) o.U.uUne.value = k(o.n); }
   estado() { return this.L.map((o) => ({ n: o.n, t: o.q.t, dir: o.dir, visible: o.m.visible, junto: o.junto, baja: o.U.uTam.value * o.q.cuerpo * (o.q.anillo ? 1.5 : 1) })); }

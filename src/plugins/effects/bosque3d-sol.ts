@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { texturaRuido } from "./particlesfractalgpu";
-import { ESPACIO, PLANETAS } from "./bosque3d-planetas";
+import { ESPACIO, PLANETAS, fueraDeVista } from "./bosque3d-planetas";
 /**
  * EL SOL DEL MODO FLUJO (FCA 28-dic-2026, #227: «el símbolo del sol en la astrología, que es un círculo con un punto en el centro… que por lo menos se vean las líneas del sol… influenciado por el campo magnético de todos los planetas»).
  * Un círculo, un punto, la corona y las líneas de su campo. Las líneas se dibujan UNA vez en una textura (las de un imán); el shader las estira hacia donde está cada planeta y las tiñe con su color: del lado donde hay más planetas, el campo se abre más.
@@ -44,6 +44,7 @@ export class Sol {
     const U = this.U, D = U.uD.value.fromArray(sol).normalize(), A = U.uA.value.fromArray(sigue); A.addScaledVector(D, -A.dot(D)).normalize(); const B = U.uB.value.crossVectors(D, A).normalize(), v = new THREE.Vector3(), n = Object.keys(PLANETAS);
     this.hacia = P.map((p, i) => { const q = PLANETAS[n[i]]; v.fromArray(p[0]); const x = v.dot(A), y = v.dot(B), l = Math.max(1e-5, Math.hypot(x, y)), k = 1.5 * q.tam * (.3 + .7 * q.campo) / Math.sqrt(p[1]); U.uHacia.value[i].set(x / l, y / l, k); return [x / l, y / l, k]; });
   }
+  saltear(f: any) { if (this.malla.visible && fueraDeVista(this.U.uD.value, f, this.U.uTam.value * 1.8)) this.malla.visible = false; }
   cuadro(fuerza: number, radio: number) { this.malla.visible = fuerza > .001; if (!this.malla.visible) return; if (!this.U.tLineas.value) this.U.tLineas.value = lineas(); this.U.uFuerza.value = fuerza; this.U.uTam.value = radio * SIMBOLO / R; }
 }
 /** LAS ESTRELLAS: UNA SOLA CÚPULA, EN EL INFINITO (FCA 28-dic-2026, #228: «desaparece un campo de estrellas y aparece otro… como si yo lo atravesara»). Antes el bosque tenía la suya a 90 m y el planeta otra. No se acercan ni se alejan; giran con el cielo, y los planetas se corren delante de ellas. */

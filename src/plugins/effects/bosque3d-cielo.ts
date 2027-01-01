@@ -82,6 +82,12 @@ export class Cielo {
   get uniformes(): any { return this.U; }
   /** cuánto se salió del aire, de 0 a 1 (bosque3d-aguila.ts) */
   set espacio(e: number) { this.U.uEsp.value = e; }
+  /** MENOS DIBUJOS: lo del cielo que no puede verse desde acá no se manda a la placa; los nombres, sólo cerca de donde se mira. `modo` = con o sin casco: al cambiar, tres segundos con todo, para que lo que se compila al entrar se compile al entrar */
+  saltear(cam: any, modo: any, now: number) {
+    if (modo !== this.modo) { this.modo = modo; this.desdeModo = now; } if (!this.malla.visible || now - this.desdeModo < 3000) return; const f = this.haciaF.set(0, 0, -1).applyQuaternion(cam.quaternion).applyQuaternion(this.giroF.copy(this.malla.quaternion).inverse());
+    for (const n of this.nombres) n.saltear(f); this.planetas.saltear(f); this.sol.saltear(f);
+  }
+  private modo: any = null; private desdeModo = 0; private haciaF = new THREE.Vector3(); private giroF = new THREE.Quaternion();
   /** cada cuadro. `E` = entorno de la escena: de acá sale la luz del terreno */
   /** el momento que se muestra, y de la eclíptica a la dirección en el bosque (bosque3d-transito.ts) */
   ms = 0; aca: (lon: number, lat: number) => number[] = null;
