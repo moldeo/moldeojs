@@ -105,6 +105,8 @@ export class Comentar {
     };
     document.body.appendChild(p); t.focus({ preventScroll: true });
   }
-  private avisar(t: string) { clearTimeout(this.timbre); let e = document.getElementById("bosque3d-dicho"); if (!e) { e = document.createElement("div"); e.id = "bosque3d-dicho"; e.setAttribute("role", "status"); e.style.cssText = "position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:52;padding:12px 18px;border-radius:12px;background:#e8f7c8;color:#10200a;font:500 14px/1.3 system-ui,sans-serif"; document.body.appendChild(e); } e.textContent = t; this.timbre = setTimeout(() => e.remove(), 3500); }
+  private avisar(t: string) { clearTimeout(this.timbre); let e = document.getElementById("bosque3d-dicho"); if (!e) { e = document.createElement("div"); e.id = "bosque3d-dicho"; e.setAttribute("role", "status"); e.style.cssText = "position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:52;padding:12px 18px;border-radius:12px;background:#e8f7c8;color:#10200a;font:500 14px/1.3 system-ui,sans-serif"; document.body.appendChild(e); } e.textContent = t;
+    let y = 16; [].forEach.call(document.querySelectorAll(".mo-vr,.mo-vr-cuarto"), (b: HTMLElement) => { const r = b.getBoundingClientRect(); if (r.height && r.top < 140) y = Math.max(y, r.bottom + 10); }); e.style.top = y + "px"; // en el navegador del casco, debajo de «Entrar en VR»: esos botones van por encima y lo tapaban
+    this.timbre = setTimeout(() => e.remove(), 3500); }
   cerrar() { if (this.forma) { this.forma.remove(); this.forma = null; } }
 }
