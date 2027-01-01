@@ -1,3 +1,4 @@
+import { Teclas } from "../mo-teclas";
 import { BrowserModule } from '@angular/platform-browser';
 import { moCacheBust } from "../mo-cache-bust";
 import {
@@ -1041,6 +1042,7 @@ export class MoldeojsInterfaceComponent implements OnInit {
         if (e.key == "y" || e.shiftKey) this.doRedo(); else this.doUndo();
       });
     }
+    if (!(this as any).teclas) (this as any).teclas = new Teclas(() => this.m_Console, () => this.moEditDisplay);
     let cName : any = this.m_Console.GetConfigName();
     let cFile : moFile = new moFile(cName);
     if (!this.projectRenamed) this.moFileName = cFile.GetFileName();

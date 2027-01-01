@@ -123,6 +123,7 @@
                 <D type="NUM">0</D>
             </VAL>
         </PARAM>
+        <PARAM name="teclas" type="NUM"><VAL><D type="NUM">1</D></VAL></PARAM>
         <PARAM name="fulldebug" type="NUM">
             <VAL>
                 <D type="NUM">0</D>
