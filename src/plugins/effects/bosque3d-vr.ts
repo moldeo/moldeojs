@@ -1,4 +1,4 @@
-import { RUTA, SECCION, llamar, pagina } from "./bosque3d-comentar";
+import { RUTA, SECCION, crear, llamar, pagina } from "./bosque3d-comentar";
 import * as THREE from "three";
 import { deRotulo, rotulo } from "./bosque3d-rotulo";
 import { Vistas } from "./bosque3d-vistas";
@@ -421,7 +421,7 @@ export class BosqueVR {
     }
   }
   /** lo que viaja al servidor */
-  private carta(c: any, media: any[]): any { return { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.anclado ? "Sobre «" + c.cual + "» · " + c.lugar : c.lugar, url: RUTA + (c.anclado ? "?arbol=" + c.en.arbol + (c.en.pieza ? "&pieza=" + c.en.pieza : "") : ""), client_info: FW + "\u00d7" + FH, media: media.filter((x) => x) }; }
+  private carta(c: any, media: any[]): any { return { model: this.pagina.model, res_id: this.pagina.id, param: SECCION, body: "", quote: c.anclado ? "Sobre «" + c.cual + "» · " + c.lugar : c.lugar, url: RUTA + (c.anclado ? "?arbol=" + c.en.arbol + (c.en.pieza ? "&pieza=" + c.en.pieza : "") : ""), client_info: FW + "\u00d7" + FH, client_key: c.guarda + "-" + (c.trazos || []).reduce((n: number, L: any[]) => n + L.length, 0), media: media.filter((x) => x) }; }
   /** queda guardado en el casco hasta que se envía o se descarta (bosque3d-pendiente.ts) */
   private resguardar(c: any): Promise<any> {
     c.guarda = c.guarda || this.B.comentar.pend.nuevo(); const foto = c.video ? null : { kind: "capture", data: c.t.toDataURL("image/jpeg", .88) }; c.audio = c.audio || c.voz.datos();
@@ -429,7 +429,7 @@ export class BosqueVR {
   }
   private enviar(c: any) {
     c.envia = true; c.error = ""; if (!c.video) this.pintarFoto(c); const pend = this.B.comentar.pend;
-    this.resguardar(c).then((q) => llamar("/moldeo/editable/comment/create", q)).then(() => { pend.borrar(c.guarda); if (this.com == c) this.cerrarComentario(); this.decir("Comentario enviado", 3500); this.B.refrescar(true); },
+    this.resguardar(c).then((q) => crear(q)).then(() => { pend.borrar(c.guarda); if (this.com == c) this.cerrarComentario(); this.decir("Comentario enviado", 3500); this.B.refrescar(true); },
       (e: any) => { console.error("bosque VR:", e); c.envia = false; c.error = /pesado/.test("" + e) ? "Es muy pesado: grabá uno más corto" : "No se pudo enviar"; if (this.com != c) pend.mostrar(); });
   }
   /** se sale del modo VR con algo sin enviar: no se pierde, la página lo ofrece */

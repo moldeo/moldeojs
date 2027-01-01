@@ -8,9 +8,17 @@ export const RUTA = "/my/studio/forest", SECCION = "forest.vr";
 
 /** ruta json de Odoo */
 export function llamar(ruta: string, params: any): Promise<any> {
-  return fetch(ruta, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", method: "call", params }) })
-    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-    .then((j) => { if (j.error) throw new Error((j.error.data && j.error.data.message) || j.error.message || "error"); if (j.result && j.result.error) throw new Error(j.result.error); return j.result; });
+  const body = JSON.stringify({ jsonrpc: "2.0", method: "call", params }), A = (window as any).AbortController, corte = A ? new A() : null, pide: any = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body }; if (corte) pide.signal = corte.signal;
+  // una red que se cuelga dejaba «Enviando…» para siempre. Se espera 45 s, más lo que tarde en subir a 20 KB por segundo
+  const reloj = corte ? setTimeout(() => corte.abort(), 45000 + body.length / 20) : 0, listo = () => clearTimeout(reloj as any);
+  return fetch(ruta, pide).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then((j) => { if (j.error) throw new Error((j.error.data && j.error.data.message) || j.error.message || "error"); if (j.result && j.result.error) throw new Error(j.result.error); return j.result; }).then((x) => { listo(); return x; }, (e) => { listo(); throw e; });
+}
+/** la misma carta lleva la misma clave hasta que se sabe que llegó: si se cortó la respuesta y se reintenta, el servidor la reconoce y no la duplica */
+const claves: any = {};
+export function crear(params: any): Promise<any> {
+  const q = params.client_key ? "" : JSON.stringify([params.model, params.res_id, params.parent_id, params.quote, params.body]); if (q) params.client_key = claves[q] = claves[q] || Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+  return llamar("/moldeo/editable/comment/create", params).then((r) => { if (q) delete claves[q]; return r; });
 }
 /** ¿el servidor deja comentar a esta persona? null = no. Se pregunta una vez, para la pantalla y para el casco */
 let permiso: Promise<any> = null;
@@ -52,7 +60,7 @@ export class Comentar {
       const mal = nuevo("p", "margin:0 0 8px;color:#ffb3a4;display:none", "", f); mal.setAttribute("role", "alert"); const b: HTMLButtonElement = nuevo("button", "min-height:44px;border:0;border-radius:22px;padding:10px 22px;background:#e8f7c8;color:#10200a;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer", "Responder", f); b.type = "submit";
       t.oninput = () => { this.aMedias[s.id] = t.value; b.disabled = !t.value.trim(); b.style.opacity = b.disabled ? ".5" : "1"; }; t.oninput(null); t.onkeydown = (e) => { if (e.key == "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!b.disabled) b.click(); } };
       f.onsubmit = (e) => { e.preventDefault(); const txt = t.value.trim(); if (!txt || b.disabled) return; b.disabled = true; b.textContent = "Enviando…"; mal.style.display = "none";
-        llamar("/moldeo/editable/comment/create", { model: s.deja[0], res_id: s.deja[1], parent_id: s.id, body: txt, url: RUTA, client_info: window.innerWidth + "\u00d7" + window.innerHeight }).then(() => { delete this.aMedias[s.id]; f.remove(); abre.style.display = ""; const q = document.createElement("p"); q.style.cssText = "margin:6px 0 6px 14px;overflow-wrap:anywhere;white-space:pre-line"; q.textContent = "Vos: " + txt; caja.insertBefore(q, abre); abre.focus({ preventScroll: true }); this.avisar("Respuesta enviada"); this.B.refrescar(true); },
+        crear({ model: s.deja[0], res_id: s.deja[1], parent_id: s.id, body: txt, url: RUTA, client_info: window.innerWidth + "\u00d7" + window.innerHeight }).then(() => { delete this.aMedias[s.id]; f.remove(); abre.style.display = ""; const q = document.createElement("p"); q.style.cssText = "margin:6px 0 6px 14px;overflow-wrap:anywhere;white-space:pre-line"; q.textContent = "Vos: " + txt; caja.insertBefore(q, abre); abre.focus({ preventScroll: true }); this.avisar("Respuesta enviada"); this.B.refrescar(true); },
           (r) => { console.warn("bosque3d: no se pudo responder: " + r); b.disabled = false; b.textContent = "Responder"; mal.textContent = "No se pudo enviar. Lo que escribiste sigue acá: probá de nuevo."; mal.style.display = ""; }); };
     };
     abre.type = "button"; abre.onclick = () => { escribir(); caja.querySelector("textarea").focus({ preventScroll: true }); caja.scrollIntoView({ block: "nearest" }); }; if (this.aMedias[s.id]) escribir();
@@ -77,7 +85,7 @@ export class Comentar {
     p.onkeydown = (e) => { if (e.key == "Escape") { e.stopPropagation(); this.cerrar(); } else if (e.key == "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!b.disabled) b.click(); } };
     p.onsubmit = (e) => {
       e.preventDefault(); const txt = t.value.trim(), [a, q] = s.value.split(":").map(Number), n = s.options[s.selectedIndex].textContent; if (!txt || b.disabled) return; b.disabled = true; b.textContent = "Enviando…"; mal.style.display = "none"; const lugar = "Adentro del Forest, en pantalla";
-      llamar("/moldeo/editable/comment/create", { model: this.pag.model, res_id: this.pag.id, param: SECCION, body: txt, quote: a ? "Sobre «" + n + "» · " + lugar : lugar, url: RUTA + (a ? "?arbol=" + a + (q ? "&pieza=" + q : "") : ""), client_info: window.innerWidth + "\u00d7" + window.innerHeight, media: [] })
+      crear({ model: this.pag.model, res_id: this.pag.id, param: SECCION, body: txt, quote: a ? "Sobre «" + n + "» · " + lugar : lugar, url: RUTA + (a ? "?arbol=" + a + (q ? "&pieza=" + q : "") : ""), client_info: window.innerWidth + "\u00d7" + window.innerHeight, media: [] })
         .then(() => { this.borrador = ""; if (this.forma == p) this.cerrar(); this.avisar("Comentario enviado"); this.B.refrescar(true); }, (r) => { console.warn("bosque3d: no se pudo comentar: " + r); b.disabled = false; b.textContent = "Enviar"; mal.textContent = "No se pudo enviar. Lo que escribiste sigue acá: probá de nuevo."; mal.style.display = ""; });
     };
     document.body.appendChild(p); t.focus({ preventScroll: true });

@@ -3,7 +3,7 @@
  * Lo grabado se guarda en el propio aparato (IndexedDB) y la página lo ofrece: Enviar o Descartar. Sale de ahí sólo cuando se envió o se descartó.
  * No viaja a ningún lado hasta que la persona lo envía. `cuenta`: si en ese aparato entra otra cuenta, no se le muestra.
  */
-import { llamar } from "./bosque3d-comentar";
+import { crear } from "./bosque3d-comentar";
 const mmss = (s: number) => Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2);
 export interface Carta { id: string; cuenta: string; fecha: number; params: any; }
 
@@ -35,7 +35,7 @@ export class Pendientes {
     for (const m of [v, a]) if (m) { const e = nuevo(m == v ? "video" : "audio", "display:block;width:100%;max-height:44vh;border-radius:8px;margin:0 0 10px"); e.controls = true; e.setAttribute("playsinline", ""); e.src = m.data; }
     const mal = nuevo("p", "margin:0 0 10px;color:#ffb3a4;display:none"); mal.setAttribute("role", "alert"); const fila = nuevo("div", "display:flex;gap:10px;flex-wrap:wrap"), bt = (t: string, css: string) => { const b = nuevo("button", "min-height:48px;border-radius:24px;padding:10px 24px;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer;" + css, t, fila); b.type = "button"; return b; };
     const si = bt("Enviar", "border:0;background:#e8f7c8;color:#10200a"), no = bt("Descartar", "border:1px solid #3c5a5c;background:none;color:#d6efe9"), luego = bt("Después", "border:0;background:none;color:#a9c6c2;padding:10px 8px");
-    si.onclick = () => { si.disabled = no.disabled = true; si.textContent = "Enviando…"; mal.style.display = "none"; llamar("/moldeo/editable/comment/create", c.params).then(() => this.borrar(c.id)).then(() => { this.B.refrescar(true); this.mostrar(); }, (e) => { console.warn("bosque3d: no se pudo enviar: " + e); si.disabled = no.disabled = false; si.textContent = "Reintentar"; mal.textContent = "No se pudo enviar. Sigue guardado en este aparato."; mal.style.display = ""; }); };
+    si.onclick = () => { si.disabled = no.disabled = true; si.textContent = "Enviando…"; mal.style.display = "none"; crear(Object.assign({ client_key: c.id }, c.params)).then(() => this.borrar(c.id)).then(() => { this.B.refrescar(true); this.mostrar(); }, (e) => { console.warn("bosque3d: no se pudo enviar: " + e); si.disabled = no.disabled = false; si.textContent = "Reintentar"; mal.textContent = "No se pudo enviar. Sigue guardado en este aparato."; mal.style.display = ""; }); };
     let duda = false; no.onclick = () => { if (!duda) { duda = true; no.textContent = "¿Seguro? Se borra"; return; } this.borrar(c.id).then(() => this.mostrar()); };
     luego.onclick = () => this.sacar(); document.body.appendChild(p);
   }
