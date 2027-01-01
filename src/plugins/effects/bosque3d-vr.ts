@@ -319,7 +319,7 @@ export class BosqueVR {
     else if (id == "cancelar") this.descartar(this.com);
     else if (c.lee) { if (id == "sonar") c.lee.sonar(); else if (id == "antes" || id == "despues") c.lee.ir(c.lee.i + (id == "antes" ? -1 : 1)); }
     else if (id == "ancla") c.anclado = !c.anclado;
-    else if (id == "borrar") { c.trazos = []; c.sucio = true; }
+    else if (id == "borrar") { c.trazos = []; c.sucio = !c.video; }
     else if (id == "enviar") this.enviar(c);
   }
 
