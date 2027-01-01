@@ -98,6 +98,14 @@
                 <D type="NUM">0</D>
                 <D type="TXT">O</D>
             </VAL>
+            <VAL>
+                <D type="TXT">particlesfractal</D>
+                <D type="TXT">camino</D>
+                <D type="TXT">camino</D>
+                <D type="NUM">0</D>
+                <D type="NUM">0</D>
+                <D type="TXT">P</D>
+            </VAL>
         </PARAM>
         <PARAM name="posteffect" type="MOLDEOOBJECT" />
         <PARAM name="mastereffect" type="MOLDEOOBJECT" />
