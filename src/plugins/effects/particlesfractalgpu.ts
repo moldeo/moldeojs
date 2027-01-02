@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { SOMBRA } from "./bosque3d-sombra";
 import { MemoriaViva, marcoDe } from "./memoria-viva";
 import { aereas } from "./particlesfractal-aereas";
-import { Tejido } from "./particlesfractal-tejido"; import { Organo } from "./particlesfractal-organo"; import { Bandada } from "./particlesfractal-bandada"; import { Bandada3 } from "./particlesfractal-bandada3"; import { TextoOrgano, cualEs } from "./particlesfractal-organo-texto";
+import { Tejido } from "./particlesfractal-tejido"; import { Organo } from "./particlesfractal-organo"; import { Bandada } from "./particlesfractal-bandada"; import { Bandada3 } from "./particlesfractal-bandada3"; import { Anual } from "./particlesfractal-anual"; import { TextoOrgano, cualEs } from "./particlesfractal-organo-texto";
 import { Crianza } from "./particlesfractal-crianza";
 import { Oido } from "./oido";
 import { Gesto } from "./gesto";
@@ -1728,6 +1728,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       const cub = this.has("ajuste") && this.num("ajuste", 0) > 0.5 && this.listaAsp > 0
         ? moCubrir(P, this.listaAsp, this.num("ancla_x", 0.5), this.num("ancla_y", 0.5)) : { w: 1, h: 1 / P, dx: 0, dy: 0 };
       this.tgtW = cub.w; this.tgtAsp = cub.h; this.tgtDX = cub.dx; this.tgtDY = cub.dy; }
+    if (this.num("anual", 0) > .5) { this.porAnos(R); this.EndDraw(); return; }
     if (this.num("bandada", 0) > .5 && this.modo == "gpu") { this.bandear(R); this.EndDraw(); return; }
     if (this.num("organo", 0) > .5 && this.modo == "gpu") { this.organizar(R); this.EndDraw(); return; }
     if (this.num("tejido", 0) > .5 && this.modo == "gpu") { this.tejer(R); this.EndDraw(); return; }
@@ -1846,6 +1847,13 @@ export class moEffectParticlesFractal extends MO.moEffect {
     const L = this.texto("guion").split(";").map((x: string) => x.trim().split(/\s+/).map(Number)).filter((q: number[]) => q.length == 7 && q.every(isFinite) && q[0] > 0); if (!L.length) return null;
     const total = L.reduce((a: number, q: number[]) => a + q[0], 0); if (para || this.needReset) this.guionT = 0; else this.guionT = (this.guionT + dt) % total; let t = this.guionT, i = 0; while (i < L.length - 1 && t >= L[i][0]) t -= L[i++][0];
     const q = L[i], x = Math.min(1, t / q[0]), e = x * x * (3 - 2 * x); return { momento: q[1] + (q[2] - q[1]) * x, gira: q[3] + (q[4] - q[3]) * x, escala: q[5] + (q[6] - q[5]) * e };
+  }
+  /** un árbol que crece por años y lee su contexto (arbol-anual.ts la regla, particlesfractal-anual.ts el dibujo) */ public anual: Anual = null; /** el mismo árbol sin leer nada, al lado (`al_lado` 1) */ public anualCiego: Anual = null;
+  private porAnos(R: any) {
+    const n = (k: string, d: number) => this.num(k, d), c: any = this.m_Config.EvalColor("color"), tr = (window as any).moTransport || "play", now = performance.now(), dt = this.lastT ? Math.min(.1, (now - this.lastT) / 1000) : 1 / 60, rs = new THREE.Vector2(); this.lastT = now; this.drawT = now; R.getDrawingBufferSize(rs); if (this.P.orbita) this.bindOrbit(R); const A = this.anual || (this.anual = new Anual()), nuevo = this.needReset; this.needReset = false;
+    const q: any = { semilla: Math.round(n("semilla", 7)), media: n("clima_media", 12), amplitud: n("clima_cambia", 10), frio: Math.max(0, n("pide_frio", 50)), lee: n("lee_contexto", 1) > .5, pared: n("pared", 0) > .5, corta: Math.max(0, n("corta_punta", 0)), anos: Math.max(.1, Math.min(40, n("anos", 14))), dura: Math.max(.3, n("ano_dura", 4)), hoja: Math.max(0, n("hoja_talle", .2)), repite: n("repite", 1) > .5, maximo: Math.max(50, Math.min(30000, n("maximo", 900))), momento: tr == "stop" ? 0 : n("momento", -1), codigo: { recuerda: Math.max(0, Math.min(1, n("recuerda", .5))) }, color: [c.r, c.g, c.b], alpha: Math.max(0, Math.min(1, n("alpha", 1))), nuevo }, d = tr == "play" ? dt : 0, v = { gx: n("inclina", 0) - this.pitch, gy: n("gira", 0) + this.yaw, zoom: this.zoom * n("escala", 1), x: n("pos_x", 0) + this.panX, y: n("pos_y", 0) + this.panY }; A.cuadro(q, d); try { R.clearDepth(); } catch (e) {}
+    if (n("al_lado", 0) < .5) { if (this.anualCiego) { this.anualCiego.soltar(); this.anualCiego = null; } A.vestir(rs.x, rs.y, v); this.RM.Render(A.Scene, A.cam); return; }
+    const B = this.anualCiego || (this.anualCiego = new Anual()); if (q.momento < 0) q.momento = A.t; q.lee = !q.lee; B.cuadro(q, d); const a = A.talla(), b = B.talla(), s = (a[1] + b[1]) * .55 + .3, al = Math.max(a[0], b[0]), an = (a[1] + b[1]) * 1.05 + .3; A.vestir(rs.x, rs.y, v, -s, al, an); this.RM.Render(A.Scene, A.cam); B.vestir(rs.x, rs.y, v, s, al, an); this.RM.Render(B.Scene, B.cam);
   }
   /** un grupo que se mueve junto (particlesfractal-bandada.ts) */ public bando: Bandada | Bandada3 = null;
   private bandear(R: any) {
@@ -2066,6 +2074,7 @@ export class moEffectParticlesFractal extends MO.moEffect {
       ["titila", "0"], ["titila_vel", "1.5"], ["glow", "0"], ["tamano_rel", "0"],
       // TEJIDO (29-dic, particlesfractal-tejido.ts): 1 = una célula que se vuelve tela, tubo y animal
       ["bandada", "0"], ["cuantos", "1500"], ["espacio", "96"], ["cerca", "1.3"], ["lejos", "5"], ["separar", "1"], ["alinear", "1"], ["juntar", "0.5"], ["deambula", "0.6"], ["giro", "4"], ["lento", "2"], ["rapido", "6"], ["rumbo_x", "0"], ["rumbo_y", "0"], ["rumbo_fuerza", "0"], ["cuerpo", "1.2"], ["ve_rumbo", "0"], ["condicionamiento", "1"], ["ve_caracter", "0"], ["enlazar", "0"], ["enlace_largo", "1"], ["nace", "0"], ["vestido", "0"], ["vestido_largo", "2.5"], ["vestido_ancho", "0.5"], ["volumen", "0"], ["rumbo_z", "0"], ["horizontal", "0"], ["bate", "3"], ["sonido_late", "0"], ["rastro", "0"], ["rastro_dura", "20"], ["antena", "3"], ["ve_rastro", "1"], ["nido_x", "0"], ["nido_y", "0"], ["nido_radio", "3"], ["cuerpo_crece", "12"], ["cuerpo_varia", "0"], ["zancada", "0.8"], ["comida_rinde", "0"], ["reserva", "0"], ["cria", "0"], ["empiezan", "0"], ["comida_vuelve", "0"],   // particlesfractal-bandada.ts: un grupo que se separa, se alinea y se junta
+      ["anual", "0"], ["anos", "14"], ["ano_dura", "4"], ["clima_media", "12"], ["clima_cambia", "10"], ["pide_frio", "50"], ["lee_contexto", "1"], ["al_lado", "0"], ["recuerda", "0.5"], ["pared", "0"], ["corta_punta", "0"], ["hoja_talle", "0.2"],   // particlesfractal-anual.ts: un árbol que crece por años
       ["organo", "0"], ["elemento", "0"], ["corte", "1"], ["mezcla", "1"], ["rompe", "0"], ["aviso", "0"], ["latido", "0"], ["lamina", "1"], ["explica", "0"],   // particlesfractal-organo.ts: un órgano solo, con tierra, agua, aire y fuego adentro
       ["tejido", "0"], ["ciclos", "16"], ["maximo", "900"], ["alarga", "0.72"], ["lugar", "7"], ["pasadas", "140"], ["muta", "0"], ["junta", "21"], ["criar", "0"], ["cambio", "1"], ["ve_sustancia", "0.8"], ["momento", "-1"], ["repite", "1"], ["abre", "62"], ["brote_largo", "9"], ["brote_grueso", "1.9"], ["cae", "0.8"], ["anda", "0.32"], ["sangre", "1"], ["vaso_cuesta", "0"], ["nervio", "0.998"], ["recuerdo", "0"], ["linaje", "0"], ["apuro", "0"], ["onda", "0.16"]];
     for (const [n, v] of defs) p_configdefinition.Add(n, F, idx++, new MO.moValue(v, "FUNCTION"));

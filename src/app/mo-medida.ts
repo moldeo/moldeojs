@@ -12,6 +12,11 @@ export function medir(consola: any, R: any): Promise<any> {
     vez(3, todo); const c = vez(24, calcula), d = vez(24, todo); sale[N + "x" + k] = [+c.toFixed(2), +d.toFixed(2)]; sale.motor = L[0].modo; return respira();
   }), Promise.resolve() as Promise<any>).then(() => sale);
 }
+/** mide recién cuando los dieciséis efectos cargaron: esperar un tiempo fijo fallaba en una máquina ocupada */
+export function medirCuandoCargue(consola: () => any, R: any): Promise<any> {
+  const listos = () => { const c = consola(), m = c && c.m_EffectManager, E: any[] = m ? m.m_Effects.filter((e: any) => e && e.GetName() == "particlesfractal") : []; return E.length >= 16 && E.every((e) => e.IsInitialized()); };
+  return new Promise((ya, no) => { let n = 0; const mira = () => { if (listos()) setTimeout(() => { try { medir(consola(), R).then(ya, no); } catch (e) { no(e); } }, 500); else if (++n > 120) no(new Error("los efectos no cargaron")); else setTimeout(mira, 250); }; setTimeout(mira, 2000); });
+}
 let marco: HTMLIFrameElement = null;
 export function dejarDeMedir() { if (marco && marco.parentNode) marco.parentNode.removeChild(marco); marco = null; }
 /** en el casco, mientras se ve el cartel de entrada */
