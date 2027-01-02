@@ -5,6 +5,7 @@ import { Faust } from "./sonido-faust";
  * Se hace acá, con Web Audio: no hay archivos ni grabaciones de nadie.
  *  - VIENTO: ruido filtrado que sube y baja con la MISMA ráfaga que dobla los árboles (`viento`). HOJAS: el mismo soplo, agudo, más fuerte cerca de un árbol.
  *  - PÁJAROS: pocos y espaciados, cada uno en la copa de un árbol. El canto sale de la semilla del árbol: el mismo árbol canta siempre igual.
+ *  - GRILLOS (`sonido_grillos`): de noche, tres, cada uno al pie de un árbol. Como los de verdad, el que tiene a alguien cerca se calla. Los pájaros, de noche, casi no cantan.
  *  - ZUMBIDO: la abeja o el colibrí más cercano, muy bajo, sólo de cerca.
  *  - ARMONÍA: cada árbol es una nota; suena cuando le llega la ráfaga. No hay melodía escrita.
  *  - CUERDA (`sonido_cuerda`): la ráfaga pulsa la cuerda de cada árbol, hecha en Faust (`cuerdas.dsp`: una salida por árbol). Es la única parte que baja un archivo (unos KB).
@@ -45,6 +46,15 @@ export class Sonido {
   private lugar(cerca: number): any { const p = this.ctx.createPanner(); p.panningModel = "HRTF"; p.distanceModel = "inverse"; p.refDistance = cerca; p.rolloffFactor = .8; return p; }
   private poner(p: any, x: number, y: number, z: number) { if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); }
 
+  /** tres grillos: cada cri-cri son cuatro golpecitos de una nota muy aguda (4 a 5 kHz). Un pedacito de sonido que se repite; cada uno a su velocidad, así nunca quedan a la par */
+  grillos: any[] = [];
+  private grillar(B: any, n: number, pj: number, ya: number) {
+    const x = this.ctx, L = this.grillos; if (!L.length) { if (n * pj < .05 || !B.T.length || B.porPlantar.length) return;
+      for (let i = 0; i < 3; i++) { const R = x.sampleRate, D = [.62, .78, .54][i], f = [4350, 4080, 4720][i], b = x.createBuffer(1, Math.round(R * D), R), d = b.getChannelData(0); for (let k = 0; k < 4; k++) { const a = Math.round(R * (.02 + k * .034)), m = Math.round(R * .019); for (let j = 0; j < m; j++) { const u = j / m, w = 6.2831853 * f * (1 - .03 * u) * j / R; d[a + j] = Math.sin(3.14159 * u) * (.5 + .17 * k) * (Math.sin(w) + .12 * Math.sin(2 * w)); } }
+        const s = x.createBufferSource(), g = x.createGain(), p = this.lugar(3); s.buffer = b; s.loop = true; s.playbackRate.value = 1 - .03 * i; g.gain.value = 0; s.connect(g); g.connect(p); p.connect(this.salida); p.connect(this.v.eco); s.start(0, D * i / 3); L.push({ g, p, x: 1e9, z: 0, calla: 0 }); } }
+    const q = B.cam.position; L.forEach((a, i) => { const o = B.T[(i * 2 + 1) % (B.T.length || 1)]; if (o) { const X = o.x + Math.cos(i * 2.1) * 2.2, Z = o.z + Math.sin(i * 2.1) * 2.2; if (X != a.x || Z != a.z) { a.x = X; a.z = Z; this.poner(a.p, X, B.alto(X, Z) + .1, Z); } }
+      if (Math.hypot(q.x - a.x, q.z - a.z) < 2.5) a.calla = ya + 4; const si = ya > a.calla; a.g.gain.setTargetAtTime(si ? .05 * n * pj : 0, ya, si ? 1.2 : .05); });
+  }
   /** un canto: notas de seno con glissando. `a.canto` lo fija la semilla del árbol */
   private cantar(a: any) {
     const x = this.ctx, c = a.canto, t0 = x.currentTime + .05; let t = t0; this.cantos++;
@@ -78,7 +88,7 @@ export class Sonido {
     const c = B.cam, p = c.position, m = c.matrixWorld.elements, L = x.listener; if (L.positionX) { L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z; L.forwardX.value = -m[8]; L.forwardY.value = -m[9]; L.forwardZ.value = -m[10]; L.upX.value = m[4]; L.upY.value = m[5]; L.upZ.value = m[6]; } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(-m[8], -m[9], -m[10], m[4], m[5], m[6]); }
     // la misma ráfaga que dobla los árboles, donde está parada la persona
     const t = B.un.t.value, w = Math.max(0, Math.min(2, B.num("viento", .35))), f = (p.x * .8 + p.z * .6) * .22, s = Math.max(0, .55 + .45 * Math.sin(t * .55 - f) + .25 * Math.sin(t * 1.9 - f * 2)) / 1.25, k = Math.sqrt(w), d = Math.sqrt(Math.min.apply(null, B.T.map((o: any) => (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z)).concat([400])));
-    const pr = (n: string, de: number, a: number, b: number) => Math.max(a, Math.min(b, B.num(n, de))), tono = Math.pow(2, pr("sonido_tono", 0, -2, 2)), pj = pr("sonido_pajaros", 1, 0, 4), ar = pr("sonido_armonia", .4, 0, 1);
+    const pr = (n: string, de: number, a: number, b: number) => Math.max(a, Math.min(b, B.num(n, de))), tono = Math.pow(2, pr("sonido_tono", 0, -2, 2)), noc = B.noche || 0, pj = pr("sonido_pajaros", 1, 0, 4) * (1 - .9 * noc), ar = pr("sonido_armonia", .4, 0, 1);
     v.ge.gain.setTargetAtTime(.35 * pr("sonido_eco", 1, 0, 3), ya, .2); v.ag.gain.setTargetAtTime(ar * .16, ya, .4); v.af.frequency.setTargetAtTime((500 + 1500 * s) * tono, ya, .5);
     const cu = pr("sonido_cuerda", .5, 0, 1); v.cg.gain.setTargetAtTime(cu * 1.7, ya, .2); if (cu && !this.pideFa) { this.pideFa = 1; Faust.cargar(x, "cuerdas", true).then((F) => { this.fa = F; this.rej = x.createChannelSplitter(6); F.nodo.connect(this.rej); F.poner([.45, .75, .35]); this.enchufar(); }).catch((e: any) => console.warn("bosque sonido: sin cuerdas,", e && e.message || e)); }
     // la nota de cada árbol crece cuando le llega la ráfaga A ÉL, con su propio ritmo lento encima: la mezcla no se repite
@@ -86,6 +96,7 @@ export class Sonido {
       if (cu && this.fa && a.l < .3 && l >= .3 && ya > (a.pul || 0)) { this.fa.nota(a.nota * (this.r() < .3 ? 4 : 2), ya + .25 * this.r(), i); a.pul = ya + 1.2; this.pulsadas++; } a.l = l; }
     v.vb.frequency.setTargetAtTime(140 * tono, ya, .3); v.vg.gain.setTargetAtTime(k * (.06 + .21 * s), ya, .25); v.vf.frequency.setTargetAtTime((260 + 620 * s * k) * tono, ya, .3); v.sg.gain.setTargetAtTime(k * .7 * s * s, ya, .3); v.sf.frequency.setTargetAtTime((480 + 320 * s) * tono, ya, .5); v.hg.gain.setTargetAtTime(k * (.10 + 1.2 * s * s) / (1 + d * .22), ya, .2);
     this.anidar(B.T); if (!B.porPlantar.length) this.nido(); if (this.aves.length) { if (!this.prox) this.prox = ya + 1.5; else if (pj && ya > this.prox) { this.cantar(this.aves[Math.floor(this.r() * this.aves.length)]); this.prox = ya + (2.2 + 6.5 * this.r()) / pj; } }
+    this.grillar(B, noc, pr("sonido_grillos", 1, 0, 3), ya);
     let z: any = null, zd = 3.2; for (const a of animales) if (a.e != "mariposa") { const l = a.o.position.distanceTo(p); if (l < zd) { zd = l; z = a; } } if (z) { this.poner(v.zp, z.o.position.x, z.o.position.y, z.o.position.z); v.zo.frequency.setTargetAtTime(z.e == "abeja" ? 172 + 34 * z.ve : 78, ya, .08); } v.zg.gain.setTargetAtTime(z ? .016 * (1 - zd / 3.2) : 0, ya, .15);
   }
   /** al salir del casco */
