@@ -5,7 +5,8 @@ import * as THREE from "three";
  * Dos dibujos de la misma forma, como el terreno y los árboles: `realista` 1 = plumas macizas con la luz del cielo; 0 = las hebras de cada pluma.
  * Planea: en las curvas se inclina lo que pide su velocidad, y cada tanto aletea dos o tres veces. El ocho sigue de a poco a quien camina.
  * Más alto y en círculos grandes (FCA #223: «que vuele muchísimo más alto, lento, un poco por debajo de la nube… y en círculos grandes»). Señalarlo y gatillar es pasar al modo águila.
- * .cfg: `condor` 0 = no hay · `condor_alto` metros sobre el suelo · `condor_ancho` metros de punta a punta · `condor_ocho` 1 = en ocho, 0 = en círculo.
+ * Son tres (FCA, 2-ene-2027: «2 o 3 cóndores»), como en una térmica: el mismo centro, cada uno con su radio, su altura y su momento de aletear. Se puede ir con cualquiera: el elegido pasa a ser `B.condor`.
+ * .cfg: `condor` 0 = no hay · `condores` cuántos, de 1 a 3 · `condor_alto` metros sobre el suelo · `condor_ancho` metros de punta a punta · `condor_ocho` 1 = en ocho, 0 = en círculo.
  */
 const V = 8.5, G = 9.8, NEGRO = [.030, .030, .036], GRIS = [.075, .075, .085], BLANCO = [.50, .50, .485], CUELLO = [.95, .94, .90], PIEL = [.36, .20, .17], PICO = [.72, .66, .52];
 const VS = `uniform float uBate, uFase, uAbre; attribute float aAla; attribute vec3 aN, aC; varying vec3 n, c, w; varying float z, ala;
@@ -21,6 +22,7 @@ void main() { vec3 N = normalize(n), v = normalize(cameraPosition - w); vec3 c0 
 const FS_L = `precision highp float; uniform vec3 tinte; uniform float uReal; varying vec3 c; varying float z; void main() { gl_FragColor = vec4((c * 0.45 + vec3(0.10, 0.24, 0.27)) * (1.0 - uReal) * tinte, 1.0); }`;
 
 export class Condor {
+  /** `i` = cuál de los tres */ constructor(private i = 0) { this.th = .6 + i * 2.2; this.espera = 5 + i * 3.7; }
   malla: any = null; /** lo que lo corre quien va con él (bosque3d-sigue) */ manda: any = null; private ancho = 0; private sobre = 0; private U: any; private fase = 0; private th = .6; private bate = 0; private espera = 5; private c = new THREE.Vector3(1e9, 0, 0); private banda = 0; private y = 0; private sesgo = .3;
   /** para la prueba y para quien quiera seguirlo */ rumbo = 0; get inclina(): number { return this.banda; }
 
@@ -54,14 +56,14 @@ export class Condor {
 
   /** cada cuadro, con `B.pos` = quien mira, parado. `E` = la luz de la escena */
   cuadro(B: any, E: any, dt: number) {
-    const si = B.num("condor", 0) > .5 && !B.plantado && !!B.datos && !B.aguila.llena; if (!si) { if (this.malla) this.malla.visible = false; this.c.x = 1e9; return; }
+    const si = B.num("condor", 0) > .5 && this.i < Math.round(B.num("condores", 3)) && !B.plantado && !!B.datos && !B.aguila.llena; if (!si) { if (this.malla) this.malla.visible = false; this.c.x = 1e9; return; }
     if (!this.malla) { this.armar(E, B.un); B.Scene.add(this.malla); } this.malla.visible = true;
-    const con = B.sigue.condor, aq = Math.max(6, B.num("condor_ancho", 110)) / 2, a = this.ancho = this.ancho ? this.ancho + (aq - this.ancho) * (1 - Math.exp(-dt * .5)) : aq, Hq = Math.max(4, B.num("condor_alto", 60)), H = this.sobre = this.sobre ? this.sobre + (Hq - this.sobre) * (1 - Math.exp(-dt * .6)) : Hq, ocho = B.num("condor_ocho", 0) > .5, al = B.vuela.alza, k = 1 - Math.exp(-dt * (con ? .12 : .25)), p = con ? B.sigue.medio : B.pos;   // con alguien encima ronda el centro del bosque: si siguiera a quien lo mira, se perseguiría a sí mismo
+    const con = B.sigue.condor, aq = Math.max(6, B.num("condor_ancho", 110)) / 2 * [1, .78, 1.2][this.i], a = this.ancho = this.ancho ? this.ancho + (aq - this.ancho) * (1 - Math.exp(-dt * .5)) : aq, Hq = Math.max(4, B.num("condor_alto", 60)) * [1, 1.14, .88][this.i], H = this.sobre = this.sobre ? this.sobre + (Hq - this.sobre) * (1 - Math.exp(-dt * .6)) : Hq, ocho = B.num("condor_ocho", 0) > .5, al = B.vuela.alza, k = 1 - Math.exp(-dt * (con ? .12 : .25)), p = con ? B.sigue.medio : B.pos;   // con alguien encima ronda el centro del bosque: si siguiera a quien lo mira, se perseguiría a sí mismo
    
     if (Math.hypot(p.x - this.c.x, p.z - this.c.z) > Math.max(60, a * 3)) { this.c.set(p.x, 0, p.z); this.y = -1e9; this.sesgo = B.yaw + .35; } this.c.x += (p.x - this.c.x) * k; this.c.z += (p.z - this.c.z) * k;
     // el ocho: x = a·sen, z = a·sen·cos. Se avanza por metros, no por ángulo: la velocidad es siempre la misma
     const t = this.th, dx = a * Math.cos(t), dz = ocho ? a * Math.cos(2 * t) : -a * Math.sin(t), v = Math.hypot(dx, dz), curva = ocho ? (dx * (-2 * a * Math.sin(2 * t)) + dz * a * Math.sin(t)) / (v * v * v) : -1 / a; this.th = (t + V * dt / v) % 6.2831853;
-    const x = a * Math.sin(this.th), z = a * Math.cos(this.th) * (ocho ? Math.sin(this.th) : 1), cs = Math.cos(this.sesgo), sn = Math.sin(this.sesgo), sube = 1.1 * Math.sin(this.th * 2 + .6), junto = con ? 0 : 5 * Math.exp(-Math.pow((al - H) / 4, 2));   // si quien mira vuela a su altura, pasa por encima
+    const x = a * Math.sin(this.th), z = a * Math.cos(this.th) * (ocho ? Math.sin(this.th) : 1), cs = Math.cos(this.sesgo), sn = Math.sin(this.sesgo), sube = 1.1 * Math.sin(this.th * 2 + .6), junto = con || this.i ? 0 : 5 * Math.exp(-Math.pow((al - H) / 4, 2));   // si quien mira vuela a su altura, pasa por encima
     const piso = B.alto(this.c.x, this.c.z), y = piso + H + junto + sube, y0 = this.y; this.y = y0 < -1e8 ? y : y0 + (y - y0) * (1 - Math.exp(-dt * 1.2)); const G3 = this.malla; G3.position.set(this.c.x + x * cs + z * sn, this.y, this.c.z - x * sn + z * cs);
     const ex = dx * cs + dz * sn, ez = -dx * sn + dz * cs; this.rumbo = B.sigue.empuje(this, G3.position, Math.atan2(ex, ez), dt); const quiere = Math.max(-.85, Math.min(.85, Math.atan(V * V * curva / G))); this.banda += (quiere - this.banda) * (1 - Math.exp(-dt * 2.2));
     // aletea cada tanto; el resto, planea
