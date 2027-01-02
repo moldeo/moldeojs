@@ -14,6 +14,7 @@ export const MODO: { [e: string]: Modo } = {
   colibri: { n: "Colibrí", ve: "los tickets", mirada: 1, solo: "colibri", pone: { realista: .5 }, atras: .75, arriba: .2, baja: -.14, veloz: 2.6, alto: false },
   condor: { n: "Cóndor", ve: "los proyectos, desde arriba", mirada: 0, solo: "", pone: { realista: 1, condor_ancho: 44, condor_alto: 30 }, atras: 5, arriba: 2.4, baja: -.78, veloz: 12, alto: true, centro: true },
   estornino: { n: "Estornino", ve: "el bosque desde la bandada", mirada: 0, solo: "", pone: { realista: .8 }, atras: 2.3, arriba: .55, baja: -.3, veloz: 6, alto: true },
+  enjambre: { n: "Abeja", ve: "los comentarios, con su enjambre", mirada: 1, solo: "", pone: { realista: .25 }, atras: .8, arriba: .2, baja: -.16, veloz: 1.8, alto: false },
 };
 const PI2 = Math.PI * 2, corta = (a: number) => a - PI2 * Math.round(a / PI2), suave = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 export class Sigue {
@@ -24,7 +25,7 @@ export class Sigue {
   get condor(): boolean { return this.e == "condor" && !!this.de && !this.sale; }
   /** en el cuarto la escena no se mueve nunca, y la nave lleva los muebles: ahí no se va con nadie */
   get puede(): boolean { const B = this.B; return !B.plantado && !B.nave.va && !(B.astros && B.astros.va) && !(B.enVR && (window as any).moSalidaVR.real); }
-  private lugar(): any { return this.e == "condor" ? this.B.condor.malla && this.B.condor.malla.visible ? this.B.condor.malla.position : null : this.e == "estornino" ? this.B.bandada.hay && this.B.bandada.uno == this.de ? this.de.o.position : null : this.B.adentro.abejas.indexOf(this.de) >= 0 && this.de.o.visible ? this.de.o.position : null; }
+  private lugar(): any { return this.e == "condor" ? this.B.condor.malla && this.B.condor.malla.visible ? this.B.condor.malla.position : null : this.de.gr ? this.de.gr.hay && this.de.gr.uno == this.de ? this.de.o.position : null : this.B.adentro.abejas.indexOf(this.de) >= 0 && this.de.o.visible ? this.de.o.position : null; }
   private hacia(): number { return this.e == "condor" ? this.B.condor.rumbo : this.de.o.rotation.y; }
 
   /** el medio del bosque, entre todos sus árboles */
@@ -34,8 +35,8 @@ export class Sigue {
 
   /** `q` = uno de los animales, o "condor" */
   tomar(q: any): boolean {
-    const B = this.B, e = q == "condor" ? "condor" : q && q.e; if (!MODO[e] || !this.puede) return false; if (this.de) this.dejar(); if (e == "estornino") B.bandada.uno = q;
-    this.de = q; this.e = e; const l = this.lugar(); if (!l) { this.de = B.bandada.uno = null; return false; }
+    const B = this.B, e = q == "condor" ? "condor" : q && q.e; if (!MODO[e] || !this.puede) return false; if (this.de) this.dejar(); if (q.gr) q.gr.uno = q;
+    this.de = q; this.e = e; const l = this.lugar(); if (!l) { if (q.gr) q.gr.uno = null; this.de = null; return false; }
     B.cerrar(); B.cerrar3D(); const M = MODO[e], p = B.pos, v = B.vuela;
     this.antes = { x: p.x, y: p.y, z: p.z, yaw: B.yaw, pitch: B.pitch, va: v.va, alza: v.meta, mirada: B.mirada, pone: {} };
     for (const k of Object.keys(M.pone)) { this.antes.pone[k] = B.ajuste[k]; B.ajuste[k] = M.pone[k]; }
@@ -91,7 +92,7 @@ export class Sigue {
   en(x: number, y: number): any {
     const B = this.B; if (!this.puede) return null; const v = new THREE.Vector3(), w = B.tam.w, h = B.tam.h, foco = h / 2 / Math.tan(B.cam.fov * Math.PI / 360); let m: any = null;
     const ve = (q: any, o: any, t: number, lejos: number) => { const l = o.distanceTo(B.pos); if (l > lejos) return; v.copy(o).project(B.cam); if (v.z >= 1) return; const g = Math.hypot((v.x + 1) / 2 * w - x, (1 - v.y) / 2 * h - y); if (g < Math.max(16, t * foco / l) && (!m || g < m.g)) m = { q, g }; };
-    for (const b of B.adentro.abejas) if (b.o.visible && b != this.de) ve(b, b.o.position, b.o.scale.x * .6, 26); const c = B.condor.malla; if (c && c.visible && this.e + !!this.de != "condortrue") ve("condor", c.position, 1.6, 400); if (m || !B.bandada.hay) return m;
-    const de = B.cam.position, q = B.bandada.senalado(de, v.set(x / w * 2 - 1, 1 - y / h * 2, .5).unproject(B.cam).sub(de).normalize().clone(), 14 / foco); return q && q != this.de ? { q, g: 14 } : null;
+    for (const b of B.adentro.abejas) if (b.o.visible && b != this.de) ve(b, b.o.position, b.o.scale.x * .6, 26); const c = B.condor.malla; if (c && c.visible && this.e + !!this.de != "condortrue") ve("condor", c.position, 1.6, 400); if (m) return m;
+    const de = B.cam.position, q = B.deGrupo(de, v.set(x / w * 2 - 1, 1 - y / h * 2, .5).unproject(B.cam).sub(de).normalize().clone(), 14 / foco); return q && q != this.de ? { q, g: 14 } : null;
   }
 }
