@@ -16,16 +16,25 @@ export const MODO: { [e: string]: Modo } = {
   estornino: { n: "Estornino", ve: "el bosque desde la bandada", mirada: 0, solo: "", pone: { realista: .8 }, atras: 2.3, arriba: .55, baja: -.3, veloz: 6, alto: true },
   enjambre: { n: "Abeja", ve: "los comentarios, con su enjambre", mirada: 1, solo: "", pone: { realista: .25 }, atras: .8, arriba: .2, baja: -.16, veloz: 1.8, alto: false },
 };
+/** Cada individuo mira un poco a su manera (FCA: «puede tener alteraciones según el individuo»): más cerca o más lejos, más alto, más ligero. Sale de quién es, así que el mismo mira siempre igual. `v` 0 = todos los de una especie iguales.
+ * Lo que es propio de la especie no cambia: lo que ve, y un bosque nada real (0) o del todo real (1) sigue así. */
+export const suyo = (M: Modo, id: number, v: number): Modo => {
+  const d = (n: number) => { const x = Math.sin(id * 12.9898 + n * 78.233) * 43758.5453; return (2 * (x - Math.floor(x)) - 1) * v; }, pone = { ...M.pone }, r = pone.realista;
+  if (r > 0 && r < 1) pone.realista = +Math.max(0, Math.min(1, r + d(1) * .8 * r * (1 - r))).toFixed(3);
+  return { ...M, pone, atras: M.atras * (1 + .3 * d(2)), arriba: M.arriba * (1 + .4 * d(3)), baja: M.baja + .07 * d(4), veloz: M.veloz * (1 + .25 * d(5)) };
+};
 const PI2 = Math.PI * 2, corta = (a: number) => a - PI2 * Math.round(a / PI2), suave = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 export class Sigue {
-  /** el animal: uno de `adentro.abejas`, o el cóndor */ de: any = null; e = ""; private L = new THREE.Vector3(); private rumbo = 0; private antes: any = null; private u = 0; private T = 1; private sale: any = null; private libre = 0; private yaw = 0; private pitch = 0; private cartel: HTMLElement = null; private alto = 1.6; private cab = [0, 0]; /** en el casco, hacia dónde se miraba al entrar: el animal queda de ese lado */ private cara = 0;
+  /** el animal: uno de `adentro.abejas`, o el cóndor */ de: any = null; e = ""; private L = new THREE.Vector3(); private rumbo = 0; private antes: any = null; private u = 0; private T = 1; private sale: any = null; private libre = 0; private yaw = 0; private pitch = 0; private cartel: HTMLElement = null; private alto = 1.6; private cab = [0, 0]; /** en el casco, hacia dónde se miraba al entrar: el animal queda de ese lado */ private cara = 0; /** el modo de la especie, a su manera */ private M: Modo = null;
   constructor(private B: any) {}
   get va(): boolean { return !!this.de; }
-  get modo(): Modo { return this.de && !this.sale ? MODO[this.e] : null; }
+  get modo(): Modo { return this.de && !this.sale ? this.M : null; }
   get condor(): boolean { return this.e == "condor" && !!this.de && !this.sale; }
   /** en el cuarto la escena no se mueve nunca, y la nave lleva los muebles: ahí no se va con nadie */
   get puede(): boolean { const B = this.B; return !B.plantado && !B.nave.va && !(B.astros && B.astros.va) && !(B.enVR && (window as any).moSalidaVR.real); }
   private lugar(): any { return this.e == "condor" ? this.B.condor.malla && this.B.condor.malla.visible ? this.B.condor.malla.position : null : this.de.gr ? this.de.gr.hay && this.de.gr.uno == this.de ? this.de.o.position : null : this.B.adentro.abejas.indexOf(this.de) >= 0 && this.de.o.visible ? this.de.o.position : null; }
+  /** su número entre los suyos */
+  private quien(q: any): number { return q == "condor" ? 1000 + this.B.condores.indexOf(this.B.condor) : q.gr ? 2000 + q.i : this.B.adentro.abejas.indexOf(q); }
   private hacia(): number { return this.e == "condor" ? this.B.condor.rumbo : this.de.o.rotation.y; }
 
   /** el medio del bosque, entre todos sus árboles */
@@ -38,7 +47,7 @@ export class Sigue {
     if (q && q.malla) { if (this.de && this.B.condor != q) this.dejar(); this.B.condor = q; q = "condor"; }   // uno de los tres
     const B = this.B, e = q == "condor" ? "condor" : q && q.e; if (!MODO[e] || !this.puede) return false; if (this.de) this.dejar(); if (q.gr) q.gr.uno = q;
     this.de = q; this.e = e; const l = this.lugar(); if (!l) { if (q.gr) q.gr.uno = null; this.de = null; return false; }
-    B.cerrar(); B.cerrar3D(); const M = MODO[e], p = B.pos, v = B.vuela;
+    B.cerrar(); B.cerrar3D(); const M = this.M = suyo(MODO[e], this.quien(q), Math.max(0, Math.min(1, B.num("animal_varia", 1)))), p = B.pos, v = B.vuela;
     this.antes = { x: p.x, y: p.y, z: p.z, yaw: B.yaw, pitch: B.pitch, va: v.va, alza: v.meta, mirada: B.mirada, pone: {} };
     for (const k of Object.keys(M.pone)) { this.antes.pone[k] = B.ajuste[k]; B.ajuste[k] = M.pone[k]; }
     B.viaje = B.vuelo = null; B.baja = false; B.mirada = M.mirada; if (M.mirada) B.refrescar();
@@ -52,7 +61,7 @@ export class Sigue {
     if (B.enVR || !this.antes) { this.dejar(); if (B.tunel) B.tunel.corte(); return; } this.sale = { x: B.pos.x, y: B.pos.y, z: B.pos.z, yaw: B.yaw, pitch: B.pitch }; this.u = 0;
   }
   /** lo que puso el animal se saca, salvo lo que la persona movió mientras tanto */
-  private devolver() { const A = this.antes, M = MODO[this.e], B = this.B; if (!A || A.listo) return; A.listo = true; for (const k of Object.keys(M.pone)) if (B.ajuste[k] === M.pone[k]) { if (A.pone[k] === undefined) delete B.ajuste[k]; else B.ajuste[k] = A.pone[k]; } B.mirada = A.mirada; }
+  private devolver() { const A = this.antes, M = this.M, B = this.B; if (!A || A.listo) return; A.listo = true; for (const k of Object.keys(M.pone)) if (B.ajuste[k] === M.pone[k]) { if (A.pone[k] === undefined) delete B.ajuste[k]; else B.ajuste[k] = A.pone[k]; } B.mirada = A.mirada; }
   private dejar() { const B = this.B, A = this.antes; this.devolver(); this.avisar(null); this.de = this.sale = this.antes = null; if (!A) return; B.vuela.poner(A.va, A.alza); B.pos.x = A.x; B.pos.z = A.z; B.yaw = A.yaw; B.pitch = A.pitch; B.piso = null; B.pisar(0); }
 
   /** lo que lo corre quien lo maneja, y el giro que eso le da. Lo llama quien dibuja al animal, ya puesto en su lugar. Devuelve el rumbo */
@@ -61,12 +70,12 @@ export class Sigue {
     v.add(m.p); const s = this.B.alto(v.x, v.z) + .5; if (v.y < s) { m.p.y += s - v.y; v.y = s; } return rumbo + corta(m.g - rumbo) * m.k;
   }
   private manejar(dir: any, dt: number) {
-    const q = this.e == "condor" ? this.B.condor : this.de, v = MODO[this.e].veloz, m = q.manda = q.manda || { p: new THREE.Vector3(), k: 0, g: this.hacia(), v, hace: 0, w: new THREE.Vector3() }; m.hace = 0; m.w.lerp(dir, 1 - Math.exp(-dt * 3)); m.p.addScaledVector(m.w, v * dt); if (m.p.length() > 60) m.p.setLength(60);
+    const q = this.e == "condor" ? this.B.condor : this.de, v = this.M.veloz, m = q.manda = q.manda || { p: new THREE.Vector3(), k: 0, g: this.hacia(), v, hace: 0, w: new THREE.Vector3() }; m.hace = 0; m.w.lerp(dir, 1 - Math.exp(-dt * 3)); m.p.addScaledVector(m.w, v * dt); if (m.p.length() > 60) m.p.setLength(60);
     if (Math.hypot(dir.x, dir.z) > .2) { m.g += corta(Math.atan2(dir.x, dir.z) - m.g) * (1 - Math.exp(-dt * 3)); m.k += (1 - m.k) * (1 - Math.exp(-dt * 4)); } this.libre = 1.6;
   }
   /** reemplaza al caminar mientras se va con él. `av` y `la` = adelante y al costado, `su` = arriba; `mira` = hacia dónde está girada la cabeza en el casco, `incl` = cuánto mira hacia arriba */
   cuadro(dt: number, av: number, la: number, su: number, mira: number, incl: number) {
-    const B = this.B, p = B.pos, vr = B.enVR, M = MODO[this.e], A = this.antes, l = this.sale ? null : this.lugar(); if (!this.sale && (!l || !this.puede)) { this.soltar(); if (!this.de) return; }
+    const B = this.B, p = B.pos, vr = B.enVR, M = this.M, A = this.antes, l = this.sale ? null : this.lugar(); if (!this.sale && (!l || !this.puede)) { this.soltar(); if (!this.de) return; }
     if (this.sale) {   // en pantalla: se vuelve volando, con la misma suavidad con la que se fue
       const S = this.sale; this.u = Math.min(1, this.u + dt / 1.8); const s = suave(this.u); this.pone(S.x + (A.x - S.x) * s, S.y + (A.y - S.y) * s, S.z + (A.z - S.z) * s, false); B.yaw = S.yaw + corta(A.yaw - S.yaw) * s; B.pitch = S.pitch + (A.pitch - S.pitch) * s; if (this.u >= 1) this.dejar(); return;
     }
