@@ -9,10 +9,10 @@ import * as THREE from "three"; import { Bandada3 } from "./particlesfractal-ban
  */
 const ESC = .36, ESPACIO = 210, VOLUMEN = 170;
 export class BandadaBosque {
-  v: Bandada3 = null; G: THREE.Group = null; private c = new THREE.Vector3(1e9, 0, 0); private t = 0; private col = new THREE.Vector3(); private aire = new THREE.Vector4(); /** con quién se va */ uno: any = null; private lee = 0; private vel = new THREE.Vector3();
+  v: Bandada3 = null; G: THREE.Group = null; private c = new THREE.Vector3(1e9, 0, 0); private t = 0; private col = new THREE.Vector3(); private aire = new THREE.Vector4(); private luz = { de: new THREE.Vector3(), c: new THREE.Vector3(), cielo: new THREE.Vector3(), real: 1 }; /** con quién se va */ uno: any = null; private lee = 0; private vel = new THREE.Vector3();
   /** los números de la bandada: se pueden mover en vivo */
   p: any = { cuantos: 0, espacio: ESPACIO, volumen: VOLUMEN, cerca: 3.7, lejos: 10, separar: 1.25, alinear: 1.9, juntar: 1, deambula: .7, giro: 1.9, horizontal: .45, lento: 9, rapido: 22, rumbo: [0, 0, .5, 0], mano: [0, 0, 0, 0, 0],
-    condicionamiento: 1, enlazar: 0, tramo: 1, nace: 0, muta: 0, codigo: "", semilla: 7, momento: -1, oye: null, late: 0, cuerpo: 1, alpha: 1, veRumbo: 0, veCaracter: 0, vestido: 5, vestidoLargo: 1.2, vestidoAncho: 1, bate: 7, color: [1, 1, 1], roza: 1.4 };
+    condicionamiento: 1, enlazar: 0, tramo: 1, nace: 0, muta: 0, codigo: "", semilla: 7, momento: -1, oye: null, late: 0, cuerpo: 1, alpha: 1, veRumbo: 0, veCaracter: 0, vestido: 6, vestidoLargo: 1.2, vestidoAncho: 1, bate: 7, color: [1, 1, 1], roza: 1.4 };
   get hay(): boolean { return !!this.v && !!this.G && this.G.visible; }
   /** cada cuadro. `R` = quien dibuja · `E` = la luz de la escena · `B.pos` = quien mira */
   cuadro(R: any, B: any, E: any, dt: number) {
@@ -26,8 +26,9 @@ export class BandadaBosque {
     if (dirige) for (const [i, k] of [[0, "x"], [1, "y"], [3, "z"]] as [number, string][]) p.rumbo[i] = Math.max(-(m as any)[k] * .42, Math.min((m as any)[k] * .42, this.uno.l[k] + M.w[k] * 30));
     const vr = R.vr && R.vr.enabled; if (R.vr) R.vr.enabled = false; try { this.v.cuadro(p, Math.min(.1, dt)); } finally { if (R.vr) R.vr.enabled = vr; } this.acompanar(B, dt);
     // casi negros y con brillo verde azulado; cuanto menos realista, más se ven como luz
-    const re = Math.max(0, Math.min(1, B.num("realista", 0))), T = B.un.tinte.value, h = E.horizonte.value, a = E.ambiente.value, s = E.sol.col.value, l = E.luna.col.value, tono = (b: number, g: number, x: string) => ((1 - re) * g + re * b * (a[x] * .9 + s[x] * .55 + l[x] * .7)) * T[x];
-    this.col.set(tono(.075, .26, "x"), tono(.085, .67, "y"), tono(.1, .74, "z")); this.aire.set(h.x * T.x, h.y * T.y, h.z * T.z, B.un.niebla.value * .1 * re); this.v.enEscena(p, this.col, this.aire); for (const o of this.v.giro.children) (o as any).renderOrder = -15;
+    const re = Math.max(0, Math.min(1, B.num("realista", 0))), T = B.un.tinte.value, h = E.horizonte.value, a = E.ambiente.value, s = E.sol.col.value, l = E.luna.col.value, tono = (b: number, g: number, x: string, k: string) => ((1 - re) * g + re * b * (a[k] * .9 + s[k] * .55 + l[k] * .7)) * T[x];   // las luces son colores (r, g, b); el tinte, un vector
+    this.col.set(tono(.075, .26, "x", "r"), tono(.085, .67, "y", "g"), tono(.1, .74, "z", "b")); this.aire.set(h.r * T.x, h.g * T.y, h.b * T.z, B.un.niebla.value * .1 * re); 
+    const L = this.luz, dia = s.r + s.g > l.r + l.g, w = dia ? s : l; L.de.copy((dia ? E.sol : E.luna).dir.value).normalize(); L.c.set(w.r * T.x, w.g * T.y, w.b * T.z); L.cielo.set(a.r * T.x, a.g * T.y, a.b * T.z); L.real = re; this.v.enEscena(p, this.col, this.aire, L); for (const o of this.v.giro.children) (o as any).renderOrder = -15;
   }
   /** dónde está ahora el que se eligió */
   private acompanar(B: any, dt: number) {
