@@ -4,7 +4,7 @@ import { Cielo } from "./bosque3d-cielo";
 import { moEscena, SOPLO } from "../../app/mo-escena";
 import { Vivero } from "./bosque3d-vivero";
 import { Tunel } from "./bosque3d-tunel";
-import { Condor } from "./bosque3d-condor"; import { BandadaBosque, EnjambreBosque } from "./bosque3d-bandada";
+import { corte, decir } from "./bosque3d-anillos"; import { Condor } from "./bosque3d-condor"; import { BandadaBosque, EnjambreBosque } from "./bosque3d-bandada";
 import { Follaje } from "./particlesfractal-follaje";
 import { Rio } from "./bosque3d-rio";
 import { adentro as enPiso, lugarDe, anotarLugar } from "../../app/mo-cuarto";
@@ -563,7 +563,7 @@ export class moEffectBosque3d extends MO.moEffect {
     if (f.o) this.comentar.enFicha(p, { arbol: f.o.d.proyecto, pieza: f.tarea ? 0 : s0.pieza || 0 });
     document.body.appendChild(p); this.panel = p;
   }
-  private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug, dibujo: p.dibujo, vineta: p.vineta } : {}; }
+  private piezaDe(d: any, x: any): any { const p = d.piezas.find((q: any) => q.id == x.id && q.id !== undefined); return p ? { mol: p.mol, slug: p.slug, dibujo: p.dibujo, vineta: p.vineta, anios: p.anios } : {}; }
   private fondo() {
     const G = new THREE.Group(), e = estrellas(azar(7)); G.add(e); G.name = "fondo"; this.estrellas = e; this.Scene.add(G);
   }
@@ -825,6 +825,7 @@ export class moEffectBosque3d extends MO.moEffect {
     add("h2", x.n, "margin:0 28px 6px 0;font-size:21px;line-height:1.2;font-weight:650;color:#f1fbf8"); add("p", (a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "margin:4px 0;color:#a9c6c2");
     if (!a.raiz) {
       if (fecha(x.c)) add("p", "Creada el " + fecha(x.c), "margin:4px 0;color:#a9c6c2"); if (x.w != x.c && fecha(x.w)) add("p", "Último cambio: " + fecha(x.w), "margin:4px 0;color:#a9c6c2");
+      if (x.anios && x.anios.length) { const k = corte(x.anios); k.style.cssText = "display:block;width:100%;margin:12px 0 4px"; k.setAttribute("role", "img"); k.setAttribute("aria-label", "Un anillo por año. " + decir(x.anios)); p.appendChild(k); add("p", decir(x.anios), "margin:4px 0;color:#a9c6c2"); }
       const u = this.urlPieza(x); if (u) { const l = add("a", "Abrir en el Studio", "display:inline-block;margin-top:12px;color:#8ff0d8"); l.href = u; l.target = "_blank"; l.rel = "noopener"; }
     }
     this.comentar.enFicha(p, { arbol: a.de.proyecto, pieza: a.raiz ? 0 : x.id || 0 });
@@ -978,16 +979,16 @@ export class moEffectBosque3d extends MO.moEffect {
       for (const s of S.L.slice(-3)) { if (s.t == "tarea") { poner(s.ticket ? ESPERA(s) : s.atendida ? "Asignada" : "Sin asignar", "400 34" + F, s.atendida ? "#e8f7c8" : "#ffb3a4", 52); continue; }
         poner(this.dicho(s), "400 38" + F, "#f1fbf8", 50, 6); poner([s.q, this.fecha(s.f)].filter((q: any) => q).join(" · "), "400 30" + F, "#a9c6c2", 44); for (const q of contestado(s, (r: any) => this.dicho(r))) poner(q.t, "400 34" + F, q.eq ? TINTA[2] : "#d6efe9", 46, q.eq ? 6 : 4); poner(comoVa(s), "600 32" + F, TINTA[estadoDe([s])], 60); }
     } else poner((a.raiz ? "Raíz" : "Pieza") + " de " + a.de.nombre, "400 34" + F, "#a9c6c2", 52);
-    if (!a.raiz && !S) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); }
+    if (!a.raiz && !S) { poner(this.fecha(x.c) && "Creada el " + this.fecha(x.c), "400 34" + F, "#a9c6c2", 48); poner(x.w != x.c && this.fecha(x.w) && "Último cambio: " + this.fecha(x.w), "400 34" + F, "#a9c6c2", 48); if (x.anios && x.anios.length) poner(decir(x.anios), "400 34" + F, "#a9c6c2", 48); }
     const tex = rotulo(cv);
     const o: any = new THREE.Mesh(new THREE.PlaneBufferGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); o.renderOrder = 20; o.frustumCulled = false;
     const obra = !a.raiz && !!this.urlObra(x) && this.num("obras_vivas", 1) > .5, pintar = (im: any, aviso: string) => {
-      const hi = im ? Math.min(560, (W - 2 * m) * im.naturalHeight / im.naturalWidth) : 0, wi = im ? hi * im.naturalWidth / im.naturalHeight : 0; let y = m; cv.width = W; cv.height = Math.ceil(m + (im ? hi + 30 : 0) + T.reduce((s, l) => s + l.alto, 0) + 58 + m * .6);   // el aviso va en el renglón del pie: el panel no cambia de alto
+      const iw = im && (im.naturalWidth || im.width), ih = im && (im.naturalHeight || im.height), hi = im ? Math.min(560, (W - 2 * m) * ih / iw) : 0, wi = im ? hi * iw / ih : 0; let y = m; cv.width = W; cv.height = Math.ceil(m + (im ? hi + 30 : 0) + T.reduce((s, l) => s + l.alto, 0) + 58 + m * .6);   // el aviso va en el renglón del pie: el panel no cambia de alto
       c.fillStyle = "#0b151b"; c.fillRect(0, 0, W, cv.height); c.strokeStyle = "#2f5a58"; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, cv.height - 4); c.textBaseline = "top";
       if (im) { c.drawImage(im, (W - wi) / 2, y, wi, hi); y += hi + 30; } for (const l of T) { c.font = l.f; c.fillStyle = l.color; c.fillText(l.l, m, y); y += l.alto; }
       c.font = "400 28" + F; c.fillStyle = "#8ff0d8"; c.fillText(aviso + (obra ? "Gatillo sostenido: mover la obra · afuera: cerrar" : "Gatillo: cerrar"), m, y + 18); o.scale.set(.9, .9 * cv.height / W, 1); tex.needsUpdate = true;
     };
-    pintar(null, obra ? "Cargando la obra… · " : "");
+    pintar(!a.raiz && !S && !obra && x.anios && x.anios.length ? corte(x.anios, 560) : null, obra ? "Cargando la obra… · " : "");
     const de = this.cam.position, q = a.punta || S && S.punta || new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion).add(de), dx = q.x - de.x, dz = q.z - de.z, l = Math.hypot(dx, dz) || 1;
     o.position.set(de.x + dx / l * 1.4, Math.max(this.alto(de.x, de.z) + .7, de.y - (obra ? .4 : .05)), de.z + dz / l * 1.4); o.rotation.y = Math.atan2(-dx, -dz);
     if (S && S.F) {   // el comentario se lee hacia donde está su flor: si está arriba, no hay que bajar la cabeza
