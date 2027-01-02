@@ -9,7 +9,7 @@ import * as THREE from "three"; import { Bandada3 } from "./particlesfractal-ban
  */
 const ESC = .36, ESPACIO = 210, VOLUMEN = 170;
 export class BandadaBosque {
-  v: Bandada3 = null; G: THREE.Group = null; private c = new THREE.Vector3(1e9, 0, 0); private t = 0; private col = new THREE.Vector3(); private aire = new THREE.Vector4(); private luz = { de: new THREE.Vector3(), c: new THREE.Vector3(), cielo: new THREE.Vector3(), real: 1 }; /** con quién se va */ uno: any = null; private lee = 0; private vel = new THREE.Vector3();
+  v: Bandada3 = null; G: THREE.Group = null; private c = new THREE.Vector3(1e9, 0, 0); private t = 0; private col = new THREE.Vector3(); private aire = new THREE.Vector4(0, 0, 0, 0); private luz = { de: new THREE.Vector3(), c: new THREE.Vector3(), cielo: new THREE.Vector3(), real: 1 }; /** con quién se va */ uno: any = null; private lee = 0; private vel = new THREE.Vector3();
   /** los números de la bandada: se pueden mover en vivo */
   p: any = { cuantos: 0, espacio: ESPACIO, volumen: VOLUMEN, cerca: 3.7, lejos: 10, separar: 1.25, alinear: 1.9, juntar: 1, deambula: .7, giro: 1.9, horizontal: .45, lento: 9, rapido: 22, rumbo: [0, 0, .5, 0], mano: [0, 0, 0, 0, 0],
     condicionamiento: 1, enlazar: 0, tramo: 1, nace: 0, muta: 0, codigo: "", semilla: 7, momento: -1, oye: null, late: 0, cuerpo: 1, alpha: 1, veRumbo: 0, veCaracter: 0, vestido: 6, vestidoLargo: 1.2, vestidoAncho: 1, bate: 7, color: [1, 1, 1], roza: 1.4 };
