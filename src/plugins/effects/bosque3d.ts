@@ -935,6 +935,10 @@ export class moEffectBosque3d extends MO.moEffect {
       const d = v.copy(q.hacia).multiplyScalar(l).add(q.de).sub(f.F.position).length(); if (d < f.F.scale.x * .9 + l * .015) r = { f, l, g: d / l };
     } return r;
   }
+  /** ¿la mano señala el cartel de una flor? (son sprites: se mide contra su tamaño, como en `apuntar`) */
+  public florDicha(q: any): boolean {
+    const v = new THREE.Vector3(); return this.carteles.some((s) => { const a = s.userData.accion; if (!s.visible || !a || !a.flor) return false; const l = s.position.distanceTo(q.de); v.copy(q.hacia).multiplyScalar(l).add(q.de).sub(s.position); return Math.abs(v.y) < s.scale.y / 2 + l * .01 && Math.hypot(v.x, v.z) < s.scale.x / 2; });
+  }
   private apuntar(vr: any) {
     const v = new THREE.Vector3(); this.apuntado = [null, null]; this.piezaAp = [null, null]; const mias = this.organo.manos(vr);
     vr.rayos().forEach((q: any, i: number) => {
