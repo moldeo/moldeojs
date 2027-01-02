@@ -14,7 +14,7 @@ export function medir(consola: any, R: any): Promise<any> {
 }
 /** mide recién cuando los dieciséis efectos cargaron: esperar un tiempo fijo fallaba en una máquina ocupada */
 export function medirCuandoCargue(consola: () => any, R: any): Promise<any> {
-  const listos = () => { const c = consola(), m = c && c.m_EffectManager, E: any[] = m ? m.m_Effects.filter((e: any) => e && e.GetName() == "particlesfractal") : []; return E.length >= 16 && E.every((e) => e.IsInitialized()); };
+  const listos = () => { const c = consola(), m = c && c.m_EffectManager, E: any[] = m ? m.m_Effects.filter((e: any) => e && e.GetName() == "particlesfractal") : []; return E.length >= 16 && E.every((e) => e.IsInitialized() && e.InletTempo && e.RM); };
   return new Promise((ya, no) => { let n = 0; const mira = () => { if (listos()) setTimeout(() => { try { medir(consola(), R).then(ya, no); } catch (e) { no(e); } }, 500); else if (++n > 120) no(new Error("los efectos no cargaron")); else setTimeout(mira, 250); }; setTimeout(mira, 2000); });
 }
 let marco: HTMLIFrameElement = null;
