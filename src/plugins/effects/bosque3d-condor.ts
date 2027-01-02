@@ -21,7 +21,7 @@ void main() { vec3 N = normalize(n), v = normalize(cameraPosition - w); vec3 c0 
 const FS_L = `precision highp float; uniform vec3 tinte; uniform float uReal; varying vec3 c; varying float z; void main() { gl_FragColor = vec4((c * 0.45 + vec3(0.10, 0.24, 0.27)) * (1.0 - uReal) * tinte, 1.0); }`;
 
 export class Condor {
-  malla: any = null; private U: any; private fase = 0; private th = .6; private bate = 0; private espera = 5; private c = new THREE.Vector3(1e9, 0, 0); private banda = 0; private y = 0; private sesgo = .3;
+  malla: any = null; /** lo que lo corre quien va con él (bosque3d-sigue) */ manda: any = null; private ancho = 0; private sobre = 0; private U: any; private fase = 0; private th = .6; private bate = 0; private espera = 5; private c = new THREE.Vector3(1e9, 0, 0); private banda = 0; private y = 0; private sesgo = .3;
   /** para la prueba y para quien quiera seguirlo */ rumbo = 0; get inclina(): number { return this.banda; }
 
   private armar(E: any, un: any) {
@@ -56,13 +56,14 @@ export class Condor {
   cuadro(B: any, E: any, dt: number) {
     const si = B.num("condor", 0) > .5 && !B.plantado && !!B.datos && !B.aguila.llena; if (!si) { if (this.malla) this.malla.visible = false; this.c.x = 1e9; return; }
     if (!this.malla) { this.armar(E, B.un); B.Scene.add(this.malla); } this.malla.visible = true;
-    const a = Math.max(6, B.num("condor_ancho", 110)) / 2, H = Math.max(4, B.num("condor_alto", 60)), ocho = B.num("condor_ocho", 0) > .5, al = B.vuela.alza, k = 1 - Math.exp(-dt * .25), p = B.pos;
+    const con = B.sigue.condor, aq = Math.max(6, B.num("condor_ancho", 110)) / 2, a = this.ancho = this.ancho ? this.ancho + (aq - this.ancho) * (1 - Math.exp(-dt * .5)) : aq, Hq = Math.max(4, B.num("condor_alto", 60)), H = this.sobre = this.sobre ? this.sobre + (Hq - this.sobre) * (1 - Math.exp(-dt * .6)) : Hq, ocho = B.num("condor_ocho", 0) > .5, al = B.vuela.alza, k = 1 - Math.exp(-dt * (con ? .12 : .25)), p = con ? B.sigue.medio : B.pos;   // con alguien encima ronda el centro del bosque: si siguiera a quien lo mira, se perseguiría a sí mismo
+   
     if (Math.hypot(p.x - this.c.x, p.z - this.c.z) > Math.max(60, a * 3)) { this.c.set(p.x, 0, p.z); this.y = -1e9; this.sesgo = B.yaw + .35; } this.c.x += (p.x - this.c.x) * k; this.c.z += (p.z - this.c.z) * k;
     // el ocho: x = a·sen, z = a·sen·cos. Se avanza por metros, no por ángulo: la velocidad es siempre la misma
     const t = this.th, dx = a * Math.cos(t), dz = ocho ? a * Math.cos(2 * t) : -a * Math.sin(t), v = Math.hypot(dx, dz), curva = ocho ? (dx * (-2 * a * Math.sin(2 * t)) + dz * a * Math.sin(t)) / (v * v * v) : -1 / a; this.th = (t + V * dt / v) % 6.2831853;
-    const x = a * Math.sin(this.th), z = a * Math.cos(this.th) * (ocho ? Math.sin(this.th) : 1), cs = Math.cos(this.sesgo), sn = Math.sin(this.sesgo), sube = 1.1 * Math.sin(this.th * 2 + .6), junto = 5 * Math.exp(-Math.pow((al - H) / 4, 2));   // si quien mira vuela a su altura, pasa por encima
+    const x = a * Math.sin(this.th), z = a * Math.cos(this.th) * (ocho ? Math.sin(this.th) : 1), cs = Math.cos(this.sesgo), sn = Math.sin(this.sesgo), sube = 1.1 * Math.sin(this.th * 2 + .6), junto = con ? 0 : 5 * Math.exp(-Math.pow((al - H) / 4, 2));   // si quien mira vuela a su altura, pasa por encima
     const piso = B.alto(this.c.x, this.c.z), y = piso + H + junto + sube, y0 = this.y; this.y = y0 < -1e8 ? y : y0 + (y - y0) * (1 - Math.exp(-dt * 1.2)); const G3 = this.malla; G3.position.set(this.c.x + x * cs + z * sn, this.y, this.c.z - x * sn + z * cs);
-    const ex = dx * cs + dz * sn, ez = -dx * sn + dz * cs; this.rumbo = Math.atan2(ex, ez); const quiere = Math.max(-.85, Math.min(.85, Math.atan(V * V * curva / G))); this.banda += (quiere - this.banda) * (1 - Math.exp(-dt * 2.2));
+    const ex = dx * cs + dz * sn, ez = -dx * sn + dz * cs; this.rumbo = B.sigue.empuje(this, G3.position, Math.atan2(ex, ez), dt); const quiere = Math.max(-.85, Math.min(.85, Math.atan(V * V * curva / G))); this.banda += (quiere - this.banda) * (1 - Math.exp(-dt * 2.2));
     // aletea cada tanto; el resto, planea
     this.espera -= dt; if (this.espera < -2.6) this.espera = 9 + 7 * Math.abs(Math.sin(this.fase * 3.7 + t)); const q = this.espera < 0 ? Math.min(1, -this.espera / .5, (2.6 + this.espera) / .7) : 0; this.bate += (Math.max(0, q) - this.bate) * (1 - Math.exp(-dt * 6)); this.fase = (this.fase + dt * 7.2) % 6.2831853;
     G3.rotation.set(-.05 - .05 * Math.cos(this.th * 2 + .6) - .06 * this.bate, this.rumbo, this.banda, "YXZ"); const U = this.U; U.uBate.value = this.bate; U.uFase.value = this.fase; U.uAbre.value = 1 - .4 * this.bate; const re = Math.max(0, Math.min(1, B.num("realista", 0))); U.uReal.value = Math.min(1, re * 1.6); G3.children[0].visible = re > .01; G3.children[1].visible = re < .62;

@@ -1,11 +1,12 @@
 /*
  * LO QUE SE GRABÓ Y NO SE ENVIÓ (31-dic-2026: un video quedó con «Enviar / Descartar» en pantalla y el casco apagado; al salir del modo VR se perdía).
  * Lo grabado se guarda en el propio aparato (IndexedDB) y la página lo ofrece: Enviar o Descartar. Sale de ahí sólo cuando se envió o se descartó.
+ * MIENTRAS SE GRABA también (FCA 2-ene-2027, #422: «si algo pasó, se cortó, te quedaste sin batería»): cada segundo va quedando como un trozo aparte, y si la grabación no terminó se arma con los trozos que haya.
  * No viaja a ningún lado hasta que la persona lo envía. `cuenta`: si en ese aparato entra otra cuenta, no se le muestra.
  */
-import { crear, explicar } from "./bosque3d-comentar";
+import { crear, explicar } from "./bosque3d-comentar"; import { enTexto } from "./bosque3d-video";
 const mmss = (s: number) => Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2);
-export interface Carta { id: string; cuenta: string; fecha: number; params: any; }
+export interface Carta { id: string; cuenta: string; fecha: number; params: any; /** se estaba grabando: el video son sus trozos */ graba?: boolean; }
 
 export class Pendientes {
   private abre: Promise<any> = null; private caja: HTMLElement = null; private turno = 0;
@@ -18,11 +19,29 @@ export class Pendientes {
   nuevo(): string { return Date.now() + "-" + Math.random().toString(36).slice(2, 8); }
   /** guarda o pisa. Si el aparato no deja (sin lugar, modo privado) se avisa en la consola y todo sigue como antes */
   guardar(id: string, params: any): Promise<void> { return this.con("readwrite", (s) => s.put({ id, cuenta: this.cuenta(), fecha: Date.now(), params })).catch((e) => console.warn("bosque3d: no pude guardar lo grabado: " + e)); }
+  /** empieza una grabación: los datos del comentario van primero, el video después, de a trozos */
+  abrir(id: string, params: any) { this.viva = id; this.con("readwrite", (s) => s.put({ id, cuenta: this.cuenta(), fecha: Date.now(), params, graba: true })).catch((e) => console.warn("bosque3d: no pude guardar lo que se graba: " + e)); }
+  trozo(id: string, n: number, b: Blob) { if (this.viva == id) this.con("readwrite", (s) => s.put({ id: id + "#" + ("000" + n).slice(-4), de: id, b, fecha: Date.now() })).catch((e) => console.warn("bosque3d: " + e)); }
+  /** la grabación terminó y ya se guardó entera, o se descartó: los trozos sobran */
+  cerrar(id: string): Promise<void> { if (this.viva == id) this.viva = ""; return this.con("readwrite", (s) => s.delete(IDBKeyRange.bound(id + "#", id + "#~"))).catch((e) => console.warn("bosque3d: " + e)); }
+  private viva = ""; private otra = 0;
+  /** lo que quedó sin enviar, lo más viejo primero. Lo que se cortó grabando se arma acá, una sola vez */
+  lista(): Promise<Carta[]> {
+    if (!window.indexedDB) return Promise.resolve([]);
+    return this.con("readonly", (s) => s.getAll()).then((L: any[]) => {
+      const cu = this.cuenta(), T = (L || []).filter((c) => c.de), C: Carta[] = (L || []).filter((c) => !c.de && c.cuenta == cu), ya = Date.now();
+      return Promise.all(C.map((c) => { if (!c.graba) return Promise.resolve(c); const P = T.filter((t) => t.de == c.id).sort((a, b) => a.id < b.id ? -1 : 1), u = P.length ? P[P.length - 1].fecha : c.fecha;
+        if (c.id == this.viva) return Promise.resolve(null as Carta); if (ya - u < 6000) { clearTimeout(this.otra); this.otra = window.setTimeout(() => this.mostrar(), 6500); return Promise.resolve(null as Carta); }   // se está grabando ahora, acá o en otra pestaña
+        if (P.length < 2) return this.cerrar(c.id).then(() => this.borrar(c.id)).then((): Carta => null);
+        return enTexto(new Blob(P.map((t) => t.b), { type: (P[0].b.type || "video/webm").split(";")[0] })).then((data) => { const q = Object.assign({}, c.params, { media: [{ kind: "video", data, secs: P.length }] }), n: Carta = { id: c.id, cuenta: c.cuenta, fecha: c.fecha, params: q }; return this.con("readwrite", (s) => s.put(n)).then(() => this.cerrar(c.id)).then(() => n); });
+      })).then((R) => R.filter((c) => c).sort((a, b) => a.fecha - b.fecha));
+    });
+  }
   borrar(id: string): Promise<void> { return this.con("readwrite", (s) => s.delete(id)).catch((e) => console.warn("bosque3d: " + e)); }
   /** el cartel de la página, con lo más viejo primero */
   mostrar() {
     const n = ++this.turno; if (!window.indexedDB) return;
-    this.con("readonly", (s) => s.getAll()).then((L: Carta[]) => { if (n != this.turno) return; this.sacar(); L = (L || []).filter((c) => c.cuenta == this.cuenta()).sort((a, b) => a.fecha - b.fecha); if (L.length) this.pintar(L[0], L.length); }, (e) => console.warn("bosque3d: " + e));
+    this.lista().then((L: Carta[]) => { if (n != this.turno) return; this.sacar(); if (L.length) this.pintar(L[0], L.length); }, (e) => console.warn("bosque3d: " + e));
   }
   private sacar() { if (this.caja) { this.caja.remove(); this.caja = null; } }
   private pintar(c: Carta, cuantos: number) {

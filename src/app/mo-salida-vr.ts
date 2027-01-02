@@ -269,15 +269,15 @@ export class moSalidaVR {
   }
   /** Los controles, en el cuarto (sin contar dónde está parado): cabeza x, z y hacia dónde mira; palancas; `giro` de a pasos y `gira` = la palanca derecha tal cual (-1 a 1); `fino` = cuánto pesa la izquierda; `gatillo` = mano que
    *  apretó desde el último cuadro (0 derecha o única, 1 izquierda, -1 ninguna). Se llama UNA vez por cuadro. */
-  tecla = false; private teclaAntes = false;
+  tecla = false; private teclaAntes = false; /** B (derecha) o Y (izquierda) */ teclaB = false; private teclaBAntes = false;
   mando(fino = 1): { x: number, z: number, mira: number, avanza: number, lado: number, giro: number, gira: number, gatillo: number, /** sólo la palanca derecha, adelante = 1 (ya está sumada en `avanza`) */ sube: number } {
-    const e = this.cabeza(this.R.vr.getCamera(this.camara)).elements, m = { x: e[12], z: e[14], mira: Math.atan2(e[8], e[10]), avanza: 0, lado: 0, giro: 0, gira: 0, gatillo: this.gatillo, sube: 0 }, k = (v: number) => Math.abs(v) < .15 ? 0 : v; let g = 0, ax = false; this.gatillo = -1;
+    const e = this.cabeza(this.R.vr.getCamera(this.camara)).elements, m = { x: e[12], z: e[14], mira: Math.atan2(e[8], e[10]), avanza: 0, lado: 0, giro: 0, gira: 0, gatillo: this.gatillo, sube: 0 }, k = (v: number) => Math.abs(v) < .15 ? 0 : v; let g = 0, ax = false, by = false; this.gatillo = -1;
     for (const f of Array.from(this.sesion.inputSources || []) as any[]) {
-      const a = f.gamepad && f.gamepad.axes, bt = f.gamepad && f.gamepad.buttons; if (bt && bt.length > 4 && bt[4].pressed) ax = true; if (!a || a.length < 2) continue; const n = a.length > 3 ? 2 : 0; const izq = f.handedness == "left"; m.avanza -= k(a[n + 1]) * (izq ? fino : 1);
+      const a = f.gamepad && f.gamepad.axes, bt = f.gamepad && f.gamepad.buttons; if (bt && bt.length > 4 && bt[4].pressed) ax = true; if (bt && bt.length > 5 && bt[5].pressed) by = true; if (!a || a.length < 2) continue; const n = a.length > 3 ? 2 : 0; const izq = f.handedness == "left"; m.avanza -= k(a[n + 1]) * (izq ? fino : 1);
       if (izq) m.lado += k(a[n]) * fino; else { g = a[n]; m.sube = -k(a[n + 1]); }
     }
     m.gira = k(g); if (Math.abs(g) < .3) this.armada = true; else if (Math.abs(g) > .7 && this.armada) { this.armada = false; m.giro = g > 0 ? -Math.PI / 6 : Math.PI / 6; }
-    this.tecla = ax && !this.teclaAntes; this.teclaAntes = ax;   // A (derecha) o X (izquierda): cierto sólo en el cuadro en que se aprieta
+    this.tecla = ax && !this.teclaAntes; this.teclaAntes = ax; this.teclaB = by && !this.teclaBAntes; this.teclaBAntes = by;   // A (derecha) o X (izquierda): cierto sólo en el cuadro en que se aprieta
     return m;
   }
   /** qué informa el casco en cada mano (control, mano o nada): se avisa cada vez que cambia */

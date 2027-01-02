@@ -17,9 +17,11 @@ export class Nivel {
 }
 export class Cine {
   nivel: Nivel = null; callado = false;
+  /** cada segundo de lo grabado, apenas sale: quien lo recibe lo va guardando */ alGuardar: (b: Blob, n: number) => void = null; private van = 0;
   estado = "pidiendo"; largo = 0; cuadros = 0; conVoz = false; resultado: Promise<any>; private rec: any = null; private mic: any = null; private pista: any = null; private salida: any = null; private trozos: any[] = []; peso = 0; private listo: any; private t0 = 0; private toma = 0; private anulada = false; private cv = document.createElement("canvas"); private cx: any; private cam: any = new THREE.PerspectiveCamera(62, VW / VH, .05, 1000);
 
   static puede(): boolean { const W: any = window; return !!W.MediaRecorder && ((!!W.MediaStreamTrackGenerator && !!W.VideoFrame) || !!(HTMLCanvasElement.prototype as any).captureStream); }
+  /** la persona lo descartó: no se guarda */ tirado = false;
   fondo: Fondo = null; salvar = false;   // `salvar`: se salió del casco grabando; lo grabado se guarda
   /** `cuarto`: en el modo del cuarto propio, para pedir la cámara y que se vea detrás */
   constructor(cabeza: any, cuarto: any = null) {
@@ -29,7 +31,7 @@ export class Cine {
   private armar() {
     const W: any = window; if (W.MediaStreamTrackGenerator && W.VideoFrame) { this.pista = new W.MediaStreamTrackGenerator({ kind: "video" }); this.salida = this.pista.writable.getWriter(); } else this.pista = (this.cv as any).captureStream(RITMO).getVideoTracks()[0];
     const voz = this.mic ? this.mic.getAudioTracks() : []; this.conVoz = voz.length > 0; const tipo = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].filter((t) => W.MediaRecorder.isTypeSupported(t))[0];
-    this.rec = new W.MediaRecorder(new W.MediaStream([this.pista].concat(voz)), Object.assign({ videoBitsPerSecond: 2000000, audioBitsPerSecond: 48000 }, tipo ? { mimeType: tipo } : {})); this.rec.ondataavailable = (e: any) => { if (e.data.size) { this.trozos.push(e.data); this.peso += e.data.size; if (this.peso > PESO) this.parar(); } };   // el server recibe hasta 30 MB por video: antes de pasarse, corta y queda para mandar
+    this.rec = new W.MediaRecorder(new W.MediaStream([this.pista].concat(voz)), Object.assign({ videoBitsPerSecond: 2000000, audioBitsPerSecond: 48000 }, tipo ? { mimeType: tipo } : {})); this.rec.ondataavailable = (e: any) => { if (e.data.size) { this.trozos.push(e.data); this.peso += e.data.size; if (this.alGuardar && !this.anulada) this.alGuardar(e.data, this.van++); if (this.peso > PESO) this.parar(); } };   // el server recibe hasta 30 MB por video: antes de pasarse, corta y queda para mandar
     this.rec.onerror = (e: any) => { console.error("bosque video:", e.error || e); this.parar(); };
     this.rec.onstop = () => { this.soltar(); const b = new Blob(this.trozos, { type: (this.rec.mimeType || "video/webm").split(";")[0] }); this.trozos = []; this.estado = b.size && this.cuadros > 2 ? "lista" : "error"; this.listo(this.estado == "lista" ? b : null); };
     this.rec.start(1000); this.nivel = new Nivel(this.mic); this.t0 = performance.now(); this.estado = "graba";

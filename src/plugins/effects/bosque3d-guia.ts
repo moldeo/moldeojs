@@ -31,7 +31,7 @@ export class Guia {
     if (!ver) { this.sacar(); return; } if (this.e) return;
     const dedo = !!window.matchMedia && window.matchMedia("(pointer:coarse)").matches, e = this.e = document.createElement("div"); e.id = "bosque3d-guia"; e.setAttribute("role", "status");
     e.style.cssText = "position:fixed;left:50%;bottom:82px;transform:translateX(-50%);z-index:38;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:10px 16px;border-radius:12px;background:rgba(11,21,27,.86);color:#eef9f6;font:400 15px/1.45 system-ui,sans-serif;text-align:center;text-wrap:balance;pointer-events:none";
-    e.textContent = dedo ? "Arrastrá para mirar. Con dos dedos, caminás. Tocá un árbol para acercarte." : "Arrastrá para mirar. Caminá con las flechas o W A S D. Hacé clic en un árbol para acercarte."; document.body.appendChild(e);
+    e.textContent = dedo ? "Arrastrá para mirar. Tocá el suelo para caminar y un árbol para acercarte." : "Arrastrá para mirar. Caminá con las flechas, W A S D o un clic en el suelo. Hacé clic en un árbol para acercarte."; document.body.appendChild(e);
   }
   /** sin proyectos todavía: la invitación queda siempre a la vista, con el botón para crear el primero */ nuevo = false; /** puede crear proyectos en esta cuenta */ crea = true; /** el único proyecto, si todavía no tiene piezas: se invita a crear la primera */ brote: any = null; /** a cuántos px del borde: arriba de la barra, si hay */ alto = 24;
   sacar() { if (this.e) { this.e.remove(); this.e = null; } }

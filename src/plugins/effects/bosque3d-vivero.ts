@@ -80,7 +80,7 @@ export class Vivero {
   /** lo mismo, de a un árbol y antes: `o` lleva el árbol nuevo, el que está a la vista no se toca */
   preparar(o: any) { if (!o.d.pf || !o.d.pf.copa.i.listo || o.d.pf.raiz && !o.d.pf.raiz.i.listo) return; this.colgar(o); o.A.colgado = true; }
   private colgar(o: any) {
-    const A = o.A, q = o.d.pf, I = q.copa.i, r = azar(o.d.semilla * 17 + 3); if (!I.listo) return; if (q.mayor && !A.vida) escalar(A, 1.35); const ta = +o.d.talla; if (ta > 0) escalar(A, Math.max(.3, Math.min(2.5, ta)));   // el .json puede pedirlo más grande o más chico
+    const A = o.A, q = o.d.pf, I = q.copa.i, r = azar(o.d.semilla * 17 + 3); if (!I.listo) return; if (q.mayor && !A.vida) escalar(A, 1.35); const ta = +o.d.talla; if (ta > 0) { const l = (x: number) => Math.max(.3, Math.min(2.5, x)), an = +o.d.ancho; escalar(A, l(ta), l(an > 0 ? an : ta)); }   // el .json puede pedirlo más grande o más chico
     const s = A.alto / I.alto, c = Math.cos(q.gira), d = Math.sin(q.gira); A.vasto = I.vasto * s;
     const elegir = (L: any[], P: Float32Array, k: number, dy: number, vasto: number, aire: number) => {
       // de cada punta: dónde queda, su distancia al eje y cuánto le resta estar cerca de las ya elegidas, que se suma a medida que se eligen: recalcularlo para cada obra era el cuadro más largo al entrar al cuarto
